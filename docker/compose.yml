@@ -4,8 +4,8 @@ services:
   postgres:
     image: postgres:17
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:?set it in ../.env}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in ../.env}
+      POSTGRES_USER: ${POSTGRES_USER:?set it in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
       POSTGRES_DB: ${POSTGRES_DB:?set it in .env}
     ports:
       - '127.0.0.1:${POSTGRES_PORT:?set it in .env}:5432'

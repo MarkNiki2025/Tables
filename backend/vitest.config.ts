@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 import { requireTestDatabaseUrl } from './test/database.js';
 
-const envFile = new URL('../.env', import.meta.url);
+const envFile = new URL('../docker/.env', import.meta.url);
 if (existsSync(envFile)) process.loadEnvFile(envFile);
 
 export default defineConfig({

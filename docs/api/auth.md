@@ -42,7 +42,7 @@ Every error body is an `ErrorResponse`: `{ code }`, or for `VALIDATION_FAILED` a
 
 ## Running the server
 
-1. Fill in `.env` from `.env.example`. The server refuses to start without a `JWT_ACCESS_SECRET` of at least 32 characters.
+1. Fill in `docker/.env` from `docker/.env.example`. The server refuses to start without a `JWT_ACCESS_SECRET` of at least 32 characters.
 2. `npm run dev` from the repository root starts PostgreSQL, applies migrations and runs everything.
 3. `npm run seed -w backend` creates or resets the two test accounts. It needs a built `shared`, an applied migration, and refuses to run with `NODE_ENV=production`.
 

@@ -13,13 +13,13 @@
 
 ```bash
 npm install
-cp .env.example .env
+cp docker/.env.example docker/.env
 npm run dev
 ```
 
 Відкрийте http://localhost:5173. Стан сервера й бази видно на сторінці `/status`. Сервер працює на порту 3000, запити до `/api` передає йому Vite.
 
-Якщо порт 5432 зайнятий, змініть його у файлі `.env` у трьох місцях: `POSTGRES_PORT`, `DATABASE_URL` і `TEST_DATABASE_URL`.
+Якщо порт 5432 зайнятий, змініть його у файлі `docker/.env` у трьох місцях: `POSTGRES_PORT`, `DATABASE_URL` і `TEST_DATABASE_URL`.
 
 ## Тестові акаунти
 
@@ -85,7 +85,7 @@ npm run seed -w backend
 Почати з порожньої бази. **Команда назавжди видаляє всі дані:**
 
 ```bash
-docker compose --env-file .env -f docker/compose.yml down -v
+docker compose -f docker/compose.yml down -v
 ```
 
 Після неї запустіть `npm run dev` і знову створіть тестові акаунти.

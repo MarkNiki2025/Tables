@@ -13,10 +13,10 @@
   "scripts": {
     "generate": "prisma generate",
     "migrate": "prisma migrate deploy && prisma generate",
-    "seed": "npm run build && tsc -p tsconfig.seed.json && node --env-file=../.env dist/seed/prisma/seed.js",
-    "dev": "tsc -p tsconfig.build.json && concurrently -k -n tsc,node \"tsc -p tsconfig.build.json --watch --preserveWatchOutput\" \"node --env-file=../.env --watch dist/main.js\"",
+    "seed": "npm run build && tsc -p tsconfig.seed.json && node --env-file=../docker/.env dist/seed/prisma/seed.js",
+    "dev": "tsc -p tsconfig.build.json && concurrently -k -n tsc,node \"tsc -p tsconfig.build.json --watch --preserveWatchOutput\" \"node --env-file=../docker/.env --watch dist/main.js\"",
     "build": "tsc -p tsconfig.build.json",
-    "start": "node --env-file-if-exists=../.env dist/main.js",
+    "start": "node --env-file-if-exists=../docker/.env dist/main.js",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run"
   },

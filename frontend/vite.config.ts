@@ -5,7 +5,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
 const source = fileURLToPath(new URL('./src', import.meta.url));
-const envFile = new URL('../.env', import.meta.url);
+const envFile = new URL('../docker/.env', import.meta.url);
 const env = existsSync(envFile) ? parseEnv(readFileSync(envFile, 'utf8')) : {};
 
 export default defineConfig({

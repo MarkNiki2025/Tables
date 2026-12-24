@@ -69,7 +69,7 @@ frontend/src/
   components/   Header, Button, Input, Dialog, Menu, Tooltip, Toast
   i18n/         uk, en
 e2e/            Playwright
-docker/         Compose, Dockerfiles for backend and frontend, nginx.conf
+docker/         .env, Compose, Dockerfiles for backend and frontend, nginx.conf
 docs/
 ```
 
@@ -157,7 +157,7 @@ Create a folder when there is code for it. Do not add empty placeholders.
 - An invitation opens access only through the emailed link and only for that same email address.
 - A share link is view only, works without sign-in and does not show history or member emails. Revoking it drops active connections.
 - Read CSV as a stream with a size limit. On export, escape dangerous text with an apostrophe and leave negative numbers alone.
-- Secrets live only in environment variables. Never commit `.env`; keep `.env.example` up to date.
+- Secrets live only in environment variables, locally in `docker/.env`. Never commit it; keep `docker/.env.example` up to date.
 
 ## Tests
 
@@ -188,7 +188,7 @@ Explain these in the README:
 
 ## Commands
 
-Needs Node 22.22.2+, 24.15+ or 26+. Run from the repository root. First time: `npm install`, then `cp .env.example .env`.
+Needs Node 22.22.2+, 24.15+ or 26+. Run from the repository root. First time: `npm install`, then `cp docker/.env.example docker/.env`.
 
 | Command | What it does |
 | --- | --- |
