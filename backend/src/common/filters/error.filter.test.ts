@@ -38,7 +38,7 @@ describe('error responses', () => {
 
   it('returns VALIDATION_FAILED for a body that is too large', async () => {
     const response = await send(`${await start()}/auth/login`, 'POST', {
-      body: { email: 'user@example.com', password: 'a'.repeat(200_000) },
+      body: { email: 'user@example.com', password: 'a'.repeat(1_100_000) },
     });
 
     expect(response.status).toBe(400);
