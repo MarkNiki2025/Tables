@@ -1,65 +1,66 @@
 # Gridly
 
-Спільні електронні таблиці, спрощений аналог Google Sheets: формули, одночасне редагування, історія версій, українська та англійська мови.
-Це навчальний проєкт за технічним завданням (ТЗ), яке оцінюють. Пріоритет, якщо бракує часу: формули, потім синхронізація, потім грід.
+Collaborative spreadsheets, a small Google Sheets analogue: formulas, simultaneous editing, version history, Ukrainian and English UI.
+This is a graded training project built from a written spec. If time runs short, the priority is formulas, then synchronization, then the grid.
 
-Повний опис архітектури: https://claude.ai/artifact/5xGHBugoUN7Tuoi3ajKExj
-Якщо він суперечить цьому файлу, не вгадуй, а запитай Марка.
+Full architecture document (in Ukrainian): https://claude.ai/artifact/5xGHBugoUN7Tuoi3ajKExj
+If it contradicts this file, do not guess. Ask Mark.
 
-## Як працюємо
+## How we work
 
-- Спілкуємося українською. Марк приймає фінальні рішення.
-- **Без погодження Марка не можна:** починати нову функцію, додавати залежність, змінювати структуру каталогів, схему бази чи прийняті рішення, робити рефакторинг поза межами завдання.
-- Якщо рішення Марка має недоліки, скажи про це й запропонуй альтернативу. Не погоджуйся автоматично.
-- Одна логічна функція за раз. Наступну не починай, доки поточна не перевірена.
+- Talk to Mark in Ukrainian. Write this file and every other file kept as working context for Claude in English.
+- Mark makes the final decisions.
+- **Never without Mark's approval:** start a new feature, add a dependency, change the directory structure, the database schema or an accepted decision, or refactor beyond the task.
+- If Mark's proposal has a weakness, say so and suggest an alternative. Do not agree automatically.
+- One logical feature at a time. Do not start the next until the current one is verified.
 
-Процес для кожної функції:
+Process for every feature:
 
-1. Проаналізуй вимоги ТЗ і пов’язаний код.
-2. Визнач зміни в архітектурі, базі та API.
-3. Запропонуй план. Якщо потрібна бібліотека, порівняй варіанти: користь, недоліки, ліцензія, вплив.
-4. **Дочекайся погодження.**
-5. Реалізуй функцію та тести до неї.
-6. Запусти перевірку типів, лінтер і тести, виправ помилки.
-7. Коротко прозвітуй: що зроблено, що перевірено, які є компроміси.
+1. Analyse the spec requirements and the related code.
+2. Identify the changes to architecture, database and API.
+3. Propose a plan. If a library is needed, compare the options: benefit, drawbacks, license, impact.
+4. **Wait for approval.**
+5. Implement the feature and its tests.
+6. Run type check, lint and tests, and fix the failures.
+7. Report briefly: what was done, what was verified, which trade-offs remain.
 
-## Стек
+## Stack
 
-| Частина | Технології |
+| Part | Technologies |
 | --- | --- |
-| Мова | TypeScript 6.0 у режимі `strict` |
-| Бекенд | NestJS 12 на Express-адаптері, Socket.IO, Zod, Nodemailer |
-| База | PostgreSQL, Prisma 7 |
-| Фронтенд | React 19, Vite, TanStack Query, TanStack Virtual, React Router, i18next |
-| Формули | HyperFormula **рівно 3.5.0** |
-| Тести | Vitest, Playwright |
-| Середовище | npm workspaces, Docker Compose (PostgreSQL, Mailpit) |
+| Language | TypeScript 6.0, `strict` |
+| Backend | NestJS 12 on the Express adapter, Socket.IO, Zod, Nodemailer |
+| Database | PostgreSQL, Prisma 7 |
+| Frontend | React 19, Vite, TanStack Query, TanStack Virtual, React Router, i18next |
+| Formulas | HyperFormula, **exactly 3.5.0** |
+| Tests | Vitest, Playwright |
+| Environment | npm workspaces, Docker Compose (PostgreSQL, Mailpit) |
 
-Версії, які не можна піднімати без обговорення:
+Do not upgrade these without discussion:
 
-- **HyperFormula 3.5.0**: з версії 4.0 вона лише платна. Через GPLv3 код проєкту теж має ліцензію GPLv3.
-- **Prisma 7**: рішення Марка, не 8.
-- **TypeScript 6.0**: `typescript-eslint` ще не підтримує 7.
+- **HyperFormula 3.5.0**: from 4.0 on it is paid only. Its GPLv3 license means the project code is GPLv3 too.
+- **Prisma 7**: Mark's decision, not 8.
+- **TypeScript 6.0**: `typescript-eslint` does not support 7 yet.
 
-## Структура
+## Structure
 
 ```
 shared/src/
-  document/     модель таблиці, операції, зсув індексів
-  formula/      токени, посилання, мови, ліміти
-  calc/         обгортка над HyperFormula
-  contracts/    Zod-схеми запитів, подій і помилок
+  document/     sheet model, operations, index shifting
+  formula/      tokens, references, locales, limits
+  calc/         wrapper around HyperFormula
+  contracts/    Zod schemas for requests, events and errors
 backend/
-  prisma/       схема, міграції, seed
-  src/modules/  auth, sheets, access, operations, realtime, history, csv, mail
-  src/common/   guards, pipes, filters, декоратори
-  src/infra/    конфігурація, PrismaService, логування
+  prisma/       schema, migrations, seed
+  src/modules/  auth, sheets, access, operations, realtime, history, csv, mail, health
+  src/common/   guards, pipes, filters, decorators
+  src/infra/    configuration, PrismaService, logging
 frontend/src/
-  app/          маршрути, провайдери
-  pages/        список, редактор, імпорт, вхід
+  app/          routes, providers
+  pages/        sheet list, editor, import, sign-in
   features/     grid, formula-bar, history, sharing, csv
-  sheet/        сховище відкритої таблиці, черга правок, зв’язок із сервером
-  entities/     типи, запити й хуки сутностей
+  sheet/        open sheet store, edit queue, server connection
+  entities/     entity types, requests and hooks
   components/   Dialog, Menu, Tooltip, Toast
   i18n/         uk, en
 e2e/            Playwright
@@ -67,103 +68,117 @@ docker/         Compose
 docs/
 ```
 
-Папка з’являється тоді, коли в ній є код. Порожніх заготовок не створюй.
+Create a folder when there is code for it. Do not add empty placeholders.
 
-## Архітектурні правила
+## Architecture rules
 
-**Межі**
-- `shared` не імпортує React, NestJS, Prisma, Node API чи API браузера. Код потрапляє туди, лише якщо потрібен і бекенду, і фронтенду. Секретів там бути не може.
-- `entities` **не містить React-компонентів**: лише типи, запити до API та хуки TanStack Query.
-- `components` не знає про таблиці й сутності. Компоненти конкретної функції лежать у її папці в `features`.
-- Залежності фронтенду йдуть в один бік: `pages` → `features` → `entities`. Одна `feature` не імпортує нутрощі іншої.
-- На бекенді контролер або gateway приймає запит, сервіс виконує правила, `PrismaService` викликається із сервісу. Шару репозиторіїв немає.
+**Boundaries**
+- `shared` does not import React, NestJS, Prisma, Node APIs or browser APIs. Code goes there only if both backend and frontend need it. It must never contain secrets.
+- `entities` **contains no React components**: only types, API requests and TanStack Query hooks.
+- `components` knows nothing about sheets or entities. Components of a specific feature live in that feature's folder.
+- Frontend dependencies go one way: `pages` → `features` → `entities`. A feature does not import another feature's internals.
+- On the backend a controller or gateway accepts the request, a service applies the rules, and the service calls `PrismaService`. There is no repository layer.
 
-**Джерела істини**
-- Сервер головний: перевіряє права, вирішує конфлікти, нумерує й зберігає операції.
-- Зберігаємо введений вміст і формули. Обчислені значення в базу не пишемо.
-- Формули рахує браузер у Web Worker. Сервер рахує лише для експорту CSV, у `worker_threads` із тайм-аутом.
-- HyperFormula лише обчислює. Її undo, буфер обміну та стан не використовуємо.
+**Sources of truth**
+- The server is authoritative: it checks permissions, resolves conflicts, numbers and stores operations.
+- Store the entered content and formulas. Never store computed values in the database.
+- The browser computes formulas in a Web Worker. The server computes only for CSV export, in `worker_threads` with a timeout.
+- HyperFormula only computes. Do not use its undo, clipboard or state.
 
-**Операції та синхронізація**
-- Будь-яка зміна таблиці проходить через операцію. Обхідних шляхів для запису немає.
-- Операція має унікальний номер клієнта й базову версію. Повторне надсилання не застосовує її двічі.
-- Застосування операції та зсув посилань існують в одному екземплярі, у `shared`.
-- Конфлікт за клітинку виграє правка, яку сервер прийняв першою. Другий автор бачить сповіщення й може повернути своє значення.
-- Вміст і формат клітинки перевіряються на конфлікт окремо. У діапазоні відхиляються лише конфліктні клітинки.
-- Undo скасовує лише власні дії та пропускає клітинки, які вже змінив інший.
-- Одна дія користувача дорівнює одній версії. Відновлення створює нову версію, журнал операцій не змінюється.
-- Курсори в базу не потрапляють.
+**Operations and synchronization**
+- Every sheet change goes through an operation. There is no other write path.
+- An operation carries a unique client id and a base version. Sending it again does not apply it twice.
+- Applying operations and shifting references are implemented once, in `shared`.
+- In a cell conflict, the edit the server accepted first wins. The second author sees a notice and can restore their value.
+- Cell content and cell format are checked for conflicts separately. In a range edit only the conflicting cells are rejected.
+- Undo reverts only the user's own actions and skips cells another user has since changed.
+- One user action is one version. Restoring creates a new version, and the operation log is never modified.
+- Cursors are never stored in the database.
 
-**Стан фронтенду**
-- Списки, учасники, історія: TanStack Query.
-- Відкрита таблиця: сховище в `sheet`. Клітинки в TanStack Query не кладемо.
-- Діалоги та поля: стан React.
-- Клітинка підписується лише на свою адресу через `useSyncExternalStore`.
+**Frontend state**
+- Lists, members, history: TanStack Query.
+- Open sheet: the store in `sheet`. Do not put cells into TanStack Query.
+- Dialogs and fields: React state.
+- A cell subscribes only to its own address through `useSyncExternalStore`.
 
-## Формули
+## Formulas
 
-- Канонічний вигляд у базі: англійські назви, `,` між аргументами, `.` у числах. Переклад відбувається лише на межі з користувачем: `=SUM(1,5;A2)` українською відповідає `=SUM(1.5,A2)`.
-- Функції: `SUM`, `AVG`, `MIN`, `MAX`, `COUNT`, `IF`, `ROUND`, `CONCAT`. Для HyperFormula `AVG` стає `AVERAGE`, а `CONCAT` стає `CONCATENATE`.
-- Помилки є значеннями й поширюються: `#DIV/0!`, `#REF!`, `#NAME?`, `#VALUE!`, `#CYCLE!`.
-- Спірні випадки вирішуємо як Google Sheets: `=-2^2` дає 4.
-- Ліміти перевіряємо **до** HyperFormula: 2 000 символів, 64 рівні вкладення, діапазони в межах таблиці, 5 секунд на обчислення.
-- Таблиця: 1 000 рядків на старті, до 100 000 після додавання, 26 стовпців, до 260 000 заповнених клітинок.
+- Canonical form in the database: English names, `,` between arguments, `.` in numbers. Translate only at the user boundary: `=SUM(1,5;A2)` in Ukrainian is stored as `=SUM(1.5,A2)`.
+- Functions: `SUM`, `AVG`, `MIN`, `MAX`, `COUNT`, `IF`, `ROUND`, `CONCAT`. For HyperFormula, map `AVG` to `AVERAGE` and `CONCAT` to `CONCATENATE`.
+- Errors are values and propagate: `#DIV/0!`, `#REF!`, `#NAME?`, `#VALUE!`, `#CYCLE!`.
+- Disputed cases follow Google Sheets: `=-2^2` is 4.
+- Check limits **before** HyperFormula: 2,000 characters, 64 nesting levels, ranges inside the sheet, 5 seconds of computation.
+- Sheet size: 1,000 rows initially, up to 100,000 after adding more, 26 columns, up to 260,000 filled cells.
 
-## Код
+## Code
 
-- Без `any`. Для невідомих даних `unknown` і розбір через Zod. Типи виводимо зі схем, а не дублюємо.
-- Усе, що приходить по HTTP або Socket.IO, перевіряє Zod-схема з `shared/contracts`.
-- Помилки мають код і параметри без готового тексту, наприклад `FORMULA_TOO_LONG`. Перекладає фронтенд.
-- Увесь текст інтерфейсу йде через i18next, одразу двома мовами. Числа й дати форматує `Intl`.
-- Діалоги, меню, підказки та сповіщення пишемо самі: керування з клавіатури, правильний фокус, ролі ARIA.
-- Коментар пояснює, чому так зроблено, а не що робить рядок.
-- Абстракцію додаємо, коли є друге реальне використання.
+- No `any`. Use `unknown` for unknown data and parse it with Zod. Infer types from schemas instead of duplicating them.
+- Everything that arrives over HTTP or Socket.IO is validated by a Zod schema from `shared/contracts`.
+- Errors carry a code and parameters, not ready-made text, for example `FORMULA_TOO_LONG`. The frontend translates them.
+- All UI text goes through i18next, in both languages at once. `Intl` formats numbers and dates.
+- We write dialogs, menus, tooltips and toasts ourselves: keyboard control, correct focus, ARIA roles.
+- A comment explains why, not what the line does.
+- Add an abstraction when there is a second real use for it.
 
-## База даних
+## Database
 
-- Схему змінюємо лише через міграції Prisma. Застосовану міграцію не редагуємо.
-- Рядок таблиці є одним записом `SheetRow` із клітинками в JSON. Порожні рядки не зберігаємо.
-- Операція виконується в одній транзакції з блокуванням таблиці. Розсилка іншим клієнтам іде лише після коміту.
-- «Сирий» SQL дозволено тільки в модулі `operations`, для блокування та масового зсуву, і тільки з параметрами.
-- Токени сесій, запрошень і посилань зберігаємо як хеші.
+- Change the schema only through Prisma migrations. Never edit an applied migration.
+- A sheet row is one `SheetRow` record with its cells in JSON. Do not store empty rows.
+- An operation runs in one transaction with the sheet locked. Broadcast to other clients only after the commit.
+- Raw SQL is allowed only in the `operations` module, for locking and bulk shifting, and only with parameters.
+- Store session, invitation and share link tokens as hashes.
 
-## Права та безпека
+## Permissions and security
 
-- Роль (Owner, Editor, Viewer) перевіряє сервер для кожного запиту та операції. Для операцій ще раз усередині транзакції.
-- Приховати кнопку недостатньо: заборонену дію має відхилити сервер.
-- Доступ за запрошенням відкривається лише через посилання з листа та для того самого email.
-- Посилання для перегляду працює без входу, не показує історію та email учасників. Відкликання розриває активні з’єднання.
-- CSV читаємо потоком з обмеженням розміру. Під час експорту небезпечний текст екрануємо апострофом, від’ємні числа не чіпаємо.
-- Секрети лише у змінних середовища. `.env` не комітимо, `.env.example` оновлюємо.
+- The server checks the role (Owner, Editor, Viewer) for every request and operation. For operations it checks again inside the transaction.
+- Hiding a button is not enough: the server must reject a forbidden action.
+- An invitation opens access only through the emailed link and only for that same email address.
+- A share link is view only, works without sign-in and does not show history or member emails. Revoking it drops active connections.
+- Read CSV as a stream with a size limit. On export, escape dangerous text with an apostrophe and leave negative numbers alone.
+- Secrets live only in environment variables. Never commit `.env`; keep `.env.example` up to date.
 
-## Тести
+## Tests
 
-- Нове правило таблиці потребує тесту у `shared`. Нова дія на сервері потребує тесту прав для кожної ролі.
-- Виправлення помилки починаємо з тесту, який її відтворює.
-- Серверні тести працюють зі справжнім PostgreSQL, базу не підміняємо.
-- Обов’язково покрити: пріоритет операторів, діапазони, цикли, поширення помилок, зсув посилань, ланцюг із 10 000 формул, одночасні правки, збіжність кількох клієнтів, undo після чужих змін.
-- Зсув посилань у `shared` звіряємо з результатом HyperFormula.
-- Playwright: двоє користувачів редагують одну таблицю, розрив і відновлення з’єднання.
-- Тести не вимикаємо й не послаблюємо, щоб отримати зелений результат.
+- A new sheet rule needs a test in `shared`. A new server action needs a permission test for every role.
+- Start a bug fix with a test that reproduces the bug.
+- Server tests use a real PostgreSQL. Do not mock the database.
+- Must be covered: operator precedence, ranges, cycles, error propagation, reference shifting, a chain of 10,000 formulas, simultaneous edits, convergence of several clients, undo after other users' changes.
+- Compare reference shifting in `shared` with HyperFormula's result.
+- Playwright: two users edit one sheet; the connection drops and recovers.
+- Never disable or weaken tests to get a green run.
 
-## Чого не робимо
+## What we do not do
 
-- Не додаємо готові UI-бібліотеки (MUI, Ant Design, Chakra, shadcn/ui, Radix, Headless UI): заборонено ТЗ.
-- Не змінюємо клітинки в обхід операцій.
-- Не копіюємо правила зі `shared` у бекенд чи фронтенд.
-- Не рахуємо формули в головному потоці сервера або інтерфейсу.
-- Не покладаємося на перевірки лише на фронтенді.
-- Не додаємо Redis, мікросервіси, CRDT або менеджер стану без реальної потреби та погодження.
+- Add ready-made UI libraries (MUI, Ant Design, Chakra, shadcn/ui, Radix, Headless UI): the spec forbids them.
+- Change cells without an operation.
+- Copy rules from `shared` into the backend or frontend.
+- Compute formulas on the main thread of the server or the UI.
+- Rely on frontend-only checks.
+- Add Redis, microservices, CRDT or a state manager without a real need and approval.
 
-## Свідомі відхилення й компроміси
+## Deliberate deviations and trade-offs
 
-Їх треба пояснити в README:
+Explain these in the README:
 
-- ТЗ забороняє TanStack Virtual і HyperFormula. Марк вирішив використати їх, знаючи про це.
-- Express працює всередині NestJS.
-- Сервер розрахований на один процес.
-- Незбережені правки переживають розрив з’єднання, але не закриття вкладки.
+- The spec forbids TanStack Virtual and HyperFormula. Mark chose to use them, knowing this.
+- Express runs inside NestJS.
+- The server is designed for a single process.
+- Unsaved edits survive a lost connection but not closing the tab.
 
-## Команди
+## Commands
 
-Проєкт ще не має каркаса, тому команд немає. Додай їх сюди на першому кроці реалізації, коли вони справді працюватимуть.
+Run from the repository root. First time: `npm install`, then `cp .env.example .env`.
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Starts PostgreSQL and waits for it, then runs shared watch, backend (3000) and frontend (5173) |
+| `npm run build` | Builds all packages |
+| `npm run typecheck` | Checks types in all packages |
+| `npm run lint` | Runs ESLint |
+| `npm run format` | Formats with Prettier |
+| `npm test` | Starts PostgreSQL and runs all tests |
+| `npm test -w backend` | Tests one package; needs PostgreSQL running and `shared` built |
+| `npm run db:up` / `npm run db:down` | Starts / stops PostgreSQL; the data volume is kept |
+| `npm run generate -w backend` | Regenerates the Prisma client after a schema change (`npm install` also does it) |
+
+`backend` and `frontend` import the compiled `shared/dist`. After changing `shared` outside `npm run dev`, run `npm run build:shared`.
