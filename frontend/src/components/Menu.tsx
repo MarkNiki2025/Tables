@@ -1,3 +1,4 @@
+import { EllipsisVertical } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 
 export interface MenuItem {
@@ -69,9 +70,7 @@ export function Menu({ label, items }: MenuProps) {
         }}
         className="grid size-9 place-items-center rounded-lg text-quiet hover:text-ink aria-expanded:text-ink"
       >
-        <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 fill-current">
-          <path d="M12 4a2 2 0 1 1 0 4 2 2 0 0 1 0-4Zm0 6a2 2 0 1 1 0 4 2 2 0 0 1 0-4Zm0 6a2 2 0 1 1 0 4 2 2 0 0 1 0-4Z" />
-        </svg>
+        <EllipsisVertical aria-hidden="true" className="size-5" />
       </button>
       {open && (
         <div
