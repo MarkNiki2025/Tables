@@ -59,6 +59,7 @@ export const en: Texts = {
     INVALID_CREDENTIALS: 'Wrong email or password',
     UNAUTHENTICATED: 'Sign in to continue',
     REFRESH_INVALID: 'Your session has ended. Sign in again',
+    FORBIDDEN: 'You do not have permission to do this',
     NOT_FOUND: 'Nothing was found',
     EMAIL_TAKEN: 'This email is already registered',
     RATE_LIMITED: 'Too many attempts. Wait a minute and try again',

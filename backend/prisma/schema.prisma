@@ -20,6 +20,7 @@ model User {
   locale        Locale
   createdAt     DateTime       @default(now()) @db.Timestamptz(3)
   refreshTokens RefreshToken[]
+  memberships   SheetMember[]
 }
 
 model RefreshToken {
@@ -35,4 +36,29 @@ model RefreshToken {
 
   @@index([userId])
   @@index([familyId])
+}
+
+enum SheetRole {
+  OWNER
+  EDITOR
+  VIEWER
+}
+
+model Sheet {
+  id        String        @id @default(uuid()) @db.Uuid
+  name      String
+  createdAt DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime      @updatedAt @db.Timestamptz(3)
+  members   SheetMember[]
+}
+
+model SheetMember {
+  sheetId String    @db.Uuid
+  userId  String    @db.Uuid
+  role    SheetRole
+  sheet   Sheet     @relation(fields: [sheetId], references: [id], onDelete: Cascade)
+  user    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([sheetId, userId])
+  @@index([userId])
 }

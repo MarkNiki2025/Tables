@@ -86,7 +86,7 @@ Create a folder when there is code for it. Do not add empty placeholders.
 - Each page has its own folder: `pages/<page>/<Page>Page.tsx`, with `components/` and `hooks/` beside it for parts that belong to that page alone and to no feature. Create those two only when needed. Nothing outside the folder imports them.
 - Routing uses the React Router data router (`createBrowserRouter`) and lives in `app/routes/`. Import from `react-router`; `RouterProvider` comes from `react-router/dom`. Server data stays in TanStack Query, not in route loaders.
 - Frontend dependencies go one way: `pages` → `features` → `components`. Pages and features may use `entities`; `components` may not. A feature does not import another feature's internals.
-- Each folder in `backend/src/api/` has one module, one controller and one service: `<name>.module.ts`, `<name>.controller.ts`, `<name>.service.ts`. Do not add a second service to it. Helpers go in `utils/`, tests in `tests/`.
+- Each folder in `backend/src/api/` has one module, one controller and one service: `<name>.module.ts`, `<name>.controller.ts`, `<name>.service.ts`. Do not add a second service to it. A folder without endpoints yet, such as `access`, has no controller until it needs one. Helpers go in `utils/`, tests in `tests/`.
 - `dto/` in that folder has one file per request or response body. A DTO only renames the schema and type from `shared/contracts`; it never redefines fields. Controllers and services import DTOs, not the contracts.
 - On the backend a controller or gateway accepts the request, a service applies the rules, and the service calls `PrismaService`. There is no repository layer.
 
@@ -97,7 +97,7 @@ Create a folder when there is code for it. Do not add empty placeholders.
 - We write the formula engine ourselves and keep it simple (Mark's decision). It only computes and holds no undo or clipboard.
 
 **Operations and synchronization**
-- Every sheet change goes through an operation. There is no other write path.
+- Every change to a sheet's content goes through an operation. There is no other write path. Creating, renaming and deleting a sheet are not operations (Mark's decision).
 - An operation carries a unique client id and a base version. Sending it again does not apply it twice.
 - Applying operations and shifting references are implemented once, in `shared`.
 - In a cell conflict, the edit the server accepted first wins. The second author sees a notice and can restore their value.
@@ -154,6 +154,7 @@ Create a folder when there is code for it. Do not add empty placeholders.
 ## Permissions and security
 
 - The server checks the role (Owner, Editor, Viewer) for every request and operation. For operations it checks again inside the transaction.
+- A sheet route declares its lowest role with `@RequireRole()` from `#api/access/utils/require-role.js`. A member with a lower role gets `FORBIDDEN`, a non-member gets `NOT_FOUND`.
 - Hiding a button is not enough: the server must reject a forbidden action.
 - An invitation opens access only through the emailed link and only for that same email address.
 - A share link is view only, works without sign-in and does not show history or member emails. Revoking it drops active connections.
