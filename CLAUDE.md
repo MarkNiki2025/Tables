@@ -52,6 +52,9 @@ shared/src/
   contracts/    Zod schemas for requests, events and errors
 backend/
   prisma/       schema, migrations, seed
+  src/main.ts        entry point
+  src/app.ts         creates the application, also used by tests
+  src/app.module.ts  root module
   src/modules/  auth, sheets, access, operations, realtime, history, csv, mail, health
   src/common/   guards, pipes, filters, decorators
   src/infra/    configuration, PrismaService, logging
