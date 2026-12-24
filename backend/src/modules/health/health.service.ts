@@ -13,7 +13,6 @@ export class HealthService {
       await this.prisma.$queryRaw`SELECT 1`;
       return { server: 'up', database: 'up' };
     } catch (error) {
-      // The reason stays in the server log: the endpoint is public.
       this.logger.warn(`Database is unreachable: ${String(error)}`);
       return { server: 'up', database: 'down' };
     }

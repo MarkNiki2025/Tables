@@ -2,7 +2,6 @@ import { z } from 'zod';
 
 const envSchema = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
-  // Digits only: z.coerce.number() would read an empty string as 0.
   PORT: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().min(1).max(65535)),
 });
 

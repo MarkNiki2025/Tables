@@ -15,7 +15,6 @@ function HealthStatus() {
   const health = useHealth();
 
   if (health.isPending) return <p>Перевіряємо стан…</p>;
-  // Checked before data: after a failed refresh the query still holds the last good answer.
   if (health.isError) return <p>Сервер недоступний</p>;
 
   return (

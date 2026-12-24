@@ -8,7 +8,6 @@ import { HealthModule } from './modules/health/health.module.js';
 @Module({})
 class AppModule {}
 
-/** Shared by `main.ts` and the tests, so both run the same application. */
 export async function createApp(
   env: Env,
   options: NestApplicationOptions = {},

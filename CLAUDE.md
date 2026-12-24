@@ -117,7 +117,7 @@ Create a folder when there is code for it. Do not add empty placeholders.
 - Errors carry a code and parameters, not ready-made text, for example `FORMULA_TOO_LONG`. The frontend translates them.
 - All UI text goes through i18next, in both languages at once. `Intl` formats numbers and dates.
 - We write dialogs, menus, tooltips and toasts ourselves: keyboard control, correct focus, ARIA roles.
-- A comment explains why, not what the line does.
+- Do not write comments in code. Make names and structure clear instead, and put reasons in the commit message or docs. The only exceptions are directives a tool needs to work (ESLint, TypeScript) and legally required license text.
 - Add an abstraction when there is a second real use for it.
 
 ## Database

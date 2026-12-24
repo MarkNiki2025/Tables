@@ -8,7 +8,6 @@ export function useHealth() {
     queryKey: ['health'],
     queryFn: fetchHealth,
     refetchInterval: REFRESH_INTERVAL_MS,
-    // The interval already repeats the request; retries would only delay the bad news.
     retry: false,
   });
 }

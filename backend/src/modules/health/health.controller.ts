@@ -9,7 +9,6 @@ export class HealthController {
   @Get()
   async getHealth(): Promise<HealthResponse> {
     const health = await this.health.check();
-    // Nest sends an object passed to an exception as the response body unchanged.
     if (health.database === 'down') throw new ServiceUnavailableException(health);
     return health;
   }

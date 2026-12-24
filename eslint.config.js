@@ -14,7 +14,6 @@ export default defineConfig(
     },
   },
   {
-    // shared runs both in the browser and on the server, so it can depend on neither.
     files: ['shared/src/**/*.ts'],
     rules: {
       'no-restricted-imports': [

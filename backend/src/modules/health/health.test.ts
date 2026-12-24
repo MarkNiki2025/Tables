@@ -19,7 +19,6 @@ async function requestHealth(databaseUrl: string | undefined): Promise<Response>
   return fetch(`${await app.getUrl()}/api/health`);
 }
 
-/** Takes a port from the system and releases it, so nothing listens there. */
 async function findClosedPort(): Promise<number> {
   const server = createServer();
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
