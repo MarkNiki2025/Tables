@@ -17,15 +17,15 @@ export function SheetGrid({ sheet, rowCount, editable, label }: SheetGridProps) 
 
   return (
     <div className="overflow-auto rounded-lg border border-line bg-surface">
-      <table aria-label={label} className="border-collapse text-sm">
+      <table aria-label={label} className="border-separate border-spacing-0 text-sm">
         <thead>
           <tr>
-            <td className="sticky left-0 z-10 border border-line bg-canvas" />
+            <td className="sticky left-0 z-10 border-r border-b border-line bg-canvas" />
             {columns.map((column) => (
               <th
                 key={column}
                 scope="col"
-                className="border border-line bg-canvas px-2 py-1 font-semibold text-quiet"
+                className="border-r border-b border-line bg-canvas px-2 py-1 font-semibold text-quiet"
               >
                 {columnName(column)}
               </th>
@@ -37,7 +37,7 @@ export function SheetGrid({ sheet, rowCount, editable, label }: SheetGridProps) 
             <tr key={row}>
               <th
                 scope="row"
-                className="sticky left-0 z-10 border border-line bg-canvas px-2 font-semibold text-quiet"
+                className="sticky left-0 z-10 border-r border-b border-line bg-canvas px-2 font-semibold text-quiet"
               >
                 {row + 1}
               </th>
