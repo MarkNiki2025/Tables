@@ -7,6 +7,7 @@
   "scripts": {
     "generate": "prisma generate",
     "migrate": "prisma migrate deploy",
+    "seed": "tsc -p tsconfig.seed.json && node --env-file=../.env dist/seed/prisma/seed.js",
     "dev": "tsc -p tsconfig.build.json && concurrently -k -n tsc,node \"tsc -p tsconfig.build.json --watch --preserveWatchOutput\" \"node --env-file=../.env --watch dist/main.js\"",
     "build": "tsc -p tsconfig.build.json",
     "start": "node --env-file-if-exists=../.env dist/main.js",
