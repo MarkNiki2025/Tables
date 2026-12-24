@@ -1,6 +1,7 @@
 import type { CellContent, OperationRequest, OperationResult } from '@gridly/shared/contracts';
 import { applyChange, type RowCells } from '@gridly/shared/document';
 import { expect, it, vi } from 'vitest';
+import { createCalculation, type Calculation } from './calculation';
 import { createOpenSheet, type Conflict } from './openSheet';
 
 function createServer() {
@@ -45,7 +46,7 @@ function createServer() {
   };
 }
 
-async function openSheet() {
+async function openSheet(calculation: Calculation = createCalculation()) {
   const server = createServer();
   const conflicts: Conflict[] = [];
   let release = () => {};
@@ -63,6 +64,7 @@ async function openSheet() {
       return server.apply(operation);
     },
     onConflict: (conflict) => conflicts.push(conflict),
+    calculation,
     retryDelayMs: 0,
   });
   await sheet.start();
@@ -151,4 +153,40 @@ it('accepts a new edit of a cell while the sheet is still reloading', async () =
 
   expect(server.contentOf(0, 0)).toBe('second');
   expect(conflicts).toEqual([]);
+});
+
+it('recalculates dependents at once and again when the server rejects an edit', async () => {
+  const { server, sheet, sendAll } = await openSheet();
+  sheet.edit(0, 1, '=A1*2');
+  sheet.edit(0, 0, '10');
+  server.editByTaras({ row: 0, column: 0, content: '3' });
+  await vi.waitFor(() => expect(sheet.getValue(0, 1)).toBe(20));
+
+  await sendAll();
+
+  expect(sheet.getCell(0, 0)).toBe('3');
+  await vi.waitFor(() => expect(sheet.getValue(0, 1)).toBe(6));
+});
+
+it('forgets the values after a stopped calculation and calculates again on the next edit', async () => {
+  const working = createCalculation();
+  let stopNext = true;
+  const { sheet, sendAll } = await openSheet({
+    calculate: (request) => {
+      if (!stopNext) return working.calculate(request);
+      stopNext = false;
+      return Promise.resolve({ stopped: true });
+    },
+    dispose: () => working.dispose(),
+  });
+  sheet.edit(0, 0, '=1+1');
+  await vi.waitFor(() => expect(sheet.getView().calculationStopped).toBe(true));
+  expect(sheet.getValue(0, 0)).toBeUndefined();
+
+  sheet.edit(0, 1, '=A1*3');
+  await sendAll();
+
+  await vi.waitFor(() => expect(sheet.getValue(0, 1)).toBe(6));
+  expect(sheet.getValue(0, 0)).toBe(2);
+  expect(sheet.getView().calculationStopped).toBe(false);
 });

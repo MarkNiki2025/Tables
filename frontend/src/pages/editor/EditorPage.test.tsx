@@ -203,4 +203,71 @@ describe('sheet editor', () => {
       change: { type: 'SET_CONTENT', cells: [{ row: 0, column: 1, content: 'Курс' }] },
     });
   });
+
+  it('recalculates a dependent formula before the server answers', async () => {
+    const answer = deferred();
+    editorServer(
+      () =>
+        sheet({
+          cells: [
+            { row: 0, column: 0, content: '2' },
+            { row: 0, column: 1, content: '=A1*2' },
+          ],
+        }),
+      async () => {
+        await answer.promise;
+        return reply(operationResultSchema, { version: 4, rejected: [] });
+      },
+    );
+    const user = openApp(editorPath);
+
+    await waitFor(() => expect(cellButton('B1').textContent).toBe('4'));
+    await editCell(user, 'A1', '2,5');
+    await user.keyboard('{Enter}');
+
+    await waitFor(() => expect(cellButton('B1').textContent).toBe('5'));
+    expect(cellButton('A1').textContent).toBe('2,5');
+    answer.resolve();
+  });
+
+  it('stores a formula typed in Ukrainian in the canonical form and opens it back', async () => {
+    const server = editorServer(sheet, () =>
+      reply(operationResultSchema, { version: 4, rejected: [] }),
+    );
+    const user = openApp(editorPath);
+
+    await editCell(user, 'B1', '=SUM(1,5;A2)');
+    await user.keyboard('{Enter}');
+
+    await waitFor(() => expect(server.count(operationsRoute)).toBe(1));
+    expect(server.last(operationsRoute)?.body).toMatchObject({
+      change: { cells: [{ row: 0, column: 1, content: '=SUM(1.5,A2)' }] },
+    });
+    await waitFor(() => expect(cellButton('B1').textContent).toBe('1,5'));
+    await user.click(cellButton('B1'));
+    expect(screen.getByRole('textbox', { name: 'Комірка B1' })).toHaveProperty(
+      'value',
+      '=SUM(1,5;A2)',
+    );
+  });
+
+  it('keeps a broken formula open with the caret at the mistake', async () => {
+    const server = editorServer(sheet, () =>
+      reply(operationResultSchema, { version: 4, rejected: [] }),
+    );
+    const user = openApp(editorPath);
+
+    await editCell(user, 'B1', '=1+*2');
+    await user.keyboard('{Enter}');
+
+    const input = screen.getByRole('textbox', { name: 'Комірка B1' });
+    expect(screen.getByRole('alert').textContent).toBe('У формулі помилка. Перевірте її запис');
+    expect(input).toHaveProperty('selectionStart', 3);
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(server.count(operationsRoute)).toBe(0);
+
+    await user.keyboard('{Escape}');
+    expect(cellButton('B1').textContent).toBe('');
+    expect(server.count(operationsRoute)).toBe(0);
+  });
 });
