@@ -1,8 +1,13 @@
 import {
+  operationResultSchema,
+  sheetContentSchema,
   sheetListSchema,
   sheetSummarySchema,
   type CreateSheetRequest,
+  type OperationRequest,
+  type OperationResult,
   type RenameSheetRequest,
+  type SheetContent,
   type SheetSummary,
 } from '@gridly/shared/contracts';
 import { noContentSchema, request } from '@entities/http';
@@ -25,4 +30,15 @@ export function renameSheet({ id, ...changes }: SheetRename): Promise<SheetSumma
 
 export function deleteSheet(id: string): Promise<void> {
   return request(`/sheets/${id}`, noContentSchema, { method: 'DELETE' });
+}
+
+export function fetchSheet(id: string): Promise<SheetContent> {
+  return request(`/sheets/${id}`, sheetContentSchema);
+}
+
+export function sendOperation(id: string, operation: OperationRequest): Promise<OperationResult> {
+  return request(`/sheets/${id}/operations`, operationResultSchema, {
+    method: 'POST',
+    body: operation,
+  });
 }

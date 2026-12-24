@@ -1,9 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import type { SheetRole } from '@gridly/shared/contracts';
+import { rowCellsSchema } from '@gridly/shared/document';
 import { ApiException } from '#common/filters/api.exception.js';
+import { Prisma } from '#generated/prisma/client.js';
 import { PrismaService } from '#infra/prisma/prisma.service.js';
 import type { CreateSheetDto } from './dto/create-sheet.dto.js';
 import type { RenameSheetDto } from './dto/rename-sheet.dto.js';
+import type { SheetContentDto } from './dto/sheet-content.dto.js';
 import type { SheetSummaryDto } from './dto/sheet-summary.dto.js';
 
 const SHEET_FIELDS = { id: true, name: true, updatedAt: true } as const;
@@ -29,6 +32,25 @@ export class SheetsService {
     return toSummary(sheet, 'OWNER');
   }
 
+  async open(id: string, role: SheetRole): Promise<SheetContentDto> {
+    const sheet = await this.prisma.$transaction(
+      (transaction) =>
+        transaction.sheet.findUnique({
+          where: { id },
+          select: {
+            name: true,
+            version: true,
+            rowCount: true,
+            rows: { select: { position: true, cells: true }, orderBy: { position: 'asc' } },
+          },
+        }),
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+    if (!sheet) throw new ApiException({ code: 'NOT_FOUND' });
+    const { rows, ...properties } = sheet;
+    return { id, role, ...properties, cells: rows.flatMap(toFilledCells) };
+  }
+
   async rename(id: string, role: SheetRole, { name }: RenameSheetDto): Promise<SheetSummaryDto> {
     const [sheet] = await this.prisma.sheet.updateManyAndReturn({
       where: { id },
@@ -43,6 +65,12 @@ export class SheetsService {
     const { count } = await this.prisma.sheet.deleteMany({ where: { id } });
     if (count === 0) throw new ApiException({ code: 'NOT_FOUND' });
   }
+}
+
+function toFilledCells({ position, cells }: { position: number; cells: Prisma.JsonValue }) {
+  return Object.entries(rowCellsSchema.parse(cells))
+    .filter(([, { content }]) => content !== '')
+    .map(([column, { content }]) => ({ row: position, column: Number(column), content }));
 }
 
 function toSummary(

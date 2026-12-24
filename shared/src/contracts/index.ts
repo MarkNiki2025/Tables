@@ -1,5 +1,6 @@
 export * from './auth.js';
 export * from './errors.js';
 export * from './health.js';
+export * from './operation.js';
 export * from './sheet.js';
 export * from './user.js';

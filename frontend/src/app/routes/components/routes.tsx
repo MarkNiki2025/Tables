@@ -1,4 +1,5 @@
 import { Navigate, type RouteObject } from 'react-router';
+import { EditorPage } from '@pages/editor/EditorPage';
 import { LoginPage } from '@pages/login/LoginPage';
 import { RegisterPage } from '@pages/register/RegisterPage';
 import { SheetsPage } from '@pages/sheets/SheetsPage';
@@ -14,7 +15,10 @@ export const routes: RouteObject[] = [
     children: [
       {
         element: <SessionGate allow="user" />,
-        children: [{ path: '/', Component: SheetsPage }],
+        children: [
+          { path: '/', Component: SheetsPage },
+          { path: '/sheets/:id', Component: EditorPage },
+        ],
       },
       {
         element: <SessionGate allow="guest" />,

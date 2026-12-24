@@ -1,0 +1,185 @@
+import { Injectable } from '@nestjs/common';
+import { sheetChangeSchema } from '@gridly/shared/contracts';
+import {
+  applyChange,
+  rowCellsSchema,
+  type RejectedCell,
+  type RowCells,
+  type SheetRows,
+} from '@gridly/shared/document';
+import { AccessService } from '#api/access/access.service.js';
+import { ApiException } from '#common/filters/api.exception.js';
+import type { Prisma } from '#generated/prisma/client.js';
+import { PrismaService } from '#infra/prisma/prisma.service.js';
+import type { OperationRequestDto } from './dto/operation-request.dto.js';
+import type { OperationResultDto } from './dto/operation-result.dto.js';
+
+type Change = OperationRequestDto['change'];
+
+interface LockedSheet {
+  version: number;
+  rowCount: number;
+}
+
+interface LoggedOperation {
+  version: number;
+  authorId: string;
+  change: Prisma.JsonValue;
+}
+
+@Injectable()
+export class OperationsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly access: AccessService,
+  ) {}
+
+  async apply(
+    sheetId: string,
+    userId: string,
+    request: OperationRequestDto,
+  ): Promise<OperationResultDto> {
+    if (request.change.cells.some(({ content }) => content.startsWith('='))) {
+      throw new ApiException({ code: 'FORMULA_NOT_SUPPORTED' });
+    }
+
+    return this.prisma.$transaction(async (transaction) => {
+      const sheet = await lockSheet(transaction, sheetId);
+      await this.access.requireRole(sheetId, userId, 'EDITOR', transaction);
+
+      const { operationId } = request;
+      const logged = await transaction.operation.findUnique({
+        where: { sheetId_operationId: { sheetId, operationId } },
+        select: { version: true, authorId: true, change: true },
+      });
+      return logged
+        ? repeatOutcome(transaction, sheetId, userId, request, logged)
+        : saveOperation(transaction, sheetId, userId, request, sheet);
+    });
+  }
+}
+
+async function lockSheet(
+  transaction: Prisma.TransactionClient,
+  sheetId: string,
+): Promise<LockedSheet> {
+  const [sheet] = await transaction.$queryRaw<LockedSheet[]>`
+    SELECT "version", "rowCount" FROM "Sheet" WHERE "id" = ${sheetId}::uuid FOR UPDATE`;
+  if (!sheet) throw new ApiException({ code: 'NOT_FOUND' });
+  return sheet;
+}
+
+async function repeatOutcome(
+  transaction: Prisma.TransactionClient,
+  sheetId: string,
+  userId: string,
+  { baseVersion, change }: OperationRequestDto,
+  logged: LoggedOperation,
+): Promise<OperationResultDto> {
+  if (logged.authorId !== userId) throw invalid('operationId');
+
+  const saved = new Map(
+    sheetChangeSchema
+      .parse(logged.change)
+      .cells.map(({ row, column, content }) => [`${row}:${column}`, content]),
+  );
+  const isSaved = ({ row, column, content }: Change['cells'][number]) =>
+    saved.get(`${row}:${column}`) === content;
+  const unsaved = { ...change, cells: change.cells.filter((cell) => !isSaved(cell)) };
+
+  const rows = await readRows(transaction, sheetId, unsaved);
+  const { accepted, rejected } = applyChange(rows, unsaved, {
+    baseVersion,
+    version: logged.version,
+  });
+  const isSameRequest =
+    accepted.length === 0 && change.cells.length - unsaved.cells.length === saved.size;
+  if (!isSameRequest) throw invalid('operationId');
+
+  return {
+    version: logged.version,
+    rejected: await nameAuthors(transaction, sheetId, rejected),
+  };
+}
+
+async function saveOperation(
+  transaction: Prisma.TransactionClient,
+  sheetId: string,
+  authorId: string,
+  { operationId, baseVersion, change }: OperationRequestDto,
+  sheet: LockedSheet,
+): Promise<OperationResultDto> {
+  if (baseVersion > sheet.version) throw invalid('baseVersion');
+  const outside = change.cells.findIndex(({ row }) => row >= sheet.rowCount);
+  if (outside !== -1) throw invalid(`change.cells.${outside}.row`);
+
+  const version = sheet.version + 1;
+  const rows = await readRows(transaction, sheetId, change);
+  const applied = applyChange(rows, change, { baseVersion, version });
+  const rejected = await nameAuthors(transaction, sheetId, applied.rejected);
+  if (applied.accepted.length === 0) return { version: sheet.version, rejected };
+
+  await writeRows(transaction, sheetId, applied.changedRows);
+  await transaction.sheet.update({ where: { id: sheetId }, data: { version } });
+  await transaction.operation.create({
+    data: {
+      sheetId,
+      version,
+      operationId,
+      authorId,
+      change: { type: change.type, cells: applied.accepted },
+      previous: applied.previous,
+    },
+  });
+  return { version, rejected };
+}
+
+async function readRows(
+  transaction: Prisma.TransactionClient,
+  sheetId: string,
+  { cells }: Change,
+): Promise<SheetRows> {
+  const rows = await transaction.sheetRow.findMany({
+    where: { sheetId, position: { in: [...new Set(cells.map(({ row }) => row))] } },
+    select: { position: true, cells: true },
+  });
+  return new Map(rows.map((row) => [row.position, rowCellsSchema.parse(row.cells)]));
+}
+
+async function writeRows(
+  transaction: Prisma.TransactionClient,
+  sheetId: string,
+  rows: Map<number, RowCells>,
+): Promise<void> {
+  await transaction.sheetRow.deleteMany({
+    where: { sheetId, position: { in: [...rows.keys()] } },
+  });
+  await transaction.sheetRow.createMany({
+    data: [...rows].map(([position, cells]) => ({ sheetId, position, cells })),
+  });
+}
+
+async function nameAuthors(
+  transaction: Prisma.TransactionClient,
+  sheetId: string,
+  rejected: RejectedCell[],
+): Promise<OperationResultDto['rejected']> {
+  if (rejected.length === 0) return [];
+  const operations = await transaction.operation.findMany({
+    where: { sheetId, version: { in: rejected.map(({ contentVersion }) => contentVersion) } },
+    select: { version: true, author: { select: { name: true } } },
+  });
+  const names = new Map(operations.map(({ version, author }) => [version, author.name]));
+  return rejected.map(({ contentVersion, ...cell }) => {
+    const changedBy = names.get(contentVersion);
+    if (changedBy === undefined) throw new Error(`No operation for version ${contentVersion}`);
+    return { ...cell, changedBy };
+  });
+}
+
+function invalid(path: string): ApiException {
+  return new ApiException({
+    code: 'VALIDATION_FAILED',
+    params: { fields: [{ path, code: 'INVALID_VALUE' }] },
+  });
+}
