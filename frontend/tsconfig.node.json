@@ -1,0 +1,9 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "noEmit": true,
+    "tsBuildInfoFile": "node_modules/.cache/node.tsbuildinfo"
+  },
+  "include": ["vite.config.ts"]
+}
