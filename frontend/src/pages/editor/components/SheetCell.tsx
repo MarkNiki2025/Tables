@@ -4,6 +4,28 @@ import { useTranslation } from 'react-i18next';
 import { cellAddress } from '@/sheet/address';
 import type { OpenSheet } from '@/sheet/openSheet';
 
+function revealCell(cell: HTMLTableCellElement) {
+  const viewport = cell.closest<HTMLElement>('[data-grid-viewport]');
+  const row = cell.parentElement;
+  const rowHeader = row?.firstElementChild;
+  if (!viewport || !row || !(rowHeader instanceof HTMLElement)) return;
+
+  const frozenWidth = rowHeader.offsetWidth;
+  const left = cell.offsetLeft - frozenWidth;
+  const right = cell.offsetLeft + cell.offsetWidth - viewport.clientWidth;
+
+  const current = viewport.scrollLeft;
+  const needed = Math.max(right, current);
+  const columnStarts = [...row.children]
+    .filter(
+      (sibling): sibling is HTMLElement => sibling !== rowHeader && sibling instanceof HTMLElement,
+    )
+    .map((sibling) => sibling.offsetLeft - frozenWidth)
+    .filter((start) => start >= needed - 1);
+  const target = current > left ? left : Math.min(left, ...columnStarts);
+  if (Math.abs(target - current) >= 1) viewport.scrollLeft = target;
+}
+
 interface SheetCellProps {
   sheet: OpenSheet;
   row: number;
@@ -18,13 +40,20 @@ export function SheetCell({ sheet, row, column, editable }: SheetCellProps) {
   const editing = useRef(false);
   const returnFocus = useRef(false);
   const button = useRef<HTMLButtonElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   const label = t('editor.cell', { address: cellAddress(row, column) });
 
+  const isEditing = draft !== null;
+
   useEffect(() => {
-    if (draft !== null || !returnFocus.current) return;
+    if (isEditing) {
+      input.current?.focus({ preventScroll: true });
+      return;
+    }
+    if (!returnFocus.current) return;
     returnFocus.current = false;
-    button.current?.focus();
-  }, [draft]);
+    button.current?.focus({ preventScroll: true });
+  }, [isEditing]);
 
   function startEditing() {
     editing.current = true;
@@ -56,12 +85,19 @@ export function SheetCell({ sheet, row, column, editable }: SheetCellProps) {
   }
 
   return (
-    <td className={cellClasses}>
+    <td
+      className={cellClasses}
+      onFocus={(event) => {
+        const cell = event.currentTarget;
+        requestAnimationFrame(() => revealCell(cell));
+      }}
+    >
       {draft === null ? (
         <button
           ref={button}
           type="button"
           aria-label={content === '' ? label : `${label}: ${content}`}
+          onMouseDown={(event) => event.preventDefault()}
           onClick={startEditing}
           className="block size-full truncate px-2 text-start hover:bg-highlight"
         >
@@ -72,7 +108,7 @@ export function SheetCell({ sheet, row, column, editable }: SheetCellProps) {
           aria-label={label}
           value={draft}
           maxLength={CONTENT_MAX_LENGTH}
-          autoFocus
+          ref={input}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={handleKey}
           onBlur={() => finishEditing(true)}
