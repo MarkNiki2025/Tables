@@ -37,6 +37,13 @@ export const olena: User = {
   locale: 'uk',
 };
 
+export const taras: User = {
+  id: '9c1f7d52-6f0e-4b0b-8a64-2f5f3b1f0c22',
+  email: 'taras@example.com',
+  name: 'Taras',
+  locale: 'en',
+};
+
 export function reply(schema: Schema, body: unknown, status = 200): Response {
   return Response.json(schema.parse(body), { status });
 }

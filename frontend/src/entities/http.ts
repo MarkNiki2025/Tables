@@ -21,7 +21,7 @@ type SessionListener = (user: User | null) => void;
 
 const SESSION_LOCK = 'gridly-session';
 
-let accessToken: string | null = null;
+let current: AuthResponse | null = null;
 let pendingRefresh: Promise<User> | null = null;
 const sessionListeners = new Set<SessionListener>();
 
@@ -43,7 +43,7 @@ export function onSessionChange(listener: SessionListener): () => void {
 }
 
 export function setSession(session: AuthResponse | null): void {
-  accessToken = session?.accessToken ?? null;
+  current = session;
   for (const listener of sessionListeners) listener(session?.user ?? null);
 }
 
@@ -71,13 +71,14 @@ export async function request<T>(
   schema: Schema<T>,
   options: RequestOptions = {},
 ): Promise<T> {
-  const usedToken = accessToken;
+  const used = current;
   try {
-    return await send(path, schema, options, usedToken);
+    return await send(path, schema, options, used?.accessToken ?? null);
   } catch (error) {
     if (errorCodeOf(error) !== 'UNAUTHENTICATED') throw error;
-    if (accessToken === usedToken) await refreshSession();
-    return send(path, schema, options, accessToken);
+    if (current === used) await refreshSession();
+    if (used && current?.user.id !== used.user.id) throw error;
+    return send(path, schema, options, current?.accessToken ?? null);
   }
 }
 

@@ -15,6 +15,7 @@ import {
   replyWithError,
   replyWithSession,
   stubServer,
+  taras,
   type RecordedRequest,
 } from '../testServer';
 
@@ -103,6 +104,20 @@ describe('request', () => {
 
     expect(server.count('POST /api/auth/refresh')).toBe(0);
     expect(server.requests.at(-1)?.authorization).toBe('Bearer fresh');
+  });
+
+  it('never repeats a request as another user who signed in from a second tab', async () => {
+    setSession(expiredSession);
+    const server = stubServer({
+      'PATCH /api/auth/me': () => replyWithError({ code: 'UNAUTHENTICATED' }),
+      'POST /api/auth/refresh': () => replyWithSession({ accessToken: 'taras-token', user: taras }),
+    });
+
+    await expect(
+      request('/auth/me', userSchema, { method: 'PATCH', body: { locale: 'uk' } }),
+    ).rejects.toMatchObject({ response: { code: 'UNAUTHENTICATED' } });
+
+    expect(server.count('PATCH /api/auth/me')).toBe(1);
   });
 
   it('ends the session when the refresh token is invalid', async () => {
