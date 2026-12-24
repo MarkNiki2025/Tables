@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { authResponseSchema, loginRequestSchema, registerRequestSchema } from './auth.js';
-import { updateProfileRequestSchema } from './user.js';
+import { authResponseSchema, loginRequestSchema, registerRequestSchema } from '../auth.js';
+import { updateProfileRequestSchema } from '../user.js';
 
 const registration = {
   email: 'olena@example.com',

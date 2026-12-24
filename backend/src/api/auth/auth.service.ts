@@ -9,7 +9,7 @@ import type { LoginDto } from './dto/login.dto.js';
 import type { RegisterDto } from './dto/register.dto.js';
 import type { UpdateProfileDto } from './dto/update-profile.dto.js';
 import type { UserDto } from './dto/user.dto.js';
-import { hashPassword, verifyPassword } from './password.js';
+import { hashPassword, verifyPassword } from './utils/password.js';
 
 export const REFRESH_TOKEN_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
 

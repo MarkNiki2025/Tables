@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { healthResponseSchema } from './health.js';
+import { healthResponseSchema } from '../health.js';
 
 describe('healthResponseSchema', () => {
   it.each(['up', 'down'])('accepts a running server with the database %s', (database) => {

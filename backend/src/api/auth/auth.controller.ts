@@ -20,7 +20,7 @@ import { loginDtoSchema, type LoginDto } from './dto/login.dto.js';
 import { registerDtoSchema, type RegisterDto } from './dto/register.dto.js';
 import { updateProfileDtoSchema, type UpdateProfileDto } from './dto/update-profile.dto.js';
 import type { UserDto } from './dto/user.dto.js';
-import { RefreshCookie, RefreshToken } from './refresh-cookie.js';
+import { RefreshCookie, RefreshToken } from './utils/refresh-cookie.js';
 
 @Controller('auth')
 export class AuthController {

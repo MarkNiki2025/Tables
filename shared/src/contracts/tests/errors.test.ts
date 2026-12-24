@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { errorResponseSchema, toFieldErrors } from './errors.js';
+import { errorResponseSchema, toFieldErrors } from '../errors.js';
 
 describe('errorResponseSchema', () => {
   it('accepts a code without parameters', () => {

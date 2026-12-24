@@ -7,9 +7,9 @@ import {
   startAppForEachTest,
 } from '../../../../test/auth.js';
 import { newAccount, readSignedIn } from '../../../../test/http.js';
-import { verifyPassword } from '../password.js';
+import { verifyPassword } from '../utils/password.js';
 
-vi.mock('../password.js', { spy: true });
+vi.mock('../utils/password.js', { spy: true });
 
 startAppForEachTest();
 

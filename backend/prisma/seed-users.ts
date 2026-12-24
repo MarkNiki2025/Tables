@@ -1,6 +1,6 @@
 import { registerRequestSchema, type RegisterRequest } from '@gridly/shared/contracts';
 import type { PrismaService } from '../src/infra/prisma/prisma.service.js';
-import { hashPassword } from '../src/api/auth/password.js';
+import { hashPassword } from '../src/api/auth/utils/password.js';
 
 export const TEST_ACCOUNTS: RegisterRequest[] = [
   { email: 'olena@example.com', password: 'gridly-olena', name: 'Олена', locale: 'uk' },
