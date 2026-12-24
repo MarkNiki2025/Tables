@@ -1,5 +1,5 @@
-import { parseEnv } from '../src/infra/config/env.js';
-import { PrismaService } from '../src/infra/prisma/prisma.service.js';
+import { parseEnv } from '#infra/config/env.js';
+import { PrismaService } from '#infra/prisma/prisma.service.js';
 import { seedUsers, TEST_ACCOUNTS } from './seed-users.js';
 
 const env = parseEnv(process.env);

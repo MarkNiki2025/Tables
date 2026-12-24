@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { LoginForm } from '../../features/auth/components/LoginForm';
+import { LoginForm } from '@features/auth/components/LoginForm';
 
 export function LoginPage() {
   const { t } = useTranslation();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hashPassword, verifyPassword } from '../utils/password.js';
+import { hashPassword, verifyPassword } from '#api/auth/utils/password.js';
 
 async function fastestOf(attempts: number, run: () => Promise<unknown>): Promise<number> {
   let fastest = Infinity;

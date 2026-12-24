@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { INestApplication } from '@nestjs/common';
-import { startTestApp } from '../test/app.js';
-import { readSignedIn, send } from '../test/http.js';
-import { PrismaService } from '../src/infra/prisma/prisma.service.js';
+import { startTestApp } from '#test/app.js';
+import { readSignedIn, send } from '#test/http.js';
+import { PrismaService } from '#infra/prisma/prisma.service.js';
 import { seedUsers, TEST_ACCOUNTS } from './seed-users.js';
 
 let app: INestApplication;

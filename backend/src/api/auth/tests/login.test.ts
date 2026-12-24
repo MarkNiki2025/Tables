@@ -1,15 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  expectError,
-  refresh,
-  register,
-  request,
-  startAppForEachTest,
-} from '../../../../test/auth.js';
-import { newAccount, readSignedIn } from '../../../../test/http.js';
-import { verifyPassword } from '../utils/password.js';
+import { expectError, refresh, register, request, startAppForEachTest } from '#test/auth.js';
+import { newAccount, readSignedIn } from '#test/http.js';
+import { verifyPassword } from '#api/auth/utils/password.js';
 
-vi.mock('../utils/password.js', { spy: true });
+vi.mock('#api/auth/utils/password.js', { spy: true });
 
 startAppForEachTest();
 

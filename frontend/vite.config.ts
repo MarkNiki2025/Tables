@@ -1,13 +1,24 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
+const source = fileURLToPath(new URL('./src', import.meta.url));
 const envFile = new URL('../.env', import.meta.url);
 const env = existsSync(envFile) ? parseEnv(readFileSync(envFile, 'utf8')) : {};
 
 export default defineConfig({
   plugins: [react()],
+  resolve: {
+    alias: [
+      { find: /^@(?=\/)/, replacement: source },
+      {
+        find: /^@(?=(app|pages|features|entities|components|i18n)(\/|$))/,
+        replacement: `${source}/`,
+      },
+    ],
+  },
   server: {
     port: 5173,
     strictPort: true,

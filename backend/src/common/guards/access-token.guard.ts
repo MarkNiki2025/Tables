@@ -3,8 +3,8 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import type { Request } from 'express';
 import { z } from 'zod';
-import { IS_PUBLIC } from '../decorators/public.decorator.js';
-import { ApiException } from '../filters/api.exception.js';
+import { IS_PUBLIC } from '#common/decorators/public.decorator.js';
+import { ApiException } from '#common/filters/api.exception.js';
 
 const accessTokenPayloadSchema = z.object({ sub: z.uuid() });
 

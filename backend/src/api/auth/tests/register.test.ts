@@ -1,15 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { startTestApp } from '../../../../test/app.js';
-import {
-  app,
-  expectError,
-  register,
-  request,
-  sha256,
-  startAppForEachTest,
-} from '../../../../test/auth.js';
-import { newAccount, readRefreshCookie, readSignedIn, send } from '../../../../test/http.js';
-import { PrismaService } from '../../../infra/prisma/prisma.service.js';
+import { startTestApp } from '#test/app.js';
+import { app, expectError, register, request, sha256, startAppForEachTest } from '#test/auth.js';
+import { newAccount, readRefreshCookie, readSignedIn, send } from '#test/http.js';
+import { PrismaService } from '#infra/prisma/prisma.service.js';
 
 const THIRTY_DAYS_IN_SECONDS = 30 * 24 * 60 * 60;
 

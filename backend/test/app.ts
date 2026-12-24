@@ -1,6 +1,6 @@
 import type { INestApplication, LoggerService } from '@nestjs/common';
-import { createApp } from '../src/app.js';
-import { parseEnv } from '../src/infra/config/env.js';
+import { createApp } from '#app.js';
+import { parseEnv } from '#infra/config/env.js';
 
 export interface TestApp {
   app: INestApplication;

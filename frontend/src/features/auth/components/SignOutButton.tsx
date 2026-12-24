@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
-import { errorCodeOf } from '../../../entities/http';
-import { useLogout } from '../../../entities/user/hooks/useUser';
+import { errorCodeOf } from '@entities/http';
+import { useLogout } from '@entities/user/hooks/useUser';
 
 export function SignOutButton() {
   const { t } = useTranslation();

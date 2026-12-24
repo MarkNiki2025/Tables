@@ -8,9 +8,9 @@ import {
   request,
   sha256,
   startAppForEachTest,
-} from '../../../../test/auth.js';
-import { readRefreshCookie, readSignedIn } from '../../../../test/http.js';
-import { PrismaService } from '../../../infra/prisma/prisma.service.js';
+} from '#test/auth.js';
+import { readRefreshCookie, readSignedIn } from '#test/http.js';
+import { PrismaService } from '#infra/prisma/prisma.service.js';
 
 const LOGOUT_REACHES_LOCK_MS = 300;
 

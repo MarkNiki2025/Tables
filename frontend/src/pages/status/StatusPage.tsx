@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { useHealth } from '../../entities/health/hooks/useHealth';
+import { useHealth } from '@entities/health/hooks/useHealth';
 
 export function StatusPage() {
   const { t } = useTranslation();

@@ -4,16 +4,9 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, type RouteObject } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { setSession } from '../entities/http';
-import { i18n } from '../i18n';
-import {
-  deferred,
-  olena,
-  reply,
-  replyWithError,
-  replyWithSession,
-  stubServer,
-} from '../testServer';
+import { setSession } from '@entities/http';
+import { i18n } from '@i18n';
+import { deferred, olena, reply, replyWithError, replyWithSession, stubServer } from '@/testServer';
 import { AppProviders } from './AppProviders';
 import { RouteError } from './routes/components/RouteError';
 import { routes } from './routes/components/routes';

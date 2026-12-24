@@ -7,6 +7,16 @@
     "jsx": "react-jsx",
     "types": ["vite/client"],
     "noEmit": true,
+    "paths": {
+      "@app/*": ["./src/app/*"],
+      "@pages/*": ["./src/pages/*"],
+      "@features/*": ["./src/features/*"],
+      "@entities/*": ["./src/entities/*"],
+      "@components/*": ["./src/components/*"],
+      "@i18n/*": ["./src/i18n/*"],
+      "@i18n": ["./src/i18n/index"],
+      "@/*": ["./src/*"]
+    },
     "tsBuildInfoFile": "node_modules/.cache/app.tsbuildinfo"
   },
   "include": ["src"]

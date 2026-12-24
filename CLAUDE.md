@@ -129,6 +129,8 @@ Create a folder when there is code for it. Do not add empty placeholders.
 - All UI text goes through i18next, in both languages at once. `Intl` formats numbers and dates.
 - We write dialogs, menus, tooltips and toasts ourselves: keyboard control, correct focus, ARIA roles.
 - Do not write comments in code. Make names and structure clear instead, and put reasons in the commit message or docs. The only exceptions are directives a tool needs to work (ESLint, TypeScript) and legally required license text.
+- Imports from another folder use an alias: `@app/`, `@pages/`, `@features/`, `@entities/`, `@components/`, `@i18n/` in `frontend` (`@/` for files directly in `src`); `#api/`, `#common/`, `#infra/`, `#generated/`, `#test/` in `backend`. Files in the same folder or below use `./`. ESLint rejects `../` there. `shared` has no alias and is imported as `@gridly/shared`.
+- Backend aliases are Node subpath imports in `backend/package.json`: types come from `src`, running code from `dist`.
 - Add an abstraction when there is a second real use for it.
 
 ## Database

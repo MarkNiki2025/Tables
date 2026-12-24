@@ -11,8 +11,8 @@ import {
   replyWithSession,
   stubServer,
   taras,
-} from '../../testServer';
-import { request, setSession } from '../http';
+} from '@/testServer';
+import { request, setSession } from '@entities/http';
 import {
   connectSession,
   useLogin,

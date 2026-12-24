@@ -11,9 +11,9 @@ import {
 } from '@nestjs/common';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import type { Response } from 'express';
-import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
-import { Public } from '../../common/decorators/public.decorator.js';
-import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
+import { CurrentUser } from '#common/decorators/current-user.decorator.js';
+import { Public } from '#common/decorators/public.decorator.js';
+import { ZodValidationPipe } from '#common/pipes/zod-validation.pipe.js';
 import { AuthService, type SignIn } from './auth.service.js';
 import type { AuthResponseDto } from './dto/auth-response.dto.js';
 import { loginDtoSchema, type LoginDto } from './dto/login.dto.js';

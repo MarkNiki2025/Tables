@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { I18nextProvider } from 'react-i18next';
-import { connectSession } from '../entities/user/hooks/useUser';
-import { i18n } from '../i18n';
+import { connectSession } from '@entities/user/hooks/useUser';
+import { i18n } from '@i18n';
 
 function createQueryClient() {
   return new QueryClient({

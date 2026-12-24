@@ -1,7 +1,7 @@
 import type { User } from '@gridly/shared/contracts';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { onSessionChange } from '../../http';
-import { login, logout, register, restoreSession, updateProfile } from '../api';
+import { onSessionChange } from '@entities/http';
+import { login, logout, register, restoreSession, updateProfile } from '@entities/user/api';
 
 const SESSION_KEY = ['session'];
 

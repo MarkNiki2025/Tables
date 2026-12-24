@@ -7,9 +7,9 @@ import {
   request,
   sha256,
   startAppForEachTest,
-} from '../../../../test/auth.js';
-import { readSignedIn } from '../../../../test/http.js';
-import { PrismaService } from '../../../infra/prisma/prisma.service.js';
+} from '#test/auth.js';
+import { readSignedIn } from '#test/http.js';
+import { PrismaService } from '#infra/prisma/prisma.service.js';
 
 startAppForEachTest();
 

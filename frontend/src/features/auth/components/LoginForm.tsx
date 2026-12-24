@@ -1,6 +1,6 @@
 import { loginRequestSchema } from '@gridly/shared/contracts';
 import { useTranslation } from 'react-i18next';
-import { useLogin } from '../../../entities/user/hooks/useUser';
+import { useLogin } from '@entities/user/hooks/useUser';
 import { CredentialsForm, type CredentialsField } from './CredentialsForm';
 
 const FIELDS: readonly CredentialsField[] = [

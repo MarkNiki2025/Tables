@@ -1,8 +1,8 @@
 import type { INestApplication } from '@nestjs/common';
 import { afterEach, describe, expect, it } from 'vitest';
-import { startTestApp, type TestAppOptions } from '../../../test/app.js';
-import { createLogRecorder } from '../../../test/log-recorder.js';
-import { newAccount, send } from '../../../test/http.js';
+import { startTestApp, type TestAppOptions } from '#test/app.js';
+import { createLogRecorder } from '#test/log-recorder.js';
+import { newAccount, send } from '#test/http.js';
 
 let app: INestApplication | undefined;
 

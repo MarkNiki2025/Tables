@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { SignOutButton } from '../../features/auth/components/SignOutButton';
+import { SignOutButton } from '@features/auth/components/SignOutButton';
 
 export function SheetsPage() {
   const { t } = useTranslation();

@@ -13,7 +13,7 @@ import {
   request,
   setSession,
   withSessionLock,
-} from '../http';
+} from '@entities/http';
 
 const noContentSchema = { parse: () => undefined };
 
