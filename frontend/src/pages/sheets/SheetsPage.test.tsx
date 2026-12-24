@@ -66,6 +66,16 @@ afterEach(async () => {
 });
 
 describe('sheet list', () => {
+  it('opens a sheet from its name', async () => {
+    stubServer(serverWithSheets(budget));
+    openApp('/');
+
+    await sheet('Бюджет');
+    expect(screen.getByRole('link', { name: 'Бюджет' }).getAttribute('href')).toBe(
+      `/sheets/${budget.id}`,
+    );
+  });
+
   it('shows every sheet with its role and offers actions to the owner only', async () => {
     stubServer(serverWithSheets(budget, stock));
     openApp('/');

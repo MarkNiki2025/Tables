@@ -48,6 +48,15 @@ export const en: Texts = {
     deleteWarning: 'It will disappear for all members. This cannot be undone.',
     deleted: 'Sheet “{{name}}” deleted',
   },
+  editor: {
+    back: 'Back to sheets',
+    cell: 'Cell {{address}}',
+    saving: 'Saving…',
+    offline: 'No connection. Saving again…',
+    conflict: '{{author}} has just changed this cell. Your value was not saved.',
+    restore: 'Restore my value',
+    visibleRows: 'Showing the first {{count}} rows',
+  },
   roles: {
     OWNER: 'Owner',
     EDITOR: 'Editor',
