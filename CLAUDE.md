@@ -57,6 +57,7 @@ backend/
   src/main.ts        entry point
   src/app.ts         creates the application, also used by tests
   src/app.module.ts  root module
+  test/         helpers and setup for tests on the test database
   src/modules/  auth, sheets, access, operations, realtime, history, csv, mail, health
   src/common/   guards, pipes, filters, decorators
   src/infra/    configuration, PrismaService, logging
@@ -191,10 +192,11 @@ Needs Node 22.22.2+, 24.15+ or 26+. Run from the repository root. First time: `n
 | `npm run lint` | Runs ESLint |
 | `npm run format` | Formats with Prettier |
 | `npm test` | Starts PostgreSQL and runs all tests |
-| `npm test -w backend` | Tests one package; needs PostgreSQL running and `shared` built |
+| `npm test -w backend` | Backend tests on `TEST_DATABASE_URL`; needs PostgreSQL running and `shared` built |
 | `npm run db:up` / `npm run db:down` | Starts / stops PostgreSQL; the data volume is kept |
 | `npm run build:shared && npm test -w frontend` | Frontend tests; no PostgreSQL needed |
-| `npm run db:migrate` | Applies pending migrations to the development database |
+| `npm run seed -w backend` | Creates or resets two test accounts; needs migrations applied and `shared` built |
+| `npm run db:migrate` | Applies pending migrations to the development database and regenerates the Prisma client |
 | `npm run generate -w backend` | Regenerates the Prisma client after a schema change (`npm install` also does it) |
 
 `backend` and `frontend` import the compiled `shared/dist`. After changing `shared` outside `npm run dev`, run `npm run build:shared`.
