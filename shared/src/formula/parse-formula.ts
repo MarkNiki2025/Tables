@@ -1,8 +1,9 @@
 import type { BinaryOperator, FormulaNode } from './ast.js';
-import { FormulaProblemError, type FormulaProblem } from './errors.js';
+import { FormulaProblemError, syntaxProblem, type FormulaProblem } from './errors.js';
 import { FORMULA_MAX_LENGTH, FORMULA_MAX_NESTING } from './limits.js';
 import { isReference, parseReference, type CellAddress } from './references.js';
-import { readTokens, type Token } from './tokens.js';
+import { TokenReader } from './token-reader.js';
+import { readTokens } from './tokens.js';
 
 export type ParsedFormula =
   { ok: true; formula: FormulaNode } | { ok: false; problem: FormulaProblem };
@@ -21,83 +22,70 @@ const PRECEDENCE: Record<BinaryOperator, number> = {
   '/': 4,
   '^': 5,
 };
-const LOWEST_PRECEDENCE = 1;
+const ANY_PRECEDENCE = 1;
 
 export function parseFormula(content: string): ParsedFormula {
   try {
-    return { ok: true, formula: new Parser(content).parse() };
+    if (content.length > FORMULA_MAX_LENGTH) {
+      throw new FormulaProblemError({ code: 'FORMULA_TOO_LONG' });
+    }
+    if (!content.startsWith('=')) throw syntaxProblem(0);
+
+    const reader = new TokenReader(readTokens(content, 1));
+    return { ok: true, formula: new FormulaParser(reader).parse() };
   } catch (failure) {
     if (failure instanceof FormulaProblemError) return { ok: false, problem: failure.problem };
     throw failure;
   }
 }
 
-class Parser {
-  private readonly tokens: Token[];
-  private index = 0;
-  private nesting = 0;
+class FormulaParser {
+  private openParentheses = 0;
 
-  constructor(content: string) {
-    if (content.length > FORMULA_MAX_LENGTH) {
-      throw new FormulaProblemError({ code: 'FORMULA_TOO_LONG' });
-    }
-    if (!content.startsWith('=')) throw syntaxProblem(0);
-    this.tokens = readTokens(content, 1);
-  }
+  constructor(private readonly reader: TokenReader) {}
 
   parse(): FormulaNode {
-    const formula = this.parseBinary(LOWEST_PRECEDENCE);
-    if (this.current.type !== 'end') throw syntaxProblem(this.current.position);
+    const formula = this.parseExpression();
+    this.reader.expectEnd();
     return formula;
   }
 
-  private get current(): Token {
-    const token = this.tokens[this.index];
-    if (!token) throw new Error('Read past the end of the formula');
-    return token;
-  }
+  private parseExpression(lowestPrecedence = ANY_PRECEDENCE): FormulaNode {
+    let left = this.parseSignedValue();
+    let operator = this.peekOperator();
 
-  private parseBinary(lowest: number): FormulaNode {
-    let left = this.parseSigned();
-    let operator = this.binaryOperator();
-
-    while (operator && PRECEDENCE[operator] >= lowest) {
-      this.index += 1;
-      const isRightAssociative = operator === '^';
-      const right = this.parseBinary(PRECEDENCE[operator] + (isRightAssociative ? 0 : 1));
+    while (operator && PRECEDENCE[operator] >= lowestPrecedence) {
+      this.reader.next();
+      const right = this.parseExpression(lowestPrecedenceAfter(operator));
       left = { type: 'binary', operator, left, right };
-      operator = this.binaryOperator();
+      operator = this.peekOperator();
     }
 
     return left;
   }
 
-  private binaryOperator(): BinaryOperator | null {
-    const token = this.current;
+  private peekOperator(): BinaryOperator | null {
+    const token = this.reader.peek();
     return token.type === 'symbol' && isBinaryOperator(token.value) ? token.value : null;
   }
 
-  private parseSigned(): FormulaNode {
-    let isNegative = false;
-    let hasMinus = false;
-    while (this.isSymbol('-') || this.isSymbol('+')) {
-      if (this.isSymbol('-')) {
-        isNegative = !isNegative;
-        hasMinus = true;
-      }
-      this.index += 1;
+  private parseSignedValue(): FormulaNode {
+    let minuses = 0;
+    while (this.reader.isAt('-') || this.reader.isAt('+')) {
+      if (this.reader.isAt('-')) minuses += 1;
+      this.reader.next();
     }
 
-    const operand = this.parseOperand();
-    if (!hasMinus) return operand;
-    const negated: FormulaNode = { type: 'negate', operand };
-    return isNegative ? negated : { type: 'negate', operand: negated };
+    const value = this.parseValue();
+    if (minuses === 0) return value;
+    const negated: FormulaNode = { type: 'negate', operand: value };
+    return minuses % 2 === 1 ? negated : { type: 'negate', operand: negated };
   }
 
-  private parseOperand(): FormulaNode {
-    const token = this.current;
-    this.index += 1;
+  private parseValue(): FormulaNode {
+    if (this.reader.isAt('(')) return this.parseParentheses();
 
+    const token = this.reader.next();
     switch (token.type) {
       case 'number':
         return { type: 'number', value: token.value };
@@ -106,86 +94,78 @@ class Parser {
       case 'error':
         return { type: 'error', value: token.value };
       case 'word':
-        return this.parseWord(token.value);
-      case 'symbol':
-        if (token.value === '(') return this.parseGroup();
-        break;
-      case 'end':
-        break;
+        return this.parseName(token.value);
+      default:
+        throw syntaxProblem(token.position);
     }
-    throw syntaxProblem(token.position);
   }
 
-  private parseGroup(): FormulaNode {
-    this.enterNesting();
-    const formula = this.parseBinary(LOWEST_PRECEDENCE);
-    this.leaveNesting();
-    return formula;
+  private parseParentheses(): FormulaNode {
+    this.openParenthesis();
+    const expression = this.parseExpression();
+    this.closeParenthesis();
+    return expression;
   }
 
-  private parseWord(word: string): FormulaNode {
+  private parseName(word: string): FormulaNode {
     const name = word.toUpperCase();
-    if (this.isSymbol('(')) {
-      this.index += 1;
-      return { type: 'call', name, arguments: this.parseArguments() };
-    }
+    if (this.reader.isAt('(')) return this.parseFunctionCall(name);
     if (isReference(word)) return this.parseCellOrRange(word);
     if (name === 'TRUE' || name === 'FALSE') return { type: 'boolean', value: name === 'TRUE' };
     return { type: 'error', value: '#NAME?' };
   }
 
-  private parseArguments(): FormulaNode[] {
-    this.enterNesting();
-    const parsed: FormulaNode[] = [];
+  private parseFunctionCall(name: string): FormulaNode {
+    const parameters: FormulaNode[] = [];
 
-    if (!this.isSymbol(')')) {
-      parsed.push(this.parseArgument());
-      while (this.isSymbol(',')) {
-        this.index += 1;
-        parsed.push(this.parseArgument());
-      }
+    this.openParenthesis();
+    if (!this.reader.isAt(')')) {
+      do parameters.push(this.parseArgument());
+      while (this.reader.takeIf(','));
     }
+    this.closeParenthesis();
 
-    this.leaveNesting();
-    return parsed;
+    return { type: 'call', name, arguments: parameters };
   }
 
   private parseArgument(): FormulaNode {
-    if (this.isSymbol(',') || this.isSymbol(')')) return { type: 'blank' };
-    return this.parseBinary(LOWEST_PRECEDENCE);
+    const isOmitted = this.reader.isAt(',') || this.reader.isAt(')');
+    return isOmitted ? { type: 'blank' } : this.parseExpression();
   }
 
   private parseCellOrRange(word: string): FormulaNode {
     const start = parseReference(word);
-    if (!this.isSymbol(':')) {
+    if (!this.reader.takeIf(':')) {
       return start ? { type: 'cell', address: start } : { type: 'error', value: '#REF!' };
     }
 
-    this.index += 1;
-    const token = this.current;
+    const token = this.reader.next();
     if (token.type !== 'word' || !isReference(token.value)) throw syntaxProblem(token.position);
-    this.index += 1;
     const end = parseReference(token.value);
     return start && end ? toRange(start, end) : { type: 'error', value: '#REF!' };
   }
 
-  private enterNesting() {
-    this.nesting += 1;
-    if (this.nesting > FORMULA_MAX_NESTING) {
+  private openParenthesis(): void {
+    this.reader.expect('(');
+    this.openParentheses += 1;
+    if (this.openParentheses > FORMULA_MAX_NESTING) {
       throw new FormulaProblemError({ code: 'FORMULA_TOO_DEEP' });
     }
   }
 
-  private leaveNesting() {
-    if (!this.isSymbol(')')) throw syntaxProblem(this.current.position);
-    this.index += 1;
-    this.nesting -= 1;
+  private closeParenthesis(): void {
+    this.reader.expect(')');
+    this.openParentheses -= 1;
   }
+}
 
-  private isSymbol(symbol: string): boolean {
-    const token = this.current;
-    return token.type === 'symbol' && token.value === symbol;
-  }
+function lowestPrecedenceAfter(operator: BinaryOperator): number {
+  const groupsFromRightToLeft = operator === '^';
+  return groupsFromRightToLeft ? PRECEDENCE[operator] : PRECEDENCE[operator] + 1;
+}
+
+function isBinaryOperator(symbol: string): symbol is BinaryOperator {
+  return Object.hasOwn(PRECEDENCE, symbol);
 }
 
 function toRange(start: CellAddress, end: CellAddress): FormulaNode {
@@ -194,12 +174,4 @@ function toRange(start: CellAddress, end: CellAddress): FormulaNode {
     from: { row: Math.min(start.row, end.row), column: Math.min(start.column, end.column) },
     to: { row: Math.max(start.row, end.row), column: Math.max(start.column, end.column) },
   };
-}
-
-function isBinaryOperator(symbol: string): symbol is BinaryOperator {
-  return Object.hasOwn(PRECEDENCE, symbol);
-}
-
-function syntaxProblem(position: number): FormulaProblemError {
-  return new FormulaProblemError({ code: 'FORMULA_SYNTAX', position });
 }

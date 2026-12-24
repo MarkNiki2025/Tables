@@ -1,4 +1,4 @@
-import { CELL_ERRORS, FormulaProblemError, type CellError } from './errors.js';
+import { CELL_ERRORS, syntaxProblem, type CellError } from './errors.js';
 
 export type Token = { position: number } & (
   | { type: 'number'; value: number }
@@ -20,7 +20,7 @@ export function readTokens(formula: string, start: number): Token[] {
   while (position < formula.length) {
     TOKEN.lastIndex = position;
     const match = TOKEN.exec(formula);
-    if (!match) throw new FormulaProblemError({ code: 'FORMULA_SYNTAX', position });
+    if (!match) throw syntaxProblem(position);
     tokens.push(toToken(match.groups ?? {}, position));
     position = skipSpaces(formula, position + match[0].length);
   }
@@ -47,12 +47,12 @@ function toToken(groups: Record<string, string | undefined>, position: number): 
 
 function toNumber(source: string, position: number): number {
   const value = Number(source);
-  if (!Number.isFinite(value)) throw new FormulaProblemError({ code: 'FORMULA_SYNTAX', position });
+  if (!Number.isFinite(value)) throw syntaxProblem(position);
   return value;
 }
 
 function toCellError(source: string, position: number): CellError {
   const error = CELL_ERRORS.find((known) => known === source.toUpperCase());
-  if (!error) throw new FormulaProblemError({ code: 'FORMULA_SYNTAX', position });
+  if (!error) throw syntaxProblem(position);
   return error;
 }

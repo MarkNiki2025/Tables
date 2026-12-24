@@ -12,3 +12,7 @@ export class FormulaProblemError extends Error {
     super(problem.code);
   }
 }
+
+export function syntaxProblem(position: number): FormulaProblemError {
+  return new FormulaProblemError({ code: 'FORMULA_SYNTAX', position });
+}
