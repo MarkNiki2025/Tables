@@ -1,3 +1,4 @@
+import { setTimeout } from 'node:timers/promises';
 import { describe, expect, it } from 'vitest';
 import {
   app,
@@ -5,10 +6,13 @@ import {
   refresh,
   register,
   request,
+  sha256,
   startAppForEachTest,
 } from '../../../test/auth.js';
 import { readRefreshCookie, readSignedIn } from '../../../test/http.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
+
+const LOGOUT_REACHES_LOCK_MS = 300;
 
 startAppForEachTest();
 
@@ -37,6 +41,34 @@ describe('POST /api/auth/logout', () => {
       });
       expect(usable).toBe(0);
     }
+  });
+
+  it('revokes a token that an unfinished refresh adds to the family', async () => {
+    const { user, refreshToken } = await register();
+    const prisma = app.get(PrismaService);
+    let logout: Promise<Response> | undefined;
+
+    await prisma.$transaction(async (transaction) => {
+      const current = await transaction.refreshToken.update({
+        where: { tokenHash: sha256(refreshToken) },
+        data: { replacedAt: new Date() },
+      });
+      logout = request('POST', 'logout', { refreshToken });
+      await setTimeout(LOGOUT_REACHES_LOCK_MS);
+      await transaction.refreshToken.create({
+        data: {
+          userId: user.id,
+          familyId: current.familyId,
+          tokenHash: sha256(`next-${refreshToken}`),
+          expiresAt: current.expiresAt,
+        },
+      });
+    });
+
+    expect((await logout)?.status).toBe(204);
+    expect(await prisma.refreshToken.count({ where: { userId: user.id, revokedAt: null } })).toBe(
+      0,
+    );
   });
 
   it('succeeds without a cookie', async () => {
