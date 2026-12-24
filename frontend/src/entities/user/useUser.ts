@@ -7,7 +7,13 @@ const SESSION_KEY = ['session'];
 
 export function connectSession(queryClient: QueryClient): () => void {
   return onSessionChange((user) => {
+    const previous = queryClient.getQueryData<User | null>(SESSION_KEY);
     queryClient.setQueryData<User | null>(SESSION_KEY, user);
+    if (previous && previous.id !== user?.id) {
+      void queryClient.resetQueries({
+        predicate: ({ queryKey }) => queryKey[0] !== SESSION_KEY[0],
+      });
+    }
   });
 }
 

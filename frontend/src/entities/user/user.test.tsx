@@ -10,6 +10,7 @@ import {
   replyWithError,
   replyWithSession,
   stubServer,
+  taras,
 } from '../../testServer';
 import { request, setSession } from '../http';
 import {
@@ -83,6 +84,37 @@ describe('session', () => {
     await act(() => request('/auth/me', userSchema).catch(() => undefined));
 
     await waitFor(() => expect(result.current.session.data).toBeNull());
+  });
+});
+
+describe('data loaded for a user', () => {
+  function loadDataAsOlena() {
+    const queryClient = new QueryClient();
+    disconnect = connectSession(queryClient);
+    setSession({ accessToken: 'olena-token', expiresIn: 900, user: olena });
+    queryClient.setQueryData(['private'], 'for Olena');
+    return () => queryClient.getQueryData(['private']);
+  }
+
+  it('is forgotten after sign-out', () => {
+    const readData = loadDataAsOlena();
+    setSession(null);
+
+    expect(readData()).toBeUndefined();
+  });
+
+  it('is forgotten when another user takes over the session', () => {
+    const readData = loadDataAsOlena();
+    setSession({ accessToken: 'taras-token', expiresIn: 900, user: taras });
+
+    expect(readData()).toBeUndefined();
+  });
+
+  it('is kept when the same user gets a new token', () => {
+    const readData = loadDataAsOlena();
+    setSession({ accessToken: 'new-token', expiresIn: 900, user: olena });
+
+    expect(readData()).toBe('for Olena');
   });
 });
 
