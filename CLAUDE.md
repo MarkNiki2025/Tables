@@ -34,13 +34,12 @@ Process for every feature:
 | Backend | NestJS 12 on the Express adapter, Socket.IO, Zod, Nodemailer |
 | Database | PostgreSQL, Prisma 7 |
 | Frontend | React 19, Vite, TanStack Query, TanStack Virtual, React Router, i18next |
-| Formulas | HyperFormula, **exactly 3.5.0** |
+| Formulas | Our own engine in `shared`, no formula library |
 | Tests | Vitest, Playwright |
 | Environment | npm workspaces, Docker Compose (PostgreSQL, Mailpit) |
 
 Do not upgrade these without discussion:
 
-- **HyperFormula 3.5.0**: from 4.0 on it is paid only. Its GPLv3 license means the project code is GPLv3 too.
 - **Prisma 7**: Mark's decision, not 8.
 - **TypeScript 6.0**: `typescript-eslint` does not support 7 yet.
 
@@ -50,7 +49,7 @@ Do not upgrade these without discussion:
 shared/src/
   document/     sheet model, operations, index shifting
   formula/      tokens, references, locales, limits
-  calc/         wrapper around HyperFormula
+  calc/         our formula engine
   contracts/    Zod schemas for requests, events and errors
 backend/
   prisma/       schema, migrations, seed
@@ -95,7 +94,7 @@ Create a folder when there is code for it. Do not add empty placeholders.
 - The server is authoritative: it checks permissions, resolves conflicts, numbers and stores operations.
 - Store the entered content and formulas. Never store computed values in the database.
 - The browser computes formulas in a Web Worker. The server computes only for CSV export, in `worker_threads` with a timeout.
-- HyperFormula only computes. Do not use its undo, clipboard or state.
+- We write the formula engine ourselves and keep it simple (Mark's decision). It only computes and holds no undo or clipboard.
 
 **Operations and synchronization**
 - Every sheet change goes through an operation. There is no other write path.
@@ -116,10 +115,10 @@ Create a folder when there is code for it. Do not add empty placeholders.
 ## Formulas
 
 - Canonical form in the database: English names, `,` between arguments, `.` in numbers. Translate only at the user boundary: `=SUM(1,5;A2)` in Ukrainian is stored as `=SUM(1.5,A2)`.
-- Functions: `SUM`, `AVG`, `MIN`, `MAX`, `COUNT`, `IF`, `ROUND`, `CONCAT`. For HyperFormula, map `AVG` to `AVERAGE` and `CONCAT` to `CONCATENATE`.
+- Functions: `SUM`, `AVG`, `MIN`, `MAX`, `COUNT`, `IF`, `ROUND`, `CONCAT`.
 - Errors are values and propagate: `#DIV/0!`, `#REF!`, `#NAME?`, `#VALUE!`, `#CYCLE!`.
 - Disputed cases follow Google Sheets: `=-2^2` is 4.
-- Check limits **before** HyperFormula: 2,000 characters, 64 nesting levels, ranges inside the sheet, 5 seconds of computation.
+- Check limits **before** computing: 2,000 characters, 64 nesting levels, ranges inside the sheet, 5 seconds of computation.
 - Sheet size: 1,000 rows initially, up to 100,000 after adding more, 26 columns, up to 260,000 filled cells.
 
 ## Code
@@ -163,7 +162,6 @@ Create a folder when there is code for it. Do not add empty placeholders.
 - Start a bug fix with a test that reproduces the bug.
 - Server tests use a real PostgreSQL. Do not mock the database.
 - Must be covered: operator precedence, ranges, cycles, error propagation, reference shifting, a chain of 10,000 formulas, simultaneous edits, convergence of several clients, undo after other users' changes.
-- Compare reference shifting in `shared` with HyperFormula's result.
 - Playwright: two users edit one sheet; the connection drops and recovers.
 - Never disable or weaken tests to get a green run.
 
@@ -180,7 +178,7 @@ Create a folder when there is code for it. Do not add empty placeholders.
 
 Explain these in the README:
 
-- The spec forbids TanStack Virtual and HyperFormula. Mark chose to use them, knowing this.
+- The spec forbids TanStack Virtual. Mark chose to use it, knowing this.
 - Express runs inside NestJS.
 - The server is designed for a single process.
 - Unsaved edits survive a lost connection but not closing the tab.

@@ -2,7 +2,6 @@
   "name": "gridly",
   "version": "0.0.0",
   "private": true,
-  "license": "GPL-3.0-only",
   "type": "module",
   "engines": {
     "node": "^22.22.2 || ^24.15.0 || >=26.0.0"

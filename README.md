@@ -65,7 +65,3 @@ npm run seed -w backend
 - `backend`: сервер на NestJS і Prisma
 - `frontend`: інтерфейс на React і Vite
 - `docker`: PostgreSQL для розробки
-
-## Ліцензія
-
-[GPL-3.0-only](LICENSE)
