@@ -6,7 +6,7 @@
 
 ## Що потрібно
 
-- Node.js 22.13+, 24 або 26+
+- Node.js 22.22.2+, 24.15+ або 26+
 - Docker з Docker Compose
 
 ## Запуск
@@ -23,16 +23,17 @@ npm run dev
 
 ## Команди
 
-| Команда             | Що робить                                                      |
-| ------------------- | -------------------------------------------------------------- |
-| `npm run dev`       | запускає PostgreSQL, сервер і фронтенд зі стеженням за змінами |
-| `npm run build`     | збирає всі пакети                                              |
-| `npm run typecheck` | перевіряє типи                                                 |
-| `npm run lint`      | запускає ESLint                                                |
-| `npm run format`    | форматує код через Prettier                                    |
-| `npm test`          | запускає PostgreSQL і всі тести                                |
-| `npm run db:up`     | запускає лише PostgreSQL                                       |
-| `npm run db:down`   | зупиняє PostgreSQL, дані залишаються                           |
+| Команда              | Що робить                                                                |
+| -------------------- | ------------------------------------------------------------------------ |
+| `npm run dev`        | запускає PostgreSQL, міграції, сервер і фронтенд зі стеженням за змінами |
+| `npm run build`      | збирає всі пакети                                                        |
+| `npm run typecheck`  | перевіряє типи                                                           |
+| `npm run lint`       | запускає ESLint                                                          |
+| `npm run format`     | форматує код через Prettier                                              |
+| `npm test`           | запускає PostgreSQL і всі тести                                          |
+| `npm run db:up`      | запускає лише PostgreSQL                                                 |
+| `npm run db:down`    | зупиняє PostgreSQL, дані залишаються                                     |
+| `npm run db:migrate` | застосовує міграції до бази розробки                                     |
 
 ## Структура
 

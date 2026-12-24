@@ -65,7 +65,7 @@ frontend/src/
   pages/        sheet list, editor, import, sign-in
   features/     grid, formula-bar, history, sharing, csv
   sheet/        open sheet store, edit queue, server connection
-  entities/     entity types, requests and hooks
+  entities/     entity types, requests and hooks; http.ts is the shared HTTP client
   components/   Dialog, Menu, Tooltip, Toast
   i18n/         uk, en
 e2e/            Playwright
@@ -80,6 +80,7 @@ Create a folder when there is code for it. Do not add empty placeholders.
 **Boundaries**
 - `shared` does not import React, NestJS, Prisma, Node APIs or browser APIs. Code goes there only if both backend and frontend need it. It must never contain secrets.
 - `entities` **contains no React components**: only types, API requests and TanStack Query hooks.
+- Each entity owns its requests, types and hooks (`entities/user`, `entities/sheet`, `entities/member`). All of them use the one HTTP client in `entities/http.ts`, which imports no entity. There is no top-level `api/` folder.
 - `components` knows nothing about sheets or entities. Components of a specific feature live in that feature's folder.
 - Frontend dependencies go one way: `pages` → `features` → `entities`. A feature does not import another feature's internals.
 - On the backend a controller or gateway accepts the request, a service applies the rules, and the service calls `PrismaService`. There is no repository layer.
@@ -131,7 +132,15 @@ Create a folder when there is code for it. Do not add empty placeholders.
 - A sheet row is one `SheetRow` record with its cells in JSON. Do not store empty rows.
 - An operation runs in one transaction with the sheet locked. Broadcast to other clients only after the commit.
 - Raw SQL is allowed only in the `operations` module, for locking and bulk shifting, and only with parameters. The one exception is `SELECT 1` in the `health` module.
-- Store session, invitation and share link tokens as hashes.
+- Store refresh, invitation and share link tokens as hashes.
+
+## Sign-in
+
+- A JWT access token (HS256, claim `sub`, 15 minutes) is sent as `Authorization: Bearer`. The browser keeps it in memory only, never in browser storage.
+- The refresh token is a random 256-bit value that lives 30 days in a cookie: `HttpOnly`, `SameSite=Strict`, `Path=/api/auth`, `Secure` in production. The `RefreshToken` table stores its SHA-256 hash.
+- Every refresh replaces the refresh token. Using a replaced one revokes its whole family. Logout revokes the family, and an issued access token stays valid until it expires.
+- The browser refreshes inside `navigator.locks`, so tabs never refresh at the same time.
+- Every backend route requires an access token unless it is marked `@Public()`.
 
 ## Permissions and security
 
@@ -172,11 +181,11 @@ Explain these in the README:
 
 ## Commands
 
-Run from the repository root. First time: `npm install`, then `cp .env.example .env`.
+Needs Node 22.22.2+, 24.15+ or 26+. Run from the repository root. First time: `npm install`, then `cp .env.example .env`.
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev` | Starts PostgreSQL and waits for it, then runs shared watch, backend (3000) and frontend (5173) |
+| `npm run dev` | Starts PostgreSQL and waits for it, applies migrations, then runs shared watch, backend (3000) and frontend (5173) |
 | `npm run build` | Builds all packages |
 | `npm run typecheck` | Checks types in all packages |
 | `npm run lint` | Runs ESLint |
@@ -184,6 +193,8 @@ Run from the repository root. First time: `npm install`, then `cp .env.example .
 | `npm test` | Starts PostgreSQL and runs all tests |
 | `npm test -w backend` | Tests one package; needs PostgreSQL running and `shared` built |
 | `npm run db:up` / `npm run db:down` | Starts / stops PostgreSQL; the data volume is kept |
+| `npm run build:shared && npm test -w frontend` | Frontend tests; no PostgreSQL needed |
+| `npm run db:migrate` | Applies pending migrations to the development database |
 | `npm run generate -w backend` | Regenerates the Prisma client after a schema change (`npm install` also does it) |
 
 `backend` and `frontend` import the compiled `shared/dist`. After changing `shared` outside `npm run dev`, run `npm run build:shared`.
