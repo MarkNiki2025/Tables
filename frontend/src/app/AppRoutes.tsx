@@ -1,10 +1,10 @@
 import { Navigate, Outlet, Route, Routes } from 'react-router';
 import { LocaleSwitch } from '../features/locale/LocaleSwitch';
 import { useLocaleSync } from '../features/locale/useLocaleSync';
-import { LoginPage } from '../pages/LoginPage';
-import { RegisterPage } from '../pages/RegisterPage';
-import { SheetsPage } from '../pages/SheetsPage';
-import { StatusPage } from '../pages/StatusPage';
+import { LoginPage } from '../pages/login/LoginPage';
+import { RegisterPage } from '../pages/register/RegisterPage';
+import { SheetsPage } from '../pages/sheets/SheetsPage';
+import { StatusPage } from '../pages/status/StatusPage';
 import { SessionGate } from './SessionGate';
 
 export function AppRoutes() {

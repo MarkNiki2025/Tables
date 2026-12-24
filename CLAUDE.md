@@ -83,6 +83,7 @@ Create a folder when there is code for it. Do not add empty placeholders.
 - `entities` **contains no React components**: only types, API requests and TanStack Query hooks.
 - Each entity owns its requests, types and hooks (`entities/user`, `entities/sheet`, `entities/member`). All of them use the one HTTP client in `entities/http.ts`, which imports no entity. There is no top-level `api/` folder.
 - `components` knows nothing about sheets or entities. Components of a specific feature live in that feature's folder.
+- Each page has its own folder: `pages/<page>/<Page>Page.tsx`, with `components/` and `hooks/` beside it for parts only that page uses. Create those two only when needed. Nothing outside the folder imports them.
 - Frontend dependencies go one way: `pages` → `features` → `entities`. A feature does not import another feature's internals.
 - On the backend a controller or gateway accepts the request, a service applies the rules, and the service calls `PrismaService`. There is no repository layer.
 

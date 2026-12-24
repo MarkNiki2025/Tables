@@ -1,7 +1,7 @@
 import { registerRequestSchema } from '@gridly/shared/contracts';
 import { useTranslation } from 'react-i18next';
-import { useRegister } from '../../entities/user/useUser';
-import { CredentialsForm, type CredentialsField } from './CredentialsForm';
+import { useRegister } from '../../../entities/user/useUser';
+import { CredentialsForm, type CredentialsField } from '../../../features/auth/CredentialsForm';
 
 const FIELDS: readonly CredentialsField[] = [
   { name: 'name', autoComplete: 'name' },
