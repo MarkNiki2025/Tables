@@ -12,6 +12,7 @@ describe('parseEnv', () => {
     expect(parseEnv({ ...valid, HOME: '/home/user' })).toEqual({
       ...valid,
       PORT: 3000,
+      TRUSTED_PROXY_HOPS: 0,
       NODE_ENV: 'development',
     });
   });

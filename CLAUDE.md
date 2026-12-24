@@ -69,7 +69,7 @@ frontend/src/
   components/   Header, Button, Input, Dialog, Menu, Tooltip, Toast
   i18n/         uk, en
 e2e/            Playwright
-docker/         Compose
+docker/         Compose, Dockerfiles for backend and frontend, nginx.conf
 docs/
 ```
 
@@ -147,6 +147,7 @@ Create a folder when there is code for it. Do not add empty placeholders.
 - The refresh token is a random 256-bit value that lives 30 days in a cookie: `HttpOnly`, `SameSite=Strict`, `Path=/api/auth`, `Secure` in production. The `RefreshToken` table stores its SHA-256 hash.
 - Every refresh replaces the refresh token. Using a replaced one revokes its whole family. Logout revokes the family, and an issued access token stays valid until it expires.
 - The browser refreshes inside `navigator.locks`, so tabs never refresh at the same time.
+- Behind a proxy `TRUSTED_PROXY_HOPS` must equal the number of proxies, or the sign-in limit counts all visitors as one. Compose sets it to 1 for nginx.
 - Every backend route requires an access token unless it is marked `@Public()`.
 
 ## Permissions and security
@@ -199,6 +200,7 @@ Needs Node 22.22.2+, 24.15+ or 26+. Run from the repository root. First time: `n
 | `npm test` | Starts PostgreSQL and runs all tests |
 | `npm test -w backend` | Backend tests on `TEST_DATABASE_URL`; needs PostgreSQL running and `shared` built |
 | `npm run db:up` / `npm run db:down` | Starts / stops PostgreSQL; the data volume is kept |
+| `npm run docker:up` / `npm run docker:down` | Builds and runs the whole project in containers on port 8081 / stops it with PostgreSQL; the data volume is kept |
 | `npm run build:shared && npm test -w frontend` | Frontend tests; no PostgreSQL needed |
 | `npm run seed -w backend` | Creates or resets two test accounts; needs migrations applied and `shared` built |
 | `npm run db:migrate` | Applies pending migrations to the development database and regenerates the Prisma client |

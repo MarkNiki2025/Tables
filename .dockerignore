@@ -1,0 +1,9 @@
+.git
+.spannercg
+.worktrees
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+backend/src/generated
+docs
