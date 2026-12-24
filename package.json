@@ -5,7 +5,7 @@
   "license": "GPL-3.0-only",
   "type": "module",
   "engines": {
-    "node": "^22.13.0 || ^24.0.0 || >=26.0.0"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "workspaces": [
     "shared",
@@ -16,8 +16,9 @@
     "postinstall": "npm run generate -w backend",
     "db:up": "docker compose --env-file .env -f docker/compose.yml up -d --wait",
     "db:down": "docker compose --env-file .env -f docker/compose.yml down",
+    "db:migrate": "npm run migrate -w backend",
     "build:shared": "npm run build -w shared",
-    "dev": "npm run db:up && npm run build:shared && concurrently -k -n shared,backend,frontend -c blue,green,magenta \"npm run dev -w shared\" \"npm run dev -w backend\" \"npm run dev -w frontend\"",
+    "dev": "npm run db:up && npm run db:migrate && npm run build:shared && concurrently -k -n shared,backend,frontend -c blue,green,magenta \"npm run dev -w shared\" \"npm run dev -w backend\" \"npm run dev -w frontend\"",
     "build": "npm run build --workspaces",
     "typecheck": "npm run build:shared && npm run typecheck --workspaces",
     "lint": "npm run build:shared && eslint .",

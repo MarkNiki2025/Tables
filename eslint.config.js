@@ -5,7 +5,7 @@ import tseslint from 'typescript-eslint';
 const nodeBuiltins = builtinModules.filter((name) => !name.startsWith('_'));
 
 export default defineConfig(
-  globalIgnores(['**/dist/', 'backend/src/generated/', '.spannercg/']),
+  globalIgnores(['**/dist/', 'backend/src/generated/', '.spannercg/', '.worktrees/']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [tseslint.configs.recommendedTypeChecked],
