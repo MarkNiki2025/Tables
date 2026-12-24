@@ -1,10 +1,11 @@
 import { healthResponseSchema, userSchema, type ErrorResponse } from '@gridly/shared/contracts';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, type RouteObject } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setSession } from '@entities/http';
+import { applyTheme } from '@features/theme/services/theme';
 import { i18n } from '@i18n';
 import { deferred, olena, reply, replyWithError, replyWithSession, stubServer } from '@/testServer';
 import { AppProviders } from './AppProviders';
@@ -352,6 +353,45 @@ describe('language', () => {
 
     expect((await screen.findByRole('alert')).textContent).toContain('Помилка сервера');
     await heading('Мої таблиці');
+  });
+});
+
+describe('theme', () => {
+  const colorScheme = () => document.documentElement.style.colorScheme;
+
+  it('chosen with the button is applied and kept for the next visit', async () => {
+    stubServer(signedOut);
+    applyTheme();
+    const user = openApp('/login');
+    await heading('Вхід');
+
+    await user.click(button('Увімкнути темну тему'));
+    expect(colorScheme()).toBe('dark');
+
+    document.documentElement.style.colorScheme = '';
+    applyTheme();
+    expect(colorScheme()).toBe('dark');
+
+    await user.click(button('Увімкнути світлу тему'));
+    expect(colorScheme()).toBe('light');
+  });
+
+  it('follows the system until a theme is chosen', async () => {
+    const system = Object.assign(new EventTarget(), { matches: true });
+    vi.stubGlobal('matchMedia', () => system);
+    stubServer(signedOut);
+    applyTheme();
+    const user = openApp('/login');
+    await heading('Вхід');
+    button('Увімкнути світлу тему');
+
+    system.matches = false;
+    act(() => void system.dispatchEvent(new Event('change')));
+    await user.click(button('Увімкнути темну тему'));
+    act(() => void system.dispatchEvent(new Event('change')));
+
+    expect(colorScheme()).toBe('dark');
+    button('Увімкнути світлу тему');
   });
 });
 

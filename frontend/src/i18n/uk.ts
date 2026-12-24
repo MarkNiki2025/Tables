@@ -6,6 +6,16 @@ export const uk = {
     language: 'Мова',
     signOut: 'Вийти',
   },
+  theme: {
+    useLight: 'Увімкнути світлу тему',
+    useDark: 'Увімкнути темну тему',
+  },
+  auth: {
+    show: 'Показати',
+    hide: 'Сховати',
+    showPassword: 'Показати пароль',
+    hidePassword: 'Сховати пароль',
+  },
   login: {
     title: 'Вхід',
     submit: 'Увійти',

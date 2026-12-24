@@ -8,8 +8,10 @@ import {
   type User,
 } from '@gridly/shared/contracts';
 import type { UseMutationResult } from '@tanstack/react-query';
-import { useEffect, useId, useRef, useState, type SubmitEvent } from 'react';
+import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Button } from '@components/Button';
+import { Input } from '@components/Input';
 import { ApiError, errorCodeOf } from '@entities/http';
 
 type FieldName = 'name' | 'email' | 'password';
@@ -50,9 +52,9 @@ export function CredentialsForm<T>({
   submitLabel,
 }: CredentialsFormProps<T>) {
   const { t } = useTranslation();
-  const id = useId();
   const form = useRef<HTMLFormElement>(null);
   const [inputErrors, setInputErrors] = useState(NO_ERRORS);
+  const [passwordVisible, setPasswordVisible] = useState(false);
 
   const fieldErrors = inputErrors.length > 0 ? inputErrors : serverFieldErrors(mutation.error);
   const errorCodes = new Map(fieldErrors.map(({ path, code }) => [path, code]));
@@ -62,6 +64,11 @@ export function CredentialsForm<T>({
     if (firstInvalid === undefined) return;
     form.current?.querySelector<HTMLInputElement>(`[name="${firstInvalid}"]`)?.focus();
   }, [fieldErrors, firstInvalid]);
+
+  function noteText(name: FieldName, code: FieldErrorCode | undefined) {
+    if (code === undefined) return undefined;
+    return t(`fieldErrors.${code}`, { limit: LENGTH_LIMITS[name]?.[code] });
+  }
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -78,44 +85,38 @@ export function CredentialsForm<T>({
   }
 
   return (
-    <form ref={form} noValidate onSubmit={submit}>
-      <div className="cells">
-        {fields.map(({ name, autoComplete, hint }) => {
-          const errorCode = errorCodes.get(name);
-          const noteCode = errorCode ?? hint;
-          const inputId = `${id}-${name}`;
-          const noteId = `${inputId}-note`;
-
-          return (
-            <div className="cell-row" key={name}>
-              <label htmlFor={inputId}>{t(`fields.${name}`)}</label>
-              <div className="cell">
-                <input
-                  id={inputId}
-                  name={name}
-                  type={INPUT_TYPES[name]}
-                  autoComplete={autoComplete}
-                  aria-invalid={errorCode !== undefined}
-                  aria-describedby={noteCode && noteId}
-                />
-                {noteCode && (
-                  <p id={noteId} className={errorCode ? 'error-text' : 'hint'}>
-                    {t(`fieldErrors.${noteCode}`, { limit: LENGTH_LIMITS[name]?.[noteCode] })}
-                  </p>
-                )}
-              </div>
-            </div>
-          );
-        })}
-      </div>
+    <form ref={form} noValidate onSubmit={submit} className="grid grid-cols-1 gap-4">
+      {fields.map(({ name, autoComplete, hint }) => (
+        <Input
+          key={name}
+          label={t(`fields.${name}`)}
+          name={name}
+          type={name === 'password' && passwordVisible ? 'text' : INPUT_TYPES[name]}
+          autoComplete={autoComplete}
+          hint={noteText(name, hint)}
+          error={noteText(name, errorCodes.get(name))}
+          trailing={
+            name === 'password' && (
+              <button
+                type="button"
+                aria-label={t(passwordVisible ? 'auth.hidePassword' : 'auth.showPassword')}
+                onClick={() => setPasswordVisible(!passwordVisible)}
+                className="self-stretch rounded-lg px-3 -outline-offset-2 text-sm font-semibold text-accent"
+              >
+                {t(passwordVisible ? 'auth.hide' : 'auth.show')}
+              </button>
+            )
+          }
+        />
+      ))}
       {mutation.isError && firstInvalid === undefined && (
-        <p role="alert" className="error-text">
+        <p role="alert" className="text-sm text-error">
           {t(`errors.${errorCodeOf(mutation.error)}`)}
         </p>
       )}
-      <button type="submit" className="primary" aria-disabled={mutation.isPending}>
+      <Button type="submit" variant="primary" loading={mutation.isPending}>
         {submitLabel}
-      </button>
+      </Button>
     </form>
   );
 }

@@ -8,6 +8,16 @@ export const en: Texts = {
     language: 'Language',
     signOut: 'Sign out',
   },
+  theme: {
+    useLight: 'Switch to light theme',
+    useDark: 'Switch to dark theme',
+  },
+  auth: {
+    show: 'Show',
+    hide: 'Hide',
+    showPassword: 'Show password',
+    hidePassword: 'Hide password',
+  },
   login: {
     title: 'Sign in',
     submit: 'Sign in',

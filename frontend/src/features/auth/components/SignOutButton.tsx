@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { Button } from '@components/Button';
 import { errorCodeOf } from '@entities/http';
 import { useLogout } from '@entities/user/hooks/useUser';
 
@@ -8,17 +9,11 @@ export function SignOutButton() {
 
   return (
     <div>
-      <button
-        type="button"
-        aria-disabled={logout.isPending}
-        onClick={() => {
-          if (!logout.isPending) logout.mutate();
-        }}
-      >
+      <Button loading={logout.isPending} onClick={() => logout.mutate()}>
         {t('common.signOut')}
-      </button>
+      </Button>
       {logout.isError && (
-        <p role="alert" className="error-text">
+        <p role="alert" className="mt-2 text-sm text-error">
           {t(`errors.${errorCodeOf(logout.error)}`)}
         </p>
       )}

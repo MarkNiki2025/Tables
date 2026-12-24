@@ -23,22 +23,24 @@ export function LocaleSwitch() {
   }
 
   return (
-    <div className="locale-switch">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
       {updateProfile.isError && (
-        <p role="alert" className="error-text">
+        <p role="alert" className="text-sm text-error">
           {t(`errors.${errorCodeOf(updateProfile.error)}`)}
         </p>
       )}
-      <div role="group" aria-label={t('common.language')} className="locale-options">
+      <div role="group" aria-label={t('common.language')} className="flex divide-x divide-line">
         {localeSchema.options.map((locale) => (
           <button
             key={locale}
             type="button"
+            aria-label={LOCALE_NAMES[locale]}
             lang={locale}
             aria-pressed={i18n.language === locale}
             onClick={() => choose(locale)}
+            className="min-h-9 px-3 text-sm text-quiet uppercase hover:text-ink aria-pressed:font-semibold aria-pressed:text-ink"
           >
-            {LOCALE_NAMES[locale]}
+            {locale}
           </button>
         ))}
       </div>
