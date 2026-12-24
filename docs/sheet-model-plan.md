@@ -68,7 +68,9 @@ Everything runs in one transaction:
 
 The lock makes edits of one sheet wait for each other, so versions have no gaps or duplicates. The primary key is the second protection.
 
-After a result the client compares versions. If `version` is `baseVersion + 1`, nothing was missed and it becomes the new base. Otherwise someone else edited the sheet, so the client reloads the content before sending the next edit. Without this it could overwrite a change it never showed.
+After a result the client decides whether it missed something. It reloads the content before sending the next edit when `rejected` is not empty or `version` is above `baseVersion + 1`. Otherwise `version` becomes the new base. The version alone is not enough: when every cell is rejected, no version is created, and the current one can still be `baseVersion + 1`. Without the reload the client could overwrite a change it never showed.
+
+An edit that waits in the queue keeps the base version its author saw when making it. A reload does not raise it, otherwise a waiting edit would overwrite someone else's change without a conflict. Only the author's own accepted edits raise it.
 
 ## 5. HTTP now, Socket.IO in the synchronization step
 
@@ -82,7 +84,7 @@ The cost is that other users' edits are not live yet. No new dependencies are ne
 
 ## 6. Order of work
 
-One stream, in this order. After each stage the checks run, and Mark reviews before the commit.
+Stage 0 comes first. Stages 1 and 2 then run in parallel, each in its own worktree. The checks run after each stage, and Mark reviews before every commit.
 
 ### Stage 0: Foundation
 
@@ -131,3 +133,9 @@ Approved by Mark on 2026-12-24:
 4. The server refuses formulas until the formula step.
 5. Any cell holds at most 2,000 characters.
 6. `Snapshot`, formats, `hasFormulas` and `SheetColumn` come with the steps that use them.
+
+Approved by Mark on 2026-12-24, after the frontend was built:
+
+7. Leaving a cell saves it. Escape cancels the edit.
+8. When the server answers with an error, the edit is dropped, the error is shown and the sheet reloads. A lost connection is different: the edit stays in the queue and is sent again.
+9. The offer to restore a rejected value stays for 15 seconds.
