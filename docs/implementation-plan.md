@@ -65,14 +65,14 @@ ErrorResponse { code, params? }
 
 ## 5. Stage 0: Foundation
 
-- [ ] `shared/src/contracts/`: `auth.ts`, `user.ts`, `errors.ts`, exports and tests.
-- [ ] Install all dependencies of both workstreams, so `package-lock.json` changes once.
+- [x] `shared/src/contracts/`: `auth.ts`, `user.ts`, `errors.ts`, exports and tests.
+- [x] Install all dependencies of both workstreams, so `package-lock.json` changes once.
   - Backend: `@nestjs/jwt`, `cookie-parser`, `@nestjs/throttler`; dev: `@types/cookie-parser`, `@types/express`.
   - Frontend: `i18next`, `react-i18next`, `react-router`; dev: `@testing-library/react`, `@testing-library/dom`, `@testing-library/user-event`, `jsdom`.
-- [ ] Raise the minimum Node version to match these packages.
-- [ ] `JWT_ACCESS_SECRET` and `TEST_DATABASE_URL` in `.env.example` and in the local `.env`.
-- [ ] Ignore `.worktrees/` in Git, ESLint and Prettier.
-- [ ] `CLAUDE.md`: JWT and refresh token rules, the entity API rules from section 7, new commands.
+- [x] Raise the minimum Node version to match these packages.
+- [x] `JWT_ACCESS_SECRET` and `TEST_DATABASE_URL` in `.env.example` and in the local `.env`.
+- [x] Ignore `.worktrees/` in Git, ESLint and Prettier.
+- [x] `CLAUDE.md`: JWT and refresh token rules, the entity API rules from section 7, new commands.
 
 Done when type check, lint, build and tests pass, and the commit is the base for both branches.
 
@@ -80,17 +80,17 @@ Done when type check, lint, build and tests pass, and the commit is the base for
 
 Files: `backend/**`, `docs/api/auth.md`.
 
-- [ ] Prisma models and the first migration:
+- [x] Prisma models and the first migration:
   - `User`: `id`, `email` (unique), `name`, `passwordHash`, `locale`, `createdAt`.
   - `RefreshToken`: `id`, `userId`, `familyId`, `tokenHash` (unique), `expiresAt`, `replacedAt`, `revokedAt`, `createdAt`.
-- [ ] Validate the new variables at startup and update the existing `env` and `health` tests.
-- [ ] Separate test database, migrated before the tests. Tests must never write to the development database.
-- [ ] `src/common/`: Zod pipe, exception filter that returns `ErrorResponse` and keeps the health 503 body, `@Public()`, `@CurrentUser()`.
-- [ ] `src/modules/auth/`: controller, service, token service, password hashing with `scrypt` from `node:crypto`.
-- [ ] Global access token guard. Every route is closed unless marked `@Public()`.
-- [ ] Limit register and login to 10 requests a minute per IP address.
-- [ ] Seed with two test accounts.
-- [ ] `docs/api/auth.md`: endpoints, cookie behaviour, how to run and seed.
+- [x] Validate the new variables at startup and update the existing `env` and `health` tests.
+- [x] Separate test database, migrated before the tests. Tests must never write to the development database.
+- [x] `src/common/`: Zod pipe, exception filter that returns `ErrorResponse` and keeps the health 503 body, `@Public()`, `@CurrentUser()`.
+- [x] `src/modules/auth/`: controller, service, token service, password hashing with `scrypt` from `node:crypto`.
+- [x] Global access token guard. Every route is closed unless marked `@Public()`.
+- [x] Limit register and login to 10 requests a minute per IP address.
+- [x] Seed with two test accounts.
+- [x] `docs/api/auth.md`: endpoints, cookie behaviour, how to run and seed.
 
 Acceptance:
 
@@ -103,13 +103,13 @@ Acceptance:
 
 Files: `frontend/**`.
 
-- [ ] `src/entities/http.ts`: the only HTTP client, with the in-memory access token, refresh and retry. It imports no entity.
-- [ ] `src/entities/user/`: auth and profile requests, types and TanStack Query hooks. Move `entities/health` to the same client.
-- [ ] `src/features/auth/`: login and register forms. `src/features/locale/`: language switch.
-- [ ] `src/app/`: routes, providers, route guard.
-- [ ] Pages: `/login`, `/register`, `/` (protected, empty "My sheets" with sign-out), `/status` (the current status page).
-- [ ] `src/i18n/`: `uk` and `en` texts for all pages and all error codes.
-- [ ] Language: saved in the profile when signed in, in `localStorage` for guests. Sign-in applies the profile language.
+- [x] `src/entities/http.ts`: the only HTTP client, with the in-memory access token, refresh and retry. It imports no entity.
+- [x] `src/entities/user/`: auth and profile requests, types and TanStack Query hooks. Move `entities/health` to the same client.
+- [x] `src/features/auth/`: login and register forms. `src/features/locale/`: language switch.
+- [x] `src/app/`: routes, providers, route guard.
+- [x] Pages: `/login`, `/register`, `/` (protected, empty "My sheets" with sign-out), `/status` (the current status page).
+- [x] `src/i18n/`: `uk` and `en` texts for all pages and all error codes.
+- [x] Language: saved in the profile when signed in, in `localStorage` for guests. Sign-in applies the profile language.
 
 Entity rules: each entity owns its API requests, types and hooks. Entities contain no React components, use only the client from `entities/http.ts`, and follow `pages → features → entities`. There is no top-level `api/` folder. The health 503 body is a `HealthResponse`, so the client lets `entities/health` read it as a valid answer.
 
@@ -135,11 +135,11 @@ Acceptance:
 
 ## 9. Stage 2: Integration
 
-- [ ] Merge `feat/auth-backend`, then `feat/auth-frontend` into `feat/auth`.
-- [ ] Run type check, lint, build and all tests from a clean install.
-- [ ] Check in a browser: register, reload, switch language, sign out, sign in, two tabs, an expired access token.
-- [ ] Update `README.md` with test accounts and the token decision.
-- [ ] Remove the worktrees, run `spannercg sync`, report to Mark.
+- [x] Merge `feat/auth-backend`, then `feat/auth-frontend` into `feat/auth`.
+- [x] Run type check, lint, build and all tests from a clean install.
+- [x] Check in a browser: register, reload, switch language, sign out, sign in, two tabs, an expired access token.
+- [x] Update `README.md` with test accounts and the token decision.
+- [x] Remove the worktrees, run `spannercg sync`, report to Mark.
 
 Merging `feat/auth` into `main` and pushing need Mark's word.
 
