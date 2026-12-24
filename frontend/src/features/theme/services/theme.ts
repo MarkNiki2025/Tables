@@ -15,7 +15,9 @@ export function currentTheme(): Theme {
 }
 
 export function applyTheme(): void {
-  document.documentElement.style.colorScheme = readChosenTheme() ?? '';
+  const theme = readChosenTheme();
+  if (theme) document.documentElement.dataset.theme = theme;
+  else delete document.documentElement.dataset.theme;
 }
 
 export function chooseTheme(theme: Theme): void {

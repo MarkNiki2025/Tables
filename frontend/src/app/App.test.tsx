@@ -342,7 +342,7 @@ describe('language', () => {
 });
 
 describe('theme', () => {
-  const colorScheme = () => document.documentElement.style.colorScheme;
+  const appliedTheme = () => document.documentElement.dataset.theme;
 
   it('chosen with the button is applied and kept for the next visit', async () => {
     stubServer(signedOut);
@@ -351,14 +351,14 @@ describe('theme', () => {
     await heading('Вхід');
 
     await user.click(button('Увімкнути темну тему'));
-    expect(colorScheme()).toBe('dark');
+    expect(appliedTheme()).toBe('dark');
 
-    document.documentElement.style.colorScheme = '';
+    delete document.documentElement.dataset.theme;
     applyTheme();
-    expect(colorScheme()).toBe('dark');
+    expect(appliedTheme()).toBe('dark');
 
     await user.click(button('Увімкнути світлу тему'));
-    expect(colorScheme()).toBe('light');
+    expect(appliedTheme()).toBe('light');
   });
 
   it('follows the system until a theme is chosen', async () => {
@@ -375,7 +375,7 @@ describe('theme', () => {
     await user.click(button('Увімкнути темну тему'));
     act(() => void system.dispatchEvent(new Event('change')));
 
-    expect(colorScheme()).toBe('dark');
+    expect(appliedTheme()).toBe('dark');
     button('Увімкнути світлу тему');
   });
 });
