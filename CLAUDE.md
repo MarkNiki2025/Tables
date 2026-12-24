@@ -33,7 +33,7 @@ Process for every feature:
 | Language | TypeScript 6.0, `strict` |
 | Backend | NestJS 12 on the Express adapter, Socket.IO, Zod, Nodemailer |
 | Database | PostgreSQL, Prisma 7 |
-| Frontend | React 19, Vite, TanStack Query, TanStack Virtual, React Router, i18next |
+| Frontend | React 19, Vite, Tailwind CSS 4, TanStack Query, TanStack Virtual, React Router, i18next |
 | Formulas | Our own engine in `shared`, no formula library |
 | Tests | Vitest, Playwright |
 | Environment | npm workspaces, Docker Compose (PostgreSQL, Mailpit) |
@@ -127,6 +127,7 @@ Create a folder when there is code for it. Do not add empty placeholders.
 - Everything that arrives over HTTP or Socket.IO is validated by a Zod schema from `shared/contracts`.
 - Errors carry a code and parameters, not ready-made text, for example `FORMULA_TOO_LONG`. The frontend translates them.
 - All UI text goes through i18next, in both languages at once. `Intl` formats numbers and dates.
+- Style with Tailwind utility classes in the markup. Colors come from the theme in `frontend/src/index.css`, where each has a light and a dark value; add a color there, not in a component. No CSS files per component, no `@apply`.
 - We write dialogs, menus, tooltips and toasts ourselves: keyboard control, correct focus, ARIA roles.
 - Do not write comments in code. Make names and structure clear instead, and put reasons in the commit message or docs. The only exceptions are directives a tool needs to work (ESLint, TypeScript) and legally required license text.
 - Imports from another folder use an alias: `@app/`, `@pages/`, `@features/`, `@entities/`, `@components/`, `@i18n/` in `frontend` (`@/` for files directly in `src`); `#api/`, `#common/`, `#infra/`, `#generated/`, `#test/` in `backend`. Files in the same folder or below use `./`. ESLint rejects `../` there. `shared` has no alias and is imported as `@gridly/shared`.
@@ -161,6 +162,7 @@ Create a folder when there is code for it. Do not add empty placeholders.
 
 ## Tests
 
+- Test where behavior is complex, edge cases matter or a break would be serious, and put critical user flows first. Do not write a test for every function, hook or component, component or snapshot tests, or tests only for coverage. The rules below still apply.
 - A new sheet rule needs a test in `shared`. A new server action needs a permission test for every role.
 - Start a bug fix with a test that reproduces the bug.
 - Server tests use a real PostgreSQL. Do not mock the database.
