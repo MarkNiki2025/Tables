@@ -18,7 +18,7 @@ Each step ends with checks, a report and Mark's review before the commit.
 - [x] **1. Parsing** in `shared/src/formula`: tokens, syntax tree, precedence, limits.
 - [x] **2. Evaluation** in `shared/src/calc`: operators, the eight functions, ranges, errors as values.
 - [x] **3. Dependencies** in `shared/src/calc`: the graph, recomputing in the right order, cycles, a chain of 10,000 cells without recursion.
-- [ ] **4. Languages** in `shared/src/formula`: `=SUM(1,5;A2)` typed in Ukrainian is stored as `=SUM(1.5,A2)` and shown back in the user's form.
+- [x] **4. Languages** in `shared/src/formula`: `=SUM(1,5;A2)` typed in Ukrainian is stored as `=SUM(1.5,A2)` and shown back in the user's form.
 - [ ] **5. Connection**: a Web Worker in the browser, the server accepts formulas and checks them with the same parser. `FORMULA_NOT_SUPPORTED` is removed.
 
 `@gridly/shared/formula` and `@gridly/shared/calc` are added to the package exports in step 5, when something outside `shared` first imports them.
@@ -88,13 +88,27 @@ Kahn's algorithm was considered. It also gives the order, but what it leaves ove
 
 Measured in Node on the development machine: a chain of 10,000 formulas opens in 0.2 s, 100,000 row sums in 1.6 s, and 10,000 running totals `=SUM(A$1:A5)` in 1.4 s. The last case reads 50 million cells, so range functions use plain loops and arrays instead of generators.
 
-## 7. Tests
+## 7. Languages
+
+`toCanonicalContent` runs when a user finishes typing, and `toLocalContent` when a cell is opened for editing. Only the separators change; function names, references and quoted text stay as they are.
+
+|                   | Ukrainian | Stored and English |
+| ----------------- | --------- | ------------------ |
+| Between arguments | `;`       | `,`                |
+| In numbers        | `1,5`     | `1.5`              |
+
+- Every separator is replaced by exactly one character, so the position of a syntax error is the same in the typed text.
+- A comma between arguments in Ukrainian, as in `=SUM(A1,A2)`, is a syntax error. Accepting it would make `=SUM(1,5)` silently mean either one number or two.
+- A point in a number is also accepted in Ukrainian, because it has no other meaning there. It is shown back with a comma.
+- Numbers typed without a formula follow the same rule: `1,5` is stored as `1.5`. A stored number that starts with a point inside a formula, such as `=.5`, is shown unchanged.
+
+## 8. Tests
 
 Step 1 covers precedence, every kind of value and reference, omitted arguments, the position of syntax errors, and both limits at the edge and one past it.
 
 Later steps must cover error propagation, ranges, cycles of two and ten cells, and a chain of 10,000 formulas.
 
-## 8. Decisions
+## 9. Decisions
 
 1. A formula with a syntax error, such as `=1+`, is not saved. The editor keeps the text open and points at the mistake, and the server refuses it too.
 2. `=2^3^2` is 512: `^` groups from right to left, as a published test shows for Google Sheets. Excel gives 64.
