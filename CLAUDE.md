@@ -81,9 +81,9 @@ Create a folder when there is code for it. Do not add empty placeholders.
 **Boundaries**
 - `shared` does not import React, NestJS, Prisma, Node APIs or browser APIs. Code goes there only if both backend and frontend need it. It must never contain secrets.
 - `entities` **contains no React components**: only types, API requests and TanStack Query hooks.
-- Each entity owns its requests, types and hooks (`entities/user`, `entities/sheet`, `entities/member`). All of them use the one HTTP client in `entities/http.ts`, which imports no entity. There is no top-level `api/` folder.
+- All API requests, their types and TanStack Query hooks live in `entities`. Each entity owns its own (`entities/user`, `entities/sheet`, `entities/member`). All of them use the one HTTP client in `entities/http.ts`, which imports no entity. There is no top-level `api/` folder.
 - `components` holds reusable UI with no business logic. It knows nothing about sheets or entities and never imports features or pages.
-- `features/<feature>/` holds what belongs to one business feature, even if only one page uses it now: `components/` and `hooks/`, created when needed. Move a part to `components` only when several features really reuse it.
+- `features/<feature>/` holds what belongs to one business feature, even if only one page uses it now: `components/`, `hooks/` and `services/`, created when needed. `services/` holds feature logic that does not talk to the server. Move a part to `components` only when several features really reuse it.
 - Each page has its own folder: `pages/<page>/<Page>Page.tsx`, with `components/` and `hooks/` beside it for parts that belong to that page alone and to no feature. Create those two only when needed. Nothing outside the folder imports them.
 - Frontend dependencies go one way: `pages` → `features` → `components`. Pages and features may use `entities`; `components` may not. A feature does not import another feature's internals.
 - On the backend a controller or gateway accepts the request, a service applies the rules, and the service calls `PrismaService`. There is no repository layer.
