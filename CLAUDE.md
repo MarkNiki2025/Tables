@@ -13,6 +13,7 @@ If it contradicts this file, do not guess. Ask Mark.
 - **Never without Mark's approval:** start a new feature, add a dependency, change the directory structure, the database schema or an accepted decision, or refactor beyond the task.
 - If Mark's proposal has a weakness, say so and suggest an alternative. Do not agree automatically.
 - One logical feature at a time. Do not start the next until the current one is verified.
+- **Commit only after Mark confirms it.** Finish the work and the checks, leave the changes uncommitted, report what changed and ask. Approval of a plan is not approval of a commit.
 - After every commit run `spannercg sync` from the repository root. To look up code, start with `spannercg explore "<symbols or question>"`.
 - Commits carry no `Co-Authored-By` or other Claude attribution.
 
@@ -25,6 +26,7 @@ Process for every feature:
 5. Implement the feature and its tests.
 6. Run type check, lint and tests, and fix the failures.
 7. Report briefly: what was done, what was verified, which trade-offs remain.
+8. **Wait for Mark to confirm, then commit.**
 
 ## Stack
 
