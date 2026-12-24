@@ -1,2 +1,2 @@
 export { SheetCalculator, type CalculatedCell } from './sheet-calculator.js';
-export type { CellValue, ErrorValue } from './values.js';
+export { isError, toText, type CellValue, type ErrorValue } from './values.js';
