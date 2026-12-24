@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { Button } from '@components/Button';
 
 export function RouteError() {
   const { t } = useTranslation();
@@ -7,9 +8,7 @@ export function RouteError() {
     <main>
       <title>Gridly</title>
       <p role="alert">{t('common.pageFailed')}</p>
-      <button type="button" onClick={() => window.location.reload()}>
-        {t('common.retry')}
-      </button>
+      <Button onClick={() => window.location.reload()}>{t('common.retry')}</Button>
     </main>
   );
 }

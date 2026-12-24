@@ -6,6 +6,12 @@ export const uk = {
     language: 'Мова',
     signOut: 'Вийти',
   },
+  auth: {
+    show: 'Показати',
+    hide: 'Сховати',
+    showPassword: 'Показати пароль',
+    hidePassword: 'Сховати пароль',
+  },
   login: {
     title: 'Вхід',
     submit: 'Увійти',

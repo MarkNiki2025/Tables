@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Navigate, Outlet } from 'react-router';
+import { Button } from '@components/Button';
 import { errorCodeOf } from '@entities/http';
 import { useSession } from '@entities/user/hooks/useUser';
 
@@ -21,9 +22,7 @@ export function SessionGate({ allow }: { allow: 'guest' | 'user' }) {
       <main>
         <title>Gridly</title>
         <p role="alert">{t(`errors.${errorCodeOf(session.error)}`)}</p>
-        <button type="button" onClick={() => void session.refetch()}>
-          {t('common.retry')}
-        </button>
+        <Button onClick={() => void session.refetch()}>{t('common.retry')}</Button>
       </main>
     );
   }
