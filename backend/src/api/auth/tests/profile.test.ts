@@ -1,8 +1,8 @@
 import { JwtService } from '@nestjs/jwt';
 import { userSchema } from '@gridly/shared/contracts';
 import { describe, expect, it } from 'vitest';
-import { app, expectError, register, request, startAppForEachTest } from '../../../test/auth.js';
-import { PrismaService } from '../../infra/prisma/prisma.service.js';
+import { app, expectError, register, request, startAppForEachTest } from '../../../../test/auth.js';
+import { PrismaService } from '../../../infra/prisma/prisma.service.js';
 
 startAppForEachTest();
 

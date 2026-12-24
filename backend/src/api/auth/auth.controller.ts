@@ -10,21 +10,16 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ThrottlerGuard } from '@nestjs/throttler';
-import {
-  loginRequestSchema,
-  registerRequestSchema,
-  updateProfileRequestSchema,
-  type AuthResponse,
-  type LoginRequest,
-  type RegisterRequest,
-  type UpdateProfileRequest,
-  type User,
-} from '@gridly/shared/contracts';
 import type { Response } from 'express';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import { Public } from '../../common/decorators/public.decorator.js';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { AuthService, type SignIn } from './auth.service.js';
+import type { AuthResponseDto } from './dto/auth-response.dto.js';
+import { loginDtoSchema, type LoginDto } from './dto/login.dto.js';
+import { registerDtoSchema, type RegisterDto } from './dto/register.dto.js';
+import { updateProfileDtoSchema, type UpdateProfileDto } from './dto/update-profile.dto.js';
+import type { UserDto } from './dto/user.dto.js';
 import { RefreshCookie, RefreshToken } from './refresh-cookie.js';
 
 @Controller('auth')
@@ -38,9 +33,9 @@ export class AuthController {
   @UseGuards(ThrottlerGuard)
   @Post('register')
   async register(
-    @Body(new ZodValidationPipe(registerRequestSchema)) body: RegisterRequest,
+    @Body(new ZodValidationPipe(registerDtoSchema)) body: RegisterDto,
     @Res({ passthrough: true }) response: Response,
-  ): Promise<AuthResponse> {
+  ): Promise<AuthResponseDto> {
     return this.respond(response, await this.auth.register(body));
   }
 
@@ -49,9 +44,9 @@ export class AuthController {
   @Post('login')
   @HttpCode(HttpStatus.OK)
   async login(
-    @Body(new ZodValidationPipe(loginRequestSchema)) body: LoginRequest,
+    @Body(new ZodValidationPipe(loginDtoSchema)) body: LoginDto,
     @Res({ passthrough: true }) response: Response,
-  ): Promise<AuthResponse> {
+  ): Promise<AuthResponseDto> {
     return this.respond(response, await this.auth.login(body));
   }
 
@@ -61,7 +56,7 @@ export class AuthController {
   async refresh(
     @RefreshToken() refreshToken: string | undefined,
     @Res({ passthrough: true }) response: Response,
-  ): Promise<AuthResponse> {
+  ): Promise<AuthResponseDto> {
     return this.respond(response, await this.auth.refresh(refreshToken));
   }
 
@@ -77,19 +72,19 @@ export class AuthController {
   }
 
   @Get('me')
-  getProfile(@CurrentUser() userId: string): Promise<User> {
+  getProfile(@CurrentUser() userId: string): Promise<UserDto> {
     return this.auth.getProfile(userId);
   }
 
   @Patch('me')
   updateProfile(
     @CurrentUser() userId: string,
-    @Body(new ZodValidationPipe(updateProfileRequestSchema)) body: UpdateProfileRequest,
-  ): Promise<User> {
+    @Body(new ZodValidationPipe(updateProfileDtoSchema)) body: UpdateProfileDto,
+  ): Promise<UserDto> {
     return this.auth.updateProfile(userId, body);
   }
 
-  private respond(response: Response, signIn: SignIn): AuthResponse {
+  private respond(response: Response, signIn: SignIn): AuthResponseDto {
     this.refreshCookie.set(response, signIn.refreshToken);
     return signIn.response;
   }

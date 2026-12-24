@@ -1,7 +1,7 @@
 import { createParamDecorator, type ExecutionContext } from '@nestjs/common';
 import type { CookieOptions, Request, Response } from 'express';
 import { z } from 'zod';
-import { REFRESH_TOKEN_LIFETIME_MS } from './token.service.js';
+import { REFRESH_TOKEN_LIFETIME_MS } from './auth.service.js';
 
 const COOKIE_NAME = 'refreshToken';
 

@@ -5,9 +5,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { AccessTokenGuard } from '../../common/guards/access-token.guard.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
-import { PasswordService } from './password.service.js';
 import { RefreshCookie } from './refresh-cookie.js';
-import { TokenService } from './token.service.js';
 
 const SIGN_IN_ATTEMPTS_PER_MINUTE = 10;
 const MINUTE_MS = 60 * 1000;
@@ -33,8 +31,6 @@ export class AuthModule {
       controllers: [AuthController],
       providers: [
         AuthService,
-        PasswordService,
-        TokenService,
         { provide: RefreshCookie, useValue: new RefreshCookie(secureCookies) },
         { provide: APP_GUARD, useClass: AccessTokenGuard },
       ],

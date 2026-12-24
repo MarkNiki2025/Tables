@@ -2,7 +2,7 @@ import { createServer, type AddressInfo } from 'node:net';
 import type { INestApplication } from '@nestjs/common';
 import { healthResponseSchema } from '@gridly/shared/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
-import { startTestApp } from '../../../test/app.js';
+import { startTestApp } from '../../../../test/app.js';
 
 let app: INestApplication | undefined;
 

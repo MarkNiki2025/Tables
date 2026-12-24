@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PasswordService } from './password.service.js';
-
-const passwords = new PasswordService();
+import { hashPassword, verifyPassword } from '../password.js';
 
 async function fastestOf(attempts: number, run: () => Promise<unknown>): Promise<number> {
   let fastest = Infinity;
@@ -13,18 +11,18 @@ async function fastestOf(attempts: number, run: () => Promise<unknown>): Promise
   return fastest;
 }
 
-describe('PasswordService', () => {
+describe('password hashing', () => {
   it('accepts the original password and rejects another one', async () => {
-    const hash = await passwords.hash('correct horse');
+    const hash = await hashPassword('correct horse');
 
-    expect(await passwords.verify('correct horse', hash)).toBe(true);
-    expect(await passwords.verify('Correct horse', hash)).toBe(false);
+    expect(await verifyPassword('correct horse', hash)).toBe(true);
+    expect(await verifyPassword('Correct horse', hash)).toBe(false);
   });
 
   it('salts every hash and keeps the password out of it', async () => {
     const [first, second] = await Promise.all([
-      passwords.hash('correct horse'),
-      passwords.hash('correct horse'),
+      hashPassword('correct horse'),
+      hashPassword('correct horse'),
     ]);
 
     expect(first).not.toBe(second);
@@ -32,11 +30,11 @@ describe('PasswordService', () => {
   });
 
   it('rejects a missing hash after doing the same work as for a real one', async () => {
-    const hash = await passwords.hash('correct horse');
-    const real = await fastestOf(3, () => passwords.verify('wrong', hash));
-    const missing = await fastestOf(3, () => passwords.verify('wrong', null));
+    const hash = await hashPassword('correct horse');
+    const real = await fastestOf(3, () => verifyPassword('wrong', hash));
+    const missing = await fastestOf(3, () => verifyPassword('wrong', null));
 
-    expect(await passwords.verify('wrong', null)).toBe(false);
+    expect(await verifyPassword('wrong', null)).toBe(false);
     expect(missing).toBeGreaterThan(real / 4);
   });
 });

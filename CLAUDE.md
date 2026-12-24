@@ -87,6 +87,8 @@ Create a folder when there is code for it. Do not add empty placeholders.
 - Each page has its own folder: `pages/<page>/<Page>Page.tsx`, with `components/` and `hooks/` beside it for parts that belong to that page alone and to no feature. Create those two only when needed. Nothing outside the folder imports them.
 - Routing uses the React Router data router (`createBrowserRouter`) and lives in `app/routes/`. Import from `react-router`; `RouterProvider` comes from `react-router/dom`. Server data stays in TanStack Query, not in route loaders.
 - Frontend dependencies go one way: `pages` → `features` → `components`. Pages and features may use `entities`; `components` may not. A feature does not import another feature's internals.
+- Each folder in `backend/src/api/` has one module, one controller and one service: `<name>.module.ts`, `<name>.controller.ts`, `<name>.service.ts`. Do not add a second service to it. Helpers that need no injection are plain functions in their own file. Tests go in `tests/`.
+- `dto/` in that folder has one file per request or response body. A DTO only renames the schema and type from `shared/contracts`; it never redefines fields. Controllers and services import DTOs, not the contracts.
 - On the backend a controller or gateway accepts the request, a service applies the rules, and the service calls `PrismaService`. There is no repository layer.
 
 **Sources of truth**

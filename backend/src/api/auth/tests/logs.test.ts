@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { startTestApp } from '../../../test/app.js';
-import { sha256 } from '../../../test/auth.js';
-import { newAccount, readSignedIn, send, type RequestOptions } from '../../../test/http.js';
-import { createLogRecorder } from '../../../test/log-recorder.js';
-import { PrismaService } from '../../infra/prisma/prisma.service.js';
+import { startTestApp } from '../../../../test/app.js';
+import { sha256 } from '../../../../test/auth.js';
+import { newAccount, readSignedIn, send, type RequestOptions } from '../../../../test/http.js';
+import { createLogRecorder } from '../../../../test/log-recorder.js';
+import { PrismaService } from '../../../infra/prisma/prisma.service.js';
 
 describe('logs', () => {
   it('contain no passwords, tokens or hashes', async () => {

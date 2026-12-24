@@ -1,14 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  app,
   expectError,
   refresh,
   register,
   request,
   startAppForEachTest,
-} from '../../../test/auth.js';
-import { newAccount, readSignedIn } from '../../../test/http.js';
-import { PasswordService } from './password.service.js';
+} from '../../../../test/auth.js';
+import { newAccount, readSignedIn } from '../../../../test/http.js';
+import { verifyPassword } from '../password.js';
+
+vi.mock('../password.js', { spy: true });
 
 startAppForEachTest();
 
@@ -31,7 +32,7 @@ describe('POST /api/auth/login', () => {
   it('answers the same for an unknown email and a wrong password, and hashes in both cases', async () => {
     const account = newAccount();
     await register(account);
-    const verify = vi.spyOn(app.get(PasswordService), 'verify');
+    const verify = vi.mocked(verifyPassword).mockClear();
 
     await expectError(
       await request('POST', 'login', { body: { email: account.email, password: 'wrong' } }),
