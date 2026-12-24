@@ -1,12 +1,11 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { StatusPage } from '../pages/StatusPage';
-
-const queryClient = new QueryClient();
+import { RouterProvider } from 'react-router/dom';
+import { AppProviders } from './AppProviders';
+import { router } from './routes/router';
 
 export function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <StatusPage />
-    </QueryClientProvider>
+    <AppProviders>
+      <RouterProvider router={router} />
+    </AppProviders>
   );
 }

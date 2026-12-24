@@ -14,6 +14,9 @@ backend/src/generated/
 .env.*
 !.env.example
 
+# Parallel work
+.worktrees/
+
 # Tests
 coverage/
 playwright-report/

@@ -1,5 +1,5 @@
 package-lock.json
-LICENSE
 CLAUDE.md
 .spannercg/
+.worktrees/
 spannercg.json

@@ -17,5 +17,58 @@ services:
       timeout: 3s
       retries: 30
 
+  migrate:
+    profiles: [app]
+    build:
+      context: ..
+      dockerfile: docker/backend.Dockerfile
+      target: migrate
+    environment:
+      DATABASE_URL: &database-url postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  backend:
+    profiles: [app]
+    build:
+      context: ..
+      dockerfile: docker/backend.Dockerfile
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: *database-url
+      PORT: 3000
+      TRUSTED_PROXY_HOPS: 1
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set it in .env}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health').then((response) => process.exit(response.ok ? 0 : 1))"
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  frontend:
+    profiles: [app]
+    build:
+      context: ..
+      dockerfile: docker/frontend.Dockerfile
+    ports:
+      - '127.0.0.1:8081:80'
+    depends_on:
+      backend:
+        condition: service_healthy
+        restart: true
+    healthcheck:
+      test: ['CMD', 'wget', '-qO', '/dev/null', 'http://127.0.0.1/']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
 volumes:
   postgres-data:

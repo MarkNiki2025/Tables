@@ -34,13 +34,12 @@ Process for every feature:
 | Backend | NestJS 12 on the Express adapter, Socket.IO, Zod, Nodemailer |
 | Database | PostgreSQL, Prisma 7 |
 | Frontend | React 19, Vite, TanStack Query, TanStack Virtual, React Router, i18next |
-| Formulas | HyperFormula, **exactly 3.5.0** |
+| Formulas | Our own engine in `shared`, no formula library |
 | Tests | Vitest, Playwright |
 | Environment | npm workspaces, Docker Compose (PostgreSQL, Mailpit) |
 
 Do not upgrade these without discussion:
 
-- **HyperFormula 3.5.0**: from 4.0 on it is paid only. Its GPLv3 license means the project code is GPLv3 too.
 - **Prisma 7**: Mark's decision, not 8.
 - **TypeScript 6.0**: `typescript-eslint` does not support 7 yet.
 
@@ -50,26 +49,27 @@ Do not upgrade these without discussion:
 shared/src/
   document/     sheet model, operations, index shifting
   formula/      tokens, references, locales, limits
-  calc/         wrapper around HyperFormula
+  calc/         our formula engine
   contracts/    Zod schemas for requests, events and errors
 backend/
   prisma/       schema, migrations, seed
   src/main.ts        entry point
   src/app.ts         creates the application, also used by tests
   src/app.module.ts  root module
-  src/modules/  auth, sheets, access, operations, realtime, history, csv, mail, health
+  test/         helpers and setup for tests on the test database
+  src/api/      auth, sheets, access, operations, realtime, history, csv, mail, health
   src/common/   guards, pipes, filters, decorators
   src/infra/    configuration, PrismaService, logging
 frontend/src/
-  app/          routes, providers
+  app/          providers; routes/ holds the router, routes/components/ the route table, layout and access gate
   pages/        sheet list, editor, import, sign-in
-  features/     grid, formula-bar, history, sharing, csv
+  features/     auth, locale, sheet, history, sharing, csv
   sheet/        open sheet store, edit queue, server connection
-  entities/     entity types, requests and hooks
-  components/   Dialog, Menu, Tooltip, Toast
+  entities/     entity types, requests and hooks; http.ts is the shared HTTP client
+  components/   Header, Button, Input, Dialog, Menu, Tooltip, Toast
   i18n/         uk, en
 e2e/            Playwright
-docker/         Compose
+docker/         .env, Compose, Dockerfiles for backend and frontend, nginx.conf
 docs/
 ```
 
@@ -80,15 +80,21 @@ Create a folder when there is code for it. Do not add empty placeholders.
 **Boundaries**
 - `shared` does not import React, NestJS, Prisma, Node APIs or browser APIs. Code goes there only if both backend and frontend need it. It must never contain secrets.
 - `entities` **contains no React components**: only types, API requests and TanStack Query hooks.
-- `components` knows nothing about sheets or entities. Components of a specific feature live in that feature's folder.
-- Frontend dependencies go one way: `pages` → `features` → `entities`. A feature does not import another feature's internals.
+- All API requests, their types and TanStack Query hooks live in `entities`. Each entity owns its own (`entities/user`, `entities/sheet`, `entities/member`). All of them use the one HTTP client in `entities/http.ts`, which imports no entity. There is no top-level `api/` folder.
+- `components` holds reusable UI with no business logic. It knows nothing about sheets or entities and never imports features or pages.
+- `features/<feature>/` holds what belongs to one business feature, even if only one page uses it now: `components/`, `hooks/` and `services/`, created when needed. `services/` holds feature logic that does not talk to the server. Move a part to `components` only when several features really reuse it.
+- Each page has its own folder: `pages/<page>/<Page>Page.tsx`, with `components/` and `hooks/` beside it for parts that belong to that page alone and to no feature. Create those two only when needed. Nothing outside the folder imports them.
+- Routing uses the React Router data router (`createBrowserRouter`) and lives in `app/routes/`. Import from `react-router`; `RouterProvider` comes from `react-router/dom`. Server data stays in TanStack Query, not in route loaders.
+- Frontend dependencies go one way: `pages` → `features` → `components`. Pages and features may use `entities`; `components` may not. A feature does not import another feature's internals.
+- Each folder in `backend/src/api/` has one module, one controller and one service: `<name>.module.ts`, `<name>.controller.ts`, `<name>.service.ts`. Do not add a second service to it. Helpers go in `utils/`, tests in `tests/`.
+- `dto/` in that folder has one file per request or response body. A DTO only renames the schema and type from `shared/contracts`; it never redefines fields. Controllers and services import DTOs, not the contracts.
 - On the backend a controller or gateway accepts the request, a service applies the rules, and the service calls `PrismaService`. There is no repository layer.
 
 **Sources of truth**
 - The server is authoritative: it checks permissions, resolves conflicts, numbers and stores operations.
 - Store the entered content and formulas. Never store computed values in the database.
 - The browser computes formulas in a Web Worker. The server computes only for CSV export, in `worker_threads` with a timeout.
-- HyperFormula only computes. Do not use its undo, clipboard or state.
+- We write the formula engine ourselves and keep it simple (Mark's decision). It only computes and holds no undo or clipboard.
 
 **Operations and synchronization**
 - Every sheet change goes through an operation. There is no other write path.
@@ -109,10 +115,10 @@ Create a folder when there is code for it. Do not add empty placeholders.
 ## Formulas
 
 - Canonical form in the database: English names, `,` between arguments, `.` in numbers. Translate only at the user boundary: `=SUM(1,5;A2)` in Ukrainian is stored as `=SUM(1.5,A2)`.
-- Functions: `SUM`, `AVG`, `MIN`, `MAX`, `COUNT`, `IF`, `ROUND`, `CONCAT`. For HyperFormula, map `AVG` to `AVERAGE` and `CONCAT` to `CONCATENATE`.
+- Functions: `SUM`, `AVG`, `MIN`, `MAX`, `COUNT`, `IF`, `ROUND`, `CONCAT`.
 - Errors are values and propagate: `#DIV/0!`, `#REF!`, `#NAME?`, `#VALUE!`, `#CYCLE!`.
 - Disputed cases follow Google Sheets: `=-2^2` is 4.
-- Check limits **before** HyperFormula: 2,000 characters, 64 nesting levels, ranges inside the sheet, 5 seconds of computation.
+- Check limits **before** computing: 2,000 characters, 64 nesting levels, ranges inside the sheet, 5 seconds of computation.
 - Sheet size: 1,000 rows initially, up to 100,000 after adding more, 26 columns, up to 260,000 filled cells.
 
 ## Code
@@ -123,6 +129,8 @@ Create a folder when there is code for it. Do not add empty placeholders.
 - All UI text goes through i18next, in both languages at once. `Intl` formats numbers and dates.
 - We write dialogs, menus, tooltips and toasts ourselves: keyboard control, correct focus, ARIA roles.
 - Do not write comments in code. Make names and structure clear instead, and put reasons in the commit message or docs. The only exceptions are directives a tool needs to work (ESLint, TypeScript) and legally required license text.
+- Imports from another folder use an alias: `@app/`, `@pages/`, `@features/`, `@entities/`, `@components/`, `@i18n/` in `frontend` (`@/` for files directly in `src`); `#api/`, `#common/`, `#infra/`, `#generated/`, `#test/` in `backend`. Files in the same folder or below use `./`. ESLint rejects `../` there. `shared` has no alias and is imported as `@gridly/shared`.
+- Backend aliases are Node subpath imports in `backend/package.json`: types come from `src`, running code from `dist`.
 - Add an abstraction when there is a second real use for it.
 
 ## Database
@@ -131,7 +139,16 @@ Create a folder when there is code for it. Do not add empty placeholders.
 - A sheet row is one `SheetRow` record with its cells in JSON. Do not store empty rows.
 - An operation runs in one transaction with the sheet locked. Broadcast to other clients only after the commit.
 - Raw SQL is allowed only in the `operations` module, for locking and bulk shifting, and only with parameters. The one exception is `SELECT 1` in the `health` module.
-- Store session, invitation and share link tokens as hashes.
+- Store refresh, invitation and share link tokens as hashes.
+
+## Sign-in
+
+- A JWT access token (HS256, claim `sub`, 15 minutes) is sent as `Authorization: Bearer`. The browser keeps it in memory only, never in browser storage.
+- The refresh token is a random 256-bit value that lives 30 days in a cookie: `HttpOnly`, `SameSite=Strict`, `Path=/api/auth`, `Secure` in production. The `RefreshToken` table stores its SHA-256 hash.
+- Every refresh replaces the refresh token. Using a replaced one revokes its whole family. Logout revokes the family, and an issued access token stays valid until it expires.
+- The browser refreshes inside `navigator.locks`, so tabs never refresh at the same time.
+- Behind a proxy `TRUSTED_PROXY_HOPS` must equal the number of proxies, or the sign-in limit counts all visitors as one. Compose sets it to 1 for nginx.
+- Every backend route requires an access token unless it is marked `@Public()`.
 
 ## Permissions and security
 
@@ -140,7 +157,7 @@ Create a folder when there is code for it. Do not add empty placeholders.
 - An invitation opens access only through the emailed link and only for that same email address.
 - A share link is view only, works without sign-in and does not show history or member emails. Revoking it drops active connections.
 - Read CSV as a stream with a size limit. On export, escape dangerous text with an apostrophe and leave negative numbers alone.
-- Secrets live only in environment variables. Never commit `.env`; keep `.env.example` up to date.
+- Secrets live only in environment variables, locally in `docker/.env`. Never commit it; keep `docker/.env.example` up to date.
 
 ## Tests
 
@@ -148,7 +165,6 @@ Create a folder when there is code for it. Do not add empty placeholders.
 - Start a bug fix with a test that reproduces the bug.
 - Server tests use a real PostgreSQL. Do not mock the database.
 - Must be covered: operator precedence, ranges, cycles, error propagation, reference shifting, a chain of 10,000 formulas, simultaneous edits, convergence of several clients, undo after other users' changes.
-- Compare reference shifting in `shared` with HyperFormula's result.
 - Playwright: two users edit one sheet; the connection drops and recovers.
 - Never disable or weaken tests to get a green run.
 
@@ -165,25 +181,29 @@ Create a folder when there is code for it. Do not add empty placeholders.
 
 Explain these in the README:
 
-- The spec forbids TanStack Virtual and HyperFormula. Mark chose to use them, knowing this.
+- The spec forbids TanStack Virtual. Mark chose to use it, knowing this.
 - Express runs inside NestJS.
 - The server is designed for a single process.
 - Unsaved edits survive a lost connection but not closing the tab.
 
 ## Commands
 
-Run from the repository root. First time: `npm install`, then `cp .env.example .env`.
+Needs Node 22.22.2+, 24.15+ or 26+. Run from the repository root. First time: `npm install`, then `cp docker/.env.example docker/.env`.
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev` | Starts PostgreSQL and waits for it, then runs shared watch, backend (3000) and frontend (5173) |
+| `npm run dev` | Starts PostgreSQL and waits for it, applies migrations, then runs shared watch, backend (3000) and frontend (5173) |
 | `npm run build` | Builds all packages |
 | `npm run typecheck` | Checks types in all packages |
 | `npm run lint` | Runs ESLint |
 | `npm run format` | Formats with Prettier |
 | `npm test` | Starts PostgreSQL and runs all tests |
-| `npm test -w backend` | Tests one package; needs PostgreSQL running and `shared` built |
+| `npm test -w backend` | Backend tests on `TEST_DATABASE_URL`; needs PostgreSQL running and `shared` built |
 | `npm run db:up` / `npm run db:down` | Starts / stops PostgreSQL; the data volume is kept |
+| `npm run docker:up` / `npm run docker:down` | Builds and runs the whole project in containers on port 8081 / stops it with PostgreSQL; the data volume is kept |
+| `npm run build:shared && npm test -w frontend` | Frontend tests; no PostgreSQL needed |
+| `npm run seed -w backend` | Creates or resets two test accounts; needs migrations applied and `shared` built |
+| `npm run db:migrate` | Applies pending migrations to the development database and regenerates the Prisma client |
 | `npm run generate -w backend` | Regenerates the Prisma client after a schema change (`npm install` also does it) |
 
 `backend` and `frontend` import the compiled `shared/dist`. After changing `shared` outside `npm run dev`, run `npm run build:shared`.

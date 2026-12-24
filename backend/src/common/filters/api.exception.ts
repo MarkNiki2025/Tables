@@ -1,0 +1,19 @@
+import { HttpException, HttpStatus } from '@nestjs/common';
+import type { ErrorCode, ErrorResponse } from '@gridly/shared/contracts';
+
+const STATUS_BY_CODE: Record<ErrorCode, HttpStatus> = {
+  VALIDATION_FAILED: HttpStatus.BAD_REQUEST,
+  INVALID_CREDENTIALS: HttpStatus.UNAUTHORIZED,
+  UNAUTHENTICATED: HttpStatus.UNAUTHORIZED,
+  REFRESH_INVALID: HttpStatus.UNAUTHORIZED,
+  NOT_FOUND: HttpStatus.NOT_FOUND,
+  EMAIL_TAKEN: HttpStatus.CONFLICT,
+  RATE_LIMITED: HttpStatus.TOO_MANY_REQUESTS,
+  INTERNAL_ERROR: HttpStatus.INTERNAL_SERVER_ERROR,
+};
+
+export class ApiException extends HttpException {
+  constructor(readonly error: ErrorResponse) {
+    super(error, STATUS_BY_CODE[error.code]);
+  }
+}

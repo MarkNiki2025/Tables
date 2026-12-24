@@ -1,6 +1,6 @@
 import { healthResponseSchema, type HealthResponse } from '@gridly/shared/contracts';
+import { publicRequest } from '@entities/http';
 
-export async function fetchHealth(): Promise<HealthResponse> {
-  const response = await fetch('/api/health');
-  return healthResponseSchema.parse(await response.json());
+export function fetchHealth(): Promise<HealthResponse> {
+  return publicRequest('/health', healthResponseSchema, { acceptedStatuses: [503] });
 }
