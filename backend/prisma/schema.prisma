@@ -21,6 +21,7 @@ model User {
   createdAt     DateTime       @default(now()) @db.Timestamptz(3)
   refreshTokens RefreshToken[]
   memberships   SheetMember[]
+  operations    Operation[]
 }
 
 model RefreshToken {
@@ -45,11 +46,15 @@ enum SheetRole {
 }
 
 model Sheet {
-  id        String        @id @default(uuid()) @db.Uuid
-  name      String
-  createdAt DateTime      @default(now()) @db.Timestamptz(3)
-  updatedAt DateTime      @updatedAt @db.Timestamptz(3)
-  members   SheetMember[]
+  id         String        @id @default(uuid()) @db.Uuid
+  name       String
+  createdAt  DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime      @updatedAt @db.Timestamptz(3)
+  version    Int           @default(0)
+  rowCount   Int           @default(1000)
+  members    SheetMember[]
+  rows       SheetRow[]
+  operations Operation[]
 }
 
 model SheetMember {
@@ -61,4 +66,28 @@ model SheetMember {
 
   @@id([sheetId, userId])
   @@index([userId])
+}
+
+model SheetRow {
+  sheetId  String @db.Uuid
+  position Int
+  cells    Json
+  sheet    Sheet  @relation(fields: [sheetId], references: [id], onDelete: Cascade)
+
+  @@id([sheetId, position])
+}
+
+model Operation {
+  sheetId     String   @db.Uuid
+  version     Int
+  operationId String   @db.Uuid
+  authorId    String   @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  change      Json
+  previous    Json
+  sheet       Sheet    @relation(fields: [sheetId], references: [id], onDelete: Cascade)
+  author      User     @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@id([sheetId, version])
+  @@unique([sheetId, operationId])
 }

@@ -26,6 +26,7 @@ export const errorResponseSchema = z.discriminatedUnion('code', [
       'FORBIDDEN',
       'NOT_FOUND',
       'EMAIL_TAKEN',
+      'FORMULA_NOT_SUPPORTED',
       'RATE_LIMITED',
       'INTERNAL_ERROR',
     ]),

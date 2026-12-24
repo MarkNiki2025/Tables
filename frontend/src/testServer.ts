@@ -27,6 +27,7 @@ export const ERROR_STATUS: Record<ErrorResponse['code'], number> = {
   FORBIDDEN: 403,
   NOT_FOUND: 404,
   EMAIL_TAKEN: 409,
+  FORMULA_NOT_SUPPORTED: 400,
   RATE_LIMITED: 429,
   INTERNAL_ERROR: 500,
 };

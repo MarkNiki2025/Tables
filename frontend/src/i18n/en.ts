@@ -81,6 +81,7 @@ export const en: Texts = {
     FORBIDDEN: 'You do not have permission to do this',
     NOT_FOUND: 'Nothing was found',
     EMAIL_TAKEN: 'This email is already registered',
+    FORMULA_NOT_SUPPORTED: 'Formulas are not supported yet',
     RATE_LIMITED: 'Too many attempts. Wait a minute and try again',
     INTERNAL_ERROR: 'Server error. Try again',
     SERVER_UNAVAILABLE: 'The server is unavailable. Try again',
