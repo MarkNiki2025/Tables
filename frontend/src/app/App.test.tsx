@@ -15,8 +15,8 @@ import {
   stubServer,
 } from '../testServer';
 import { AppProviders } from './AppProviders';
-import { RouteError } from './routes/RouteError';
-import { routes } from './routes/routes';
+import { RouteError } from './routes/components/RouteError';
+import { routes } from './routes/components/routes';
 
 const signedOut = { 'POST /api/auth/refresh': () => replyWithError({ code: 'REFRESH_INVALID' }) };
 const signedIn = { 'POST /api/auth/refresh': () => replyWithSession() };

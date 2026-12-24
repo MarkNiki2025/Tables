@@ -20,7 +20,7 @@ import {
   useRegister,
   useSession,
   useUpdateProfile,
-} from './useUser';
+} from './hooks/useUser';
 
 let disconnect = () => {};
 

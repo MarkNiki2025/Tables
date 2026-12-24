@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { fetchHealth } from './api';
+import { fetchHealth } from '../api';
 
 const REFRESH_INTERVAL_MS = 5000;
 

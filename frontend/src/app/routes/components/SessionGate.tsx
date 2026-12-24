@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Navigate, Outlet } from 'react-router';
-import { errorCodeOf } from '../../entities/http';
-import { useSession } from '../../entities/user/useUser';
+import { errorCodeOf } from '../../../entities/http';
+import { useSession } from '../../../entities/user/hooks/useUser';
 
 export function SessionGate({ allow }: { allow: 'guest' | 'user' }) {
   const { t } = useTranslation();

@@ -62,7 +62,7 @@ backend/
   src/common/   guards, pipes, filters, decorators
   src/infra/    configuration, PrismaService, logging
 frontend/src/
-  app/          providers; routes/ holds the route table, router, layout and access gate
+  app/          providers; routes/ holds the router, routes/components/ the route table, layout and access gate
   pages/        sheet list, editor, import, sign-in
   features/     auth, locale, sheet, history, sharing, csv
   sheet/        open sheet store, edit queue, server connection

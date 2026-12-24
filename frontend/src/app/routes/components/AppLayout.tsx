@@ -1,6 +1,6 @@
 import { Outlet } from 'react-router';
-import { LocaleSwitch } from '../../features/locale/components/LocaleSwitch';
-import { useLocaleSync } from '../../features/locale/hooks/useLocaleSync';
+import { LocaleSwitch } from '../../../features/locale/components/LocaleSwitch';
+import { useLocaleSync } from '../../../features/locale/hooks/useLocaleSync';
 
 export function AppLayout() {
   useLocaleSync();

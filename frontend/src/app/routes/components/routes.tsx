@@ -1,8 +1,8 @@
 import { Navigate, type RouteObject } from 'react-router';
-import { LoginPage } from '../../pages/login/LoginPage';
-import { RegisterPage } from '../../pages/register/RegisterPage';
-import { SheetsPage } from '../../pages/sheets/SheetsPage';
-import { StatusPage } from '../../pages/status/StatusPage';
+import { LoginPage } from '../../../pages/login/LoginPage';
+import { RegisterPage } from '../../../pages/register/RegisterPage';
+import { SheetsPage } from '../../../pages/sheets/SheetsPage';
+import { StatusPage } from '../../../pages/status/StatusPage';
 import { AppLayout } from './AppLayout';
 import { RouteError } from './RouteError';
 import { SessionGate } from './SessionGate';
