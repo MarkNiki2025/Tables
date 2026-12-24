@@ -16,7 +16,7 @@ Out of scope: shifting references when rows and columns are inserted or deleted,
 Each step ends with checks, a report and Mark's review before the commit.
 
 - [x] **1. Parsing** in `shared/src/formula`: tokens, syntax tree, precedence, limits.
-- [ ] **2. Evaluation** in `shared/src/calc`: operators, the eight functions, ranges, errors as values.
+- [x] **2. Evaluation** in `shared/src/calc`: operators, the eight functions, ranges, errors as values.
 - [ ] **3. Dependencies** in `shared/src/calc`: the graph, recomputing in the right order, cycles, a chain of 10,000 cells without recursion.
 - [ ] **4. Languages** in `shared/src/formula`: `=SUM(1,5;A2)` typed in Ukrainian is stored as `=SUM(1.5,A2)` and shown back in the user's form.
 - [ ] **5. Connection**: a Web Worker in the browser, the server accepts formulas and checks them with the same parser. `FORMULA_NOT_SUPPORTED` is removed.
@@ -60,6 +60,17 @@ Long chains without parentheses, such as `1+1+1…`, are not nesting. The length
 ## 5. Error values
 
 `#DIV/0!`, `#REF!`, `#NAME?`, `#VALUE!` and `#CYCLE!` are ordinary values. An operator or function that receives one returns it; with several, the first from left to right wins. `IF` evaluates only the chosen branch, so an error in the other one does not matter.
+
+`COUNT` is the exception: it counts numbers and skips errors, as in Google Sheets. `#VALUE!` also covers results that Google Sheets reports with errors outside the spec: a number too large, a root of a negative number, a wrong number of arguments.
+
+### Values
+
+- Arithmetic turns a blank cell into 0, `TRUE` into 1 and text such as `"5"` into a number. Other text gives `#VALUE!`.
+- Comparisons do not convert: any number is less than any text, and any text is less than `FALSE`. Letter case is ignored, and letters follow the Ukrainian alphabet. Numbers are compared by 15 significant digits, so `=0.1+0.2=0.3` is `TRUE`.
+- `SUM`, `AVG`, `MIN`, `MAX` and `COUNT` skip text, `TRUE` and `FALSE` in referenced cells, but convert values written directly in the call.
+- `CONCAT` accepts any number of values and ranges. In Google Sheets it takes exactly two.
+- A text result holds at most 50,000 characters. Without this limit, 30 cells that each double the previous one would fill the memory.
+- A range outside a function is `#VALUE!`; Google Sheets would spread it over neighbouring cells.
 
 ## 6. Tests
 
