@@ -45,7 +45,7 @@ export function SheetCell({ sheet, row, column, editable }: SheetCellProps) {
     finishEditing(event.key === 'Enter');
   }
 
-  const cellClasses = 'h-9 min-w-28 max-w-60 border border-line p-0';
+  const cellClasses = 'h-9 min-w-28 max-w-60 border-r border-b border-line p-0';
 
   if (!editable) {
     return (
