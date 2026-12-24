@@ -86,7 +86,7 @@ Files: `backend/**`, `docs/api/auth.md`.
 - [x] Validate the new variables at startup and update the existing `env` and `health` tests.
 - [x] Separate test database, migrated before the tests. Tests must never write to the development database.
 - [x] `src/common/`: Zod pipe, exception filter that returns `ErrorResponse` and keeps the health 503 body, `@Public()`, `@CurrentUser()`.
-- [x] `src/modules/auth/`: controller, service, token service, password hashing with `scrypt` from `node:crypto`.
+- [x] `src/api/auth/`: controller, service, token service, password hashing with `scrypt` from `node:crypto`.
 - [x] Global access token guard. Every route is closed unless marked `@Public()`.
 - [x] Limit register and login to 10 requests a minute per IP address.
 - [x] Seed with two test accounts.

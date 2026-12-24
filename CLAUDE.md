@@ -58,7 +58,7 @@ backend/
   src/app.ts         creates the application, also used by tests
   src/app.module.ts  root module
   test/         helpers and setup for tests on the test database
-  src/modules/  auth, sheets, access, operations, realtime, history, csv, mail, health
+  src/api/      auth, sheets, access, operations, realtime, history, csv, mail, health
   src/common/   guards, pipes, filters, decorators
   src/infra/    configuration, PrismaService, logging
 frontend/src/
