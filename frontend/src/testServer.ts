@@ -19,7 +19,7 @@ interface Schema {
   parse(value: unknown): unknown;
 }
 
-const ERROR_STATUS: Record<ErrorResponse['code'], number> = {
+export const ERROR_STATUS: Record<ErrorResponse['code'], number> = {
   VALIDATION_FAILED: 400,
   INVALID_CREDENTIALS: 401,
   UNAUTHENTICATED: 401,
