@@ -1,3 +1,2 @@
-export * from './evaluate-formula.js';
-export type { CellReader } from './functions.js';
+export { SheetCalculator, type CalculatedCell } from './sheet-calculator.js';
 export type { CellValue, ErrorValue } from './values.js';

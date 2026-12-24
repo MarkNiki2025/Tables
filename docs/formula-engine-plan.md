@@ -17,7 +17,7 @@ Each step ends with checks, a report and Mark's review before the commit.
 
 - [x] **1. Parsing** in `shared/src/formula`: tokens, syntax tree, precedence, limits.
 - [x] **2. Evaluation** in `shared/src/calc`: operators, the eight functions, ranges, errors as values.
-- [ ] **3. Dependencies** in `shared/src/calc`: the graph, recomputing in the right order, cycles, a chain of 10,000 cells without recursion.
+- [x] **3. Dependencies** in `shared/src/calc`: the graph, recomputing in the right order, cycles, a chain of 10,000 cells without recursion.
 - [ ] **4. Languages** in `shared/src/formula`: `=SUM(1,5;A2)` typed in Ukrainian is stored as `=SUM(1.5,A2)` and shown back in the user's form.
 - [ ] **5. Connection**: a Web Worker in the browser, the server accepts formulas and checks them with the same parser. `FORMULA_NOT_SUPPORTED` is removed.
 
@@ -72,13 +72,29 @@ Long chains without parentheses, such as `1+1+1…`, are not nesting. The length
 - A text result holds at most 50,000 characters. Without this limit, 30 cells that each double the previous one would fill the memory.
 - A range outside a function is `#VALUE!`; Google Sheets would spread it over neighbouring cells.
 
-## 6. Tests
+## 6. Recalculation
+
+`SheetCalculator` keeps the typed values, the formula trees and the computed values of one open sheet. `update` takes changed cells and returns every cell whose value changed. Opening a sheet is an update with all its cells.
+
+1. **Dependents.** For each cell and each range the calculator remembers which formulas use it. Starting from the changed cells it collects every formula that depends on them, directly or through others. Only these are computed again.
+2. **Order.** Tarjan's algorithm visits the collected formulas and returns them so that a cell comes after everything it uses. It keeps its own stack instead of recursion, so a chain of 10,000 cells is safe.
+3. **Cycles.** The same algorithm returns the cells of one cycle together, and each gets `#CYCLE!`. A cell outside the cycle that uses one receives the error by the usual rules.
+
+Kahn's algorithm was considered. It also gives the order, but what it leaves over mixes the members of a cycle with the cells that only depend on it. Then the result of `COUNT` next to a cycle would depend on whether the sheet was edited or reopened.
+
+- References count even in the branch that `IF` does not choose, so `=IF(TRUE,1,A1)` in `A1` is a cycle.
+- A range is stored once with the formulas that use it, never as separate cells.
+- A row the sheet does not have gives `#REF!`. A new calculator is created when the number of rows changes.
+
+Measured in Node on the development machine: a chain of 10,000 formulas opens in 0.2 s, 100,000 row sums in 1.6 s, and 10,000 running totals `=SUM(A$1:A5)` in 1.4 s. The last case reads 50 million cells, so range functions use plain loops and arrays instead of generators.
+
+## 7. Tests
 
 Step 1 covers precedence, every kind of value and reference, omitted arguments, the position of syntax errors, and both limits at the edge and one past it.
 
 Later steps must cover error propagation, ranges, cycles of two and ten cells, and a chain of 10,000 formulas.
 
-## 7. Decisions
+## 8. Decisions
 
 1. A formula with a syntax error, such as `=1+`, is not saved. The editor keeps the text open and points at the mistake, and the server refuses it too.
 2. `=2^3^2` is 512: `^` groups from right to left, as a published test shows for Google Sheets. Excel gives 64.

@@ -15,6 +15,14 @@ export function isError(value: CellValue): value is ErrorValue {
   return typeof value === 'object' && value !== null;
 }
 
+export function readTypedValue(content: string): CellValue {
+  if (content === '') return null;
+  const number = toNumber(content);
+  if (!isError(number)) return number;
+  const boolean = toBoolean(content);
+  return isError(boolean) ? content : boolean;
+}
+
 export function toNumber(value: CellValue): number | ErrorValue {
   if (typeof value === 'number' || isError(value)) return value;
   if (typeof value !== 'string') return Number(value);

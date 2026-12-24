@@ -1,14 +1,6 @@
 import type { FormulaNode } from '../formula/ast.js';
 import type { CellAddress } from '../formula/references.js';
-import {
-  finite,
-  isError,
-  joinTexts,
-  toBoolean,
-  toNumber,
-  type CellValue,
-  type ErrorValue,
-} from './values.js';
+import { finite, isError, joinTexts, toBoolean, toNumber, type CellValue } from './values.js';
 
 export interface CellReader {
   valueAt(address: CellAddress): CellValue;
@@ -67,20 +59,30 @@ function withParameters(fewest: number, most: number, run: SheetFunction): Sheet
 function summarized(finish: (summary: Summary) => CellValue): SheetFunction {
   return withParameters(1, Infinity, (parameters, context) => {
     const summary: Summary = { count: 0, sum: 0, min: Infinity, max: -Infinity };
-    for (const number of numbersIn(parameters, context)) {
-      if (isError(number)) return number;
-      summary.count += 1;
-      summary.sum += number;
-      summary.min = Math.min(summary.min, number);
-      summary.max = Math.max(summary.max, number);
+    for (const parameter of parameters) {
+      for (const value of numericValuesOf(parameter, context)) {
+        if (isError(value)) return value;
+        if (typeof value === 'number') include(summary, value);
+      }
     }
     return finish(summary);
   });
 }
 
+function include(summary: Summary, number: number): void {
+  summary.count += 1;
+  summary.sum += number;
+  if (number < summary.min) summary.min = number;
+  if (number > summary.max) summary.max = number;
+}
+
 function countNumbers(parameters: FormulaNode[], context: CallContext): CellValue {
   let count = 0;
-  for (const number of numbersIn(parameters, context)) if (!isError(number)) count += 1;
+  for (const parameter of parameters) {
+    for (const value of numericValuesOf(parameter, context)) {
+      if (typeof value === 'number') count += 1;
+    }
+  }
   return count;
 }
 
@@ -112,19 +114,10 @@ function shiftPoint(number: number, digits: number): number {
   return Number(`${mantissa}e${Number(exponent) + digits}`);
 }
 
-function* numbersIn(
-  parameters: FormulaNode[],
-  context: CallContext,
-): Generator<number | ErrorValue> {
-  for (const parameter of parameters) {
-    if (parameter.type === 'cell' || parameter.type === 'range') {
-      for (const value of referencedValues(parameter, context)) {
-        if (typeof value === 'number' || isError(value)) yield value;
-      }
-    } else {
-      yield toNumber(context.evaluate(parameter));
-    }
-  }
+function numericValuesOf(parameter: FormulaNode, context: CallContext): Iterable<CellValue> {
+  return parameter.type === 'cell' || parameter.type === 'range'
+    ? referencedValues(parameter, context)
+    : [toNumber(context.evaluate(parameter))];
 }
 
 function* allValues(parameters: FormulaNode[], context: CallContext): Generator<CellValue> {
