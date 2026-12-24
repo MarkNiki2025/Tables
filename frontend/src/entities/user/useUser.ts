@@ -1,0 +1,48 @@
+import type { User } from '@gridly/shared/contracts';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { onSessionChange } from '../http';
+import { login, logout, register, restoreSession, updateProfile } from './api';
+
+const SESSION_KEY = ['session'];
+
+export function connectSession(queryClient: QueryClient): () => void {
+  return onSessionChange((user) => {
+    queryClient.setQueryData<User | null>(SESSION_KEY, user);
+  });
+}
+
+export function useSession() {
+  return useQuery({
+    queryKey: SESSION_KEY,
+    queryFn: restoreSession,
+    staleTime: Infinity,
+    gcTime: Infinity,
+    retry: false,
+    retryOnMount: false,
+  });
+}
+
+export function useLogin() {
+  return useMutation({ mutationFn: login });
+}
+
+export function useRegister() {
+  return useMutation({ mutationFn: register });
+}
+
+export function useLogout() {
+  return useMutation({ mutationFn: logout });
+}
+
+export function useUpdateProfile() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: updateProfile,
+    onSuccess: (updated) => {
+      queryClient.setQueryData<User | null>(SESSION_KEY, (current) =>
+        current?.id === updated.id ? updated : current,
+      );
+    },
+  });
+}

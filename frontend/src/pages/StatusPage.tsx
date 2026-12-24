@@ -1,9 +1,13 @@
+import { useTranslation } from 'react-i18next';
 import { useHealth } from '../entities/health/useHealth';
 
 export function StatusPage() {
+  const { t } = useTranslation();
+
   return (
     <main>
-      <h1>Gridly</h1>
+      <title>{`${t('status.title')} – Gridly`}</title>
+      <h1>{t('status.title')}</h1>
       <div role="status">
         <HealthStatus />
       </div>
@@ -12,15 +16,16 @@ export function StatusPage() {
 }
 
 function HealthStatus() {
+  const { t } = useTranslation();
   const health = useHealth();
 
-  if (health.isPending) return <p>Перевіряємо стан…</p>;
-  if (health.isError) return <p>Сервер недоступний</p>;
+  if (health.isPending) return <p>{t('status.checking')}</p>;
+  if (health.isError) return <p>{t('status.serverDown')}</p>;
 
   return (
     <>
-      <p>Сервер працює</p>
-      <p>{health.data.database === 'up' ? 'База даних працює' : 'База даних недоступна'}</p>
+      <p>{t('status.serverUp')}</p>
+      <p>{t(health.data.database === 'up' ? 'status.databaseUp' : 'status.databaseDown')}</p>
     </>
   );
 }
