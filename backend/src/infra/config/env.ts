@@ -3,6 +3,8 @@ import { z } from 'zod';
 const envSchema = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   PORT: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().min(1).max(65535)),
+  JWT_ACCESS_SECRET: z.string().min(32),
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
 });
 
 export type Env = z.infer<typeof envSchema>;
