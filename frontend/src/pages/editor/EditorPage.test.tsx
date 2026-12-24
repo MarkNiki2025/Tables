@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { setSession } from '@entities/http';
 import { i18n } from '@i18n';
 import { openApp, signedIn } from '@/testApp';
-import { reply, stubServer, type RecordedRequest } from '@/testServer';
+import { deferred, reply, stubServer, type RecordedRequest } from '@/testServer';
 
 const sheetId = '0b7f3a52-1c1d-4f0e-9d55-7a1f0c2e4b01';
 const loadRoute = `GET /api/sheets/${sheetId}`;
@@ -83,6 +83,24 @@ describe('sheet editor', () => {
       change: { type: 'SET_CONTENT', cells: [{ row: 0, column: 0, content: 'Витрати' }] },
     });
     await waitFor(() => expect(cellButton('A1').textContent).toBe('Витрати'));
+  });
+
+  it('shows the saving notice only when a save is slow', async () => {
+    const answer = deferred();
+    const server = editorServer(sheet, async () => {
+      await answer.promise;
+      return reply(operationResultSchema, { version: 4, rejected: [] });
+    });
+    const user = openApp(editorPath);
+
+    await editCell(user, 'A1', 'Витрати');
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(server.count(operationsRoute)).toBe(1));
+
+    expect(screen.getByRole('status').textContent).toBe('');
+    await screen.findByText('Зберігаємо…', {}, { timeout: 3000 });
+    answer.resolve();
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe(''));
   });
 
   it('leaves the cell unchanged when editing is cancelled', async () => {

@@ -4,9 +4,11 @@ import { Link, useParams } from 'react-router';
 import { Button } from '@components/Button';
 import { useToast } from '@components/Toast';
 import { SheetGrid } from './components/SheetGrid';
+import { useDelayedFlag } from './hooks/useDelayedFlag';
 import { useOpenSheet } from './hooks/useOpenSheet';
 
 const VISIBLE_ROW_COUNT = 50;
+const SAVING_NOTICE_DELAY_MS = 1000;
 
 export function EditorPage() {
   const { id = '' } = useParams();
@@ -20,6 +22,7 @@ export function EditorPage() {
   );
   const view = useSyncExternalStore(sheet.subscribe, sheet.getView);
   const { header } = view;
+  const slowSave = useDelayedFlag(view.pending > 0, SAVING_NOTICE_DELAY_MS);
 
   if (view.loadError) {
     return (
@@ -40,7 +43,7 @@ export function EditorPage() {
   }
 
   const visibleRows = Math.min(header.rowCount, VISIBLE_ROW_COUNT);
-  const saving = view.offline ? t('editor.offline') : view.pending > 0 ? t('editor.saving') : '';
+  const saving = view.offline ? t('editor.offline') : slowSave ? t('editor.saving') : '';
 
   return (
     <main className="flex min-w-0 flex-col gap-3">
