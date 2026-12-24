@@ -1,0 +1,28 @@
+import {
+  sheetListSchema,
+  sheetSummarySchema,
+  type CreateSheetRequest,
+  type RenameSheetRequest,
+  type SheetSummary,
+} from '@gridly/shared/contracts';
+import { noContentSchema, request } from '@entities/http';
+
+export interface SheetRename extends RenameSheetRequest {
+  id: string;
+}
+
+export function fetchSheets(): Promise<SheetSummary[]> {
+  return request('/sheets', sheetListSchema);
+}
+
+export function createSheet(sheet: CreateSheetRequest): Promise<SheetSummary> {
+  return request('/sheets', sheetSummarySchema, { method: 'POST', body: sheet });
+}
+
+export function renameSheet({ id, ...changes }: SheetRename): Promise<SheetSummary> {
+  return request(`/sheets/${id}`, sheetSummarySchema, { method: 'PATCH', body: changes });
+}
+
+export function deleteSheet(id: string): Promise<void> {
+  return request(`/sheets/${id}`, noContentSchema, { method: 'DELETE' });
+}

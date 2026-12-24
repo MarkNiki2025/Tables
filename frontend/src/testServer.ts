@@ -24,6 +24,7 @@ export const ERROR_STATUS: Record<ErrorResponse['code'], number> = {
   INVALID_CREDENTIALS: 401,
   UNAUTHENTICATED: 401,
   REFRESH_INVALID: 401,
+  FORBIDDEN: 403,
   NOT_FOUND: 404,
   EMAIL_TAKEN: 409,
   RATE_LIMITED: 429,
@@ -75,6 +76,7 @@ export function stubServer(handlers: Record<string, Handler>) {
 
   return {
     requests,
+    last: (route: string) => requests.findLast((request) => request.route === route),
     count: (route: string) => requests.filter((request) => request.route === route).length,
   };
 }

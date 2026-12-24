@@ -13,6 +13,13 @@ function createLocks() {
   };
 }
 
+HTMLDialogElement.prototype.showModal = function () {
+  this.open = true;
+};
+HTMLDialogElement.prototype.close = function () {
+  this.open = false;
+};
+
 beforeEach(() => {
   vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: false }));
   Object.defineProperty(navigator, 'locks', { value: createLocks(), configurable: true });

@@ -12,12 +12,14 @@ interface Schema<T> {
 }
 
 interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PATCH';
+  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   body?: unknown;
   acceptedStatuses?: readonly number[];
 }
 
 type SessionListener = (user: User | null) => void;
+
+export const noContentSchema = { parse: () => undefined };
 
 const SESSION_LOCK = 'gridly-session';
 

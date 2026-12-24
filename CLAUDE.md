@@ -13,6 +13,7 @@ If it contradicts this file, do not guess. Ask Mark.
 - **Never without Mark's approval:** start a new feature, add a dependency, change the directory structure, the database schema or an accepted decision, or refactor beyond the task.
 - If Mark's proposal has a weakness, say so and suggest an alternative. Do not agree automatically.
 - One logical feature at a time. Do not start the next until the current one is verified.
+- **Commit only after Mark confirms it.** Finish the work and the checks, leave the changes uncommitted, report what changed and ask. Approval of a plan is not approval of a commit.
 - After every commit run `spannercg sync` from the repository root. To look up code, start with `spannercg explore "<symbols or question>"`.
 - Commits carry no `Co-Authored-By` or other Claude attribution.
 
@@ -25,6 +26,7 @@ Process for every feature:
 5. Implement the feature and its tests.
 6. Run type check, lint and tests, and fix the failures.
 7. Report briefly: what was done, what was verified, which trade-offs remain.
+8. **Wait for Mark to confirm, then commit.**
 
 ## Stack
 
@@ -86,7 +88,7 @@ Create a folder when there is code for it. Do not add empty placeholders.
 - Each page has its own folder: `pages/<page>/<Page>Page.tsx`, with `components/` and `hooks/` beside it for parts that belong to that page alone and to no feature. Create those two only when needed. Nothing outside the folder imports them.
 - Routing uses the React Router data router (`createBrowserRouter`) and lives in `app/routes/`. Import from `react-router`; `RouterProvider` comes from `react-router/dom`. Server data stays in TanStack Query, not in route loaders.
 - Frontend dependencies go one way: `pages` → `features` → `components`. Pages and features may use `entities`; `components` may not. A feature does not import another feature's internals.
-- Each folder in `backend/src/api/` has one module, one controller and one service: `<name>.module.ts`, `<name>.controller.ts`, `<name>.service.ts`. Do not add a second service to it. Helpers go in `utils/`, tests in `tests/`.
+- Each folder in `backend/src/api/` has one module, one controller and one service: `<name>.module.ts`, `<name>.controller.ts`, `<name>.service.ts`. Do not add a second service to it. A folder without endpoints yet, such as `access`, has no controller until it needs one. Helpers go in `utils/`, tests in `tests/`.
 - `dto/` in that folder has one file per request or response body. A DTO only renames the schema and type from `shared/contracts`; it never redefines fields. Controllers and services import DTOs, not the contracts.
 - On the backend a controller or gateway accepts the request, a service applies the rules, and the service calls `PrismaService`. There is no repository layer.
 
@@ -97,7 +99,7 @@ Create a folder when there is code for it. Do not add empty placeholders.
 - We write the formula engine ourselves and keep it simple (Mark's decision). It only computes and holds no undo or clipboard.
 
 **Operations and synchronization**
-- Every sheet change goes through an operation. There is no other write path.
+- Every change to a sheet's content goes through an operation. There is no other write path. Creating, renaming and deleting a sheet are not operations (Mark's decision).
 - An operation carries a unique client id and a base version. Sending it again does not apply it twice.
 - Applying operations and shifting references are implemented once, in `shared`.
 - In a cell conflict, the edit the server accepted first wins. The second author sees a notice and can restore their value.
@@ -154,6 +156,7 @@ Create a folder when there is code for it. Do not add empty placeholders.
 ## Permissions and security
 
 - The server checks the role (Owner, Editor, Viewer) for every request and operation. For operations it checks again inside the transaction.
+- A sheet route declares its lowest role with `@RequireRole()` from `#api/access/utils/require-role.js`. A member with a lower role gets `FORBIDDEN`, a non-member gets `NOT_FOUND`.
 - Hiding a button is not enough: the server must reject a forbidden action.
 - An invitation opens access only through the emailed link and only for that same email address.
 - A share link is view only, works without sign-in and does not show history or member emails. Revoking it drops active connections.

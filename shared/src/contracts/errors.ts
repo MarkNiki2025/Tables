@@ -23,6 +23,7 @@ export const errorResponseSchema = z.discriminatedUnion('code', [
       'INVALID_CREDENTIALS',
       'UNAUTHENTICATED',
       'REFRESH_INVALID',
+      'FORBIDDEN',
       'NOT_FOUND',
       'EMAIL_TAKEN',
       'RATE_LIMITED',
