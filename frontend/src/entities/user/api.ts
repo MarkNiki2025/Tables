@@ -8,14 +8,13 @@ import {
 } from '@gridly/shared/contracts';
 import {
   errorCodeOf,
+  noContentSchema,
   publicRequest,
   refreshSession,
   request,
   setSession,
   withSessionLock,
 } from '@entities/http';
-
-const noContentSchema = { parse: () => undefined };
 
 export async function restoreSession(): Promise<User | null> {
   try {

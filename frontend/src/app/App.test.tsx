@@ -1,28 +1,13 @@
 import { healthResponseSchema, userSchema, type ErrorResponse } from '@gridly/shared/contracts';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createMemoryRouter, type RouteObject } from 'react-router';
-import { RouterProvider } from 'react-router/dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setSession } from '@entities/http';
 import { applyTheme } from '@features/theme/services/theme';
 import { i18n } from '@i18n';
+import { openApp, signedIn, signedOut } from '@/testApp';
 import { deferred, olena, reply, replyWithError, replyWithSession, stubServer } from '@/testServer';
-import { AppProviders } from './AppProviders';
 import { RouteError } from './routes/components/RouteError';
-import { routes } from './routes/components/routes';
-
-const signedOut = { 'POST /api/auth/refresh': () => replyWithError({ code: 'REFRESH_INVALID' }) };
-const signedIn = { 'POST /api/auth/refresh': () => replyWithSession() };
-
-function openApp(path: string, appRoutes: RouteObject[] = routes) {
-  render(
-    <AppProviders>
-      <RouterProvider router={createMemoryRouter(appRoutes, { initialEntries: [path] })} />
-    </AppProviders>,
-  );
-  return userEvent.setup();
-}
 
 const heading = (name: string) => screen.findByRole('heading', { name });
 const button = (name: string) => screen.getByRole('button', { name });
@@ -124,7 +109,7 @@ describe('login form', () => {
     await user.keyboard(' Olena@Example.com{Tab}secret password{Enter}');
 
     await heading('Мої таблиці');
-    expect(server.requests.at(-1)?.body).toEqual({
+    expect(server.last('POST /api/auth/login')?.body).toEqual({
       email: 'olena@example.com',
       password: 'secret password',
     });
@@ -195,7 +180,7 @@ describe('register form', () => {
     await fillIn(user, 'long enough');
 
     await heading('Мої таблиці');
-    expect(server.requests.at(-1)?.body).toEqual({
+    expect(server.last('POST /api/auth/register')?.body).toEqual({
       name: 'Олена',
       email: olena.email,
       password: 'long enough',
@@ -337,7 +322,7 @@ describe('language', () => {
     await user.click(button('English'));
 
     await heading('My sheets');
-    expect(server.requests.at(-1)?.body).toEqual({ locale: 'en' });
+    expect(server.last('PATCH /api/auth/me')?.body).toEqual({ locale: 'en' });
     expect(localStorage.getItem('gridly.locale')).toBeNull();
   });
 

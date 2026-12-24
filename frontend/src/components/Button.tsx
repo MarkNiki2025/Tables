@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react';
 
-type ButtonVariant = 'primary' | 'secondary';
+type ButtonVariant = 'primary' | 'secondary' | 'danger';
 
 interface ButtonProps extends Omit<ComponentProps<'button'>, 'className'> {
   variant?: ButtonVariant;
@@ -10,6 +10,8 @@ interface ButtonProps extends Omit<ComponentProps<'button'>, 'className'> {
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
     'border-transparent bg-accent font-semibold text-on-accent not-disabled:not-aria-disabled:hover:bg-accent-hover',
+  danger:
+    'border-transparent bg-error font-semibold text-on-error not-disabled:not-aria-disabled:hover:bg-error-hover',
   secondary:
     'border-control-line bg-surface font-medium text-ink not-disabled:not-aria-disabled:hover:border-accent',
 };

@@ -14,6 +14,11 @@
   --color-on-accent: light-dark(#ffffff, #052e16);
   --color-selection: light-dark(#16a34a, #22c55e);
   --color-error: light-dark(#b91c1c, #fca5a5);
+  --color-error-hover: light-dark(#991b1b, #fecaca);
+  --color-on-error: light-dark(#ffffff, #450a0a);
+  --color-highlight: light-dark(#dcfce7, #14532d);
+  --color-toast: light-dark(#1f2937, #f3f4f6);
+  --color-on-toast: light-dark(#ffffff, #1f2937);
 }
 
 @layer base {

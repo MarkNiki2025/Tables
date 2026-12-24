@@ -76,6 +76,7 @@ export function stubServer(handlers: Record<string, Handler>) {
 
   return {
     requests,
+    last: (route: string) => requests.findLast((request) => request.route === route),
     count: (route: string) => requests.filter((request) => request.route === route).length,
   };
 }
