@@ -1,0 +1,74 @@
+# Implementation Plan: Milestone 4, Formula Engine
+
+Status: **steps 1 and 2 approved by Mark on 2026-12-24**. Base: `feat/formula-engine` from `main` at `4f3ccad`.
+Read `CLAUDE.md` first. If this plan and `CLAUDE.md` disagree, stop and ask Mark.
+
+## 1. Goals
+
+- A cell that starts with `=` shows a computed value, and changing a cell recomputes only the cells that depend on it.
+- The same engine runs in the browser and on the server. It lives in `shared`, uses no library and holds no undo or clipboard.
+- A broken, endless or hostile formula never freezes a tab or the server.
+
+Out of scope: shifting references when rows and columns are inserted or deleted, the formula editor with highlighted references, CSV export, translated function names (`СУМ`).
+
+## 2. Steps
+
+Each step ends with checks, a report and Mark's review before the commit.
+
+- [x] **1. Parsing** in `shared/src/formula`: tokens, syntax tree, precedence, limits.
+- [ ] **2. Evaluation** in `shared/src/calc`: operators, the eight functions, ranges, errors as values.
+- [ ] **3. Dependencies** in `shared/src/calc`: the graph, recomputing in the right order, cycles, a chain of 10,000 cells without recursion.
+- [ ] **4. Languages** in `shared/src/formula`: `=SUM(1,5;A2)` typed in Ukrainian is stored as `=SUM(1.5,A2)` and shown back in the user's form.
+- [ ] **5. Connection**: a Web Worker in the browser, the server accepts formulas and checks them with the same parser. `FORMULA_NOT_SUPPORTED` is removed.
+
+`@gridly/shared/formula` and `@gridly/shared/calc` are added to the package exports in step 5, when something outside `shared` first imports them.
+
+## 3. Syntax
+
+The parser reads only the canonical form: English names, `,` between arguments, `.` in numbers.
+
+| Precedence | Operators                  | Grouping      |
+| ---------- | -------------------------- | ------------- |
+| highest    | unary `-` and `+`          |               |
+|            | `^`                        | right to left |
+|            | `*` `/`                    | left to right |
+|            | `+` `-`                    | left to right |
+|            | `&`                        | left to right |
+| lowest     | `=` `<>` `<` `>` `<=` `>=` | left to right |
+
+- The unary minus binds tighter than `^`, so `=-2^2` is 4, as in Google Sheets.
+- Values: numbers (`1.5`, `.5`, `1e3`), text in double quotes with `""` for a quote, `TRUE`, `FALSE`, and the five error values. `#REF!` must be readable because deleting a cell will write it into formulas.
+- References: `A1`, `$A$1`, `A1:B5`. Letter case does not matter, and the corners of a range may come in any order. `$` changes nothing in a computation; it matters only when a formula is copied.
+- An omitted argument, as in `IF(A1,,2)`, is a blank value.
+- An unknown name without parentheses is `#NAME?`. A call keeps its name, and evaluation decides whether the function exists.
+
+`parseFormula` returns a tree or a problem: `FORMULA_TOO_LONG`, `FORMULA_TOO_DEEP`, or `FORMULA_SYNTAX` with the position of the first unexpected character. The interface will translate these codes.
+
+## 4. Limits
+
+| Limit                        | Value                           | Checked                                |
+| ---------------------------- | ------------------------------- | -------------------------------------- |
+| Formula length               | 2,000 characters, including `=` | before reading                         |
+| Nested parentheses and calls | 64                              | while parsing                          |
+| References                   | 26 columns, 100,000 rows        | while parsing; outside becomes `#REF!` |
+| Computation                  | 5 seconds                       | step 5, by stopping the worker         |
+
+`SUM(A1:ZZ999999)` becomes `SUM(#REF!)` and never expands into cells. The parser knows the largest possible sheet, not the current one, so step 3 checks `rowCount`. Evaluation reads only filled cells of a range.
+
+Long chains without parentheses, such as `1+1+1…`, are not nesting. The length limit keeps their tree below 2,000 levels, which is safe for recursion inside one formula. Chains between cells are longer, so step 3 uses no recursion there.
+
+## 5. Error values
+
+`#DIV/0!`, `#REF!`, `#NAME?`, `#VALUE!` and `#CYCLE!` are ordinary values. An operator or function that receives one returns it; with several, the first from left to right wins. `IF` evaluates only the chosen branch, so an error in the other one does not matter.
+
+## 6. Tests
+
+Step 1 covers precedence, every kind of value and reference, omitted arguments, the position of syntax errors, and both limits at the edge and one past it.
+
+Later steps must cover error propagation, ranges, cycles of two and ten cells, and a chain of 10,000 formulas.
+
+## 7. Decisions
+
+1. A formula with a syntax error, such as `=1+`, is not saved. The editor keeps the text open and points at the mistake, and the server refuses it too.
+2. `=2^3^2` is 512: `^` groups from right to left, as a published test shows for Google Sheets. Excel gives 64.
+3. There is no percent operator, because the spec does not list one. `50%` is a syntax error.
