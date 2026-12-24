@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { RegisterForm } from './components/RegisterForm';
+import { RegisterForm } from '../../features/auth/components/RegisterForm';
 
 export function RegisterPage() {
   const { t } = useTranslation();

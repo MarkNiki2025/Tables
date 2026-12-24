@@ -64,10 +64,10 @@ backend/
 frontend/src/
   app/          routes, providers
   pages/        sheet list, editor, import, sign-in
-  features/     grid, formula-bar, history, sharing, csv
+  features/     auth, locale, sheet, history, sharing, csv
   sheet/        open sheet store, edit queue, server connection
   entities/     entity types, requests and hooks; http.ts is the shared HTTP client
-  components/   Dialog, Menu, Tooltip, Toast
+  components/   Header, Button, Input, Dialog, Menu, Tooltip, Toast
   i18n/         uk, en
 e2e/            Playwright
 docker/         Compose
@@ -82,9 +82,10 @@ Create a folder when there is code for it. Do not add empty placeholders.
 - `shared` does not import React, NestJS, Prisma, Node APIs or browser APIs. Code goes there only if both backend and frontend need it. It must never contain secrets.
 - `entities` **contains no React components**: only types, API requests and TanStack Query hooks.
 - Each entity owns its requests, types and hooks (`entities/user`, `entities/sheet`, `entities/member`). All of them use the one HTTP client in `entities/http.ts`, which imports no entity. There is no top-level `api/` folder.
-- `components` knows nothing about sheets or entities. Components of a specific feature live in that feature's folder.
-- Each page has its own folder: `pages/<page>/<Page>Page.tsx`, with `components/` and `hooks/` beside it for parts only that page uses. Create those two only when needed. Nothing outside the folder imports them.
-- Frontend dependencies go one way: `pages` → `features` → `entities`. A feature does not import another feature's internals.
+- `components` holds reusable UI with no business logic. It knows nothing about sheets or entities and never imports features or pages.
+- `features/<feature>/` holds what belongs to one business feature, even if only one page uses it now: `components/` and `hooks/`, created when needed. Move a part to `components` only when several features really reuse it.
+- Each page has its own folder: `pages/<page>/<Page>Page.tsx`, with `components/` and `hooks/` beside it for parts that belong to that page alone and to no feature. Create those two only when needed. Nothing outside the folder imports them.
+- Frontend dependencies go one way: `pages` → `features` → `components`. Pages and features may use `entities`; `components` may not. A feature does not import another feature's internals.
 - On the backend a controller or gateway accepts the request, a service applies the rules, and the service calls `PrismaService`. There is no repository layer.
 
 **Sources of truth**

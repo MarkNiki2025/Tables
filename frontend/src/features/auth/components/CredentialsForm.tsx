@@ -10,7 +10,7 @@ import {
 import type { UseMutationResult } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState, type SubmitEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ApiError, errorCodeOf } from '../../entities/http';
+import { ApiError, errorCodeOf } from '../../../entities/http';
 
 type FieldName = 'name' | 'email' | 'password';
 

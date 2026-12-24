@@ -1,8 +1,8 @@
 import { localeSchema, type Locale } from '@gridly/shared/contracts';
 import { useTranslation } from 'react-i18next';
-import { errorCodeOf } from '../../entities/http';
-import { useSession, useUpdateProfile } from '../../entities/user/useUser';
-import { saveGuestLocale } from '../../i18n/guestLocale';
+import { errorCodeOf } from '../../../entities/http';
+import { useSession, useUpdateProfile } from '../../../entities/user/useUser';
+import { saveGuestLocale } from '../../../i18n/guestLocale';
 
 const LOCALE_NAMES: Record<Locale, string> = { uk: 'Українська', en: 'English' };
 

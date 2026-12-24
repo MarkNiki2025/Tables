@@ -1,6 +1,6 @@
 import { Navigate, Outlet, Route, Routes } from 'react-router';
-import { LocaleSwitch } from '../features/locale/LocaleSwitch';
-import { useLocaleSync } from '../features/locale/useLocaleSync';
+import { LocaleSwitch } from '../features/locale/components/LocaleSwitch';
+import { useLocaleSync } from '../features/locale/hooks/useLocaleSync';
 import { LoginPage } from '../pages/login/LoginPage';
 import { RegisterPage } from '../pages/register/RegisterPage';
 import { SheetsPage } from '../pages/sheets/SheetsPage';
