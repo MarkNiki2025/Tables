@@ -4,6 +4,7 @@ export const en: Texts = {
   common: {
     loading: 'Loading…',
     retry: 'Try again',
+    pageFailed: 'This page could not be shown',
     language: 'Language',
     signOut: 'Sign out',
   },

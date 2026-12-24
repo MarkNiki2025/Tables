@@ -1,8 +1,9 @@
 import { healthResponseSchema, userSchema, type ErrorResponse } from '@gridly/shared/contracts';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
-import { afterEach, describe, expect, it } from 'vitest';
+import { createMemoryRouter, type RouteObject } from 'react-router';
+import { RouterProvider } from 'react-router/dom';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setSession } from '../entities/http';
 import { i18n } from '../i18n';
 import {
@@ -14,17 +15,16 @@ import {
   stubServer,
 } from '../testServer';
 import { AppProviders } from './AppProviders';
-import { AppRoutes } from './AppRoutes';
+import { RouteError } from './routes/RouteError';
+import { routes } from './routes/routes';
 
 const signedOut = { 'POST /api/auth/refresh': () => replyWithError({ code: 'REFRESH_INVALID' }) };
 const signedIn = { 'POST /api/auth/refresh': () => replyWithSession() };
 
-function openApp(path: string) {
+function openApp(path: string, appRoutes: RouteObject[] = routes) {
   render(
     <AppProviders>
-      <MemoryRouter initialEntries={[path]}>
-        <AppRoutes />
-      </MemoryRouter>
+      <RouterProvider router={createMemoryRouter(appRoutes, { initialEntries: [path] })} />
     </AppProviders>,
   );
   return userEvent.setup();
@@ -99,6 +99,21 @@ describe('route guard', () => {
 
     await user.click(button('Спробувати ще раз'));
     await heading('Мої таблиці');
+  });
+});
+
+describe('page that fails to render', () => {
+  it('shows a translated message instead of the router default', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const Broken = () => {
+      throw new Error('secret detail');
+    };
+    openApp('/', [{ path: '/', Component: Broken, ErrorBoundary: RouteError }]);
+
+    expect((await screen.findByRole('alert')).textContent).toBe('Не вдалося показати сторінку');
+    expect(button('Спробувати ще раз')).toBeDefined();
+    expect(document.body.textContent).not.toContain('secret detail');
+    vi.restoreAllMocks();
   });
 });
 

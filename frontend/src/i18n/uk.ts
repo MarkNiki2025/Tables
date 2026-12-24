@@ -2,6 +2,7 @@ export const uk = {
   common: {
     loading: 'Завантаження…',
     retry: 'Спробувати ще раз',
+    pageFailed: 'Не вдалося показати сторінку',
     language: 'Мова',
     signOut: 'Вийти',
   },

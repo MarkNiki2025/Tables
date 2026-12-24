@@ -62,7 +62,7 @@ backend/
   src/common/   guards, pipes, filters, decorators
   src/infra/    configuration, PrismaService, logging
 frontend/src/
-  app/          routes, providers
+  app/          providers; routes/ holds the route table, router, layout and access gate
   pages/        sheet list, editor, import, sign-in
   features/     auth, locale, sheet, history, sharing, csv
   sheet/        open sheet store, edit queue, server connection
@@ -85,6 +85,7 @@ Create a folder when there is code for it. Do not add empty placeholders.
 - `components` holds reusable UI with no business logic. It knows nothing about sheets or entities and never imports features or pages.
 - `features/<feature>/` holds what belongs to one business feature, even if only one page uses it now: `components/`, `hooks/` and `services/`, created when needed. `services/` holds feature logic that does not talk to the server. Move a part to `components` only when several features really reuse it.
 - Each page has its own folder: `pages/<page>/<Page>Page.tsx`, with `components/` and `hooks/` beside it for parts that belong to that page alone and to no feature. Create those two only when needed. Nothing outside the folder imports them.
+- Routing uses the React Router data router (`createBrowserRouter`) and lives in `app/routes/`. Import from `react-router`; `RouterProvider` comes from `react-router/dom`. Server data stays in TanStack Query, not in route loaders.
 - Frontend dependencies go one way: `pages` → `features` → `components`. Pages and features may use `entities`; `components` may not. A feature does not import another feature's internals.
 - On the backend a controller or gateway accepts the request, a service applies the rules, and the service calls `PrismaService`. There is no repository layer.
 
