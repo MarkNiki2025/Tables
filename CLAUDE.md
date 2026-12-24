@@ -63,7 +63,7 @@ backend/
 frontend/src/
   app/          providers; routes/ holds the router, routes/components/ the route table, layout and access gate
   pages/        sheet list, editor, import, sign-in
-  features/     auth, locale, sheet, history, sharing, csv
+  features/     auth, locale, theme, sheet, history, sharing, csv
   sheet/        open sheet store, edit queue, server connection
   entities/     entity types, requests and hooks; http.ts is the shared HTTP client
   components/   Header, Button, Input, Dialog, Menu, Tooltip, Toast

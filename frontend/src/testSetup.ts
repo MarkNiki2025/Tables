@@ -14,6 +14,7 @@ function createLocks() {
 }
 
 beforeEach(() => {
+  vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: false }));
   Object.defineProperty(navigator, 'locks', { value: createLocks(), configurable: true });
 });
 

@@ -1,6 +1,7 @@
 import { Outlet } from 'react-router';
 import { LocaleSwitch } from '@features/locale/components/LocaleSwitch';
 import { useLocaleSync } from '@features/locale/hooks/useLocaleSync';
+import { ThemeSwitch } from '@features/theme/components/ThemeSwitch';
 
 export function AppLayout() {
   useLocaleSync();
@@ -11,7 +12,10 @@ export function AppLayout() {
         <span className="text-lg font-bold text-accent">
           <span aria-hidden="true">▦ </span>Gridly
         </span>
-        <LocaleSwitch />
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <LocaleSwitch />
+          <ThemeSwitch />
+        </div>
       </header>
       <Outlet />
     </>
