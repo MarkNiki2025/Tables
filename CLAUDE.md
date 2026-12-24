@@ -13,6 +13,8 @@ If it contradicts this file, do not guess. Ask Mark.
 - **Never without Mark's approval:** start a new feature, add a dependency, change the directory structure, the database schema or an accepted decision, or refactor beyond the task.
 - If Mark's proposal has a weakness, say so and suggest an alternative. Do not agree automatically.
 - One logical feature at a time. Do not start the next until the current one is verified.
+- After every commit run `spannercg sync` from the repository root. To look up code, start with `spannercg explore "<symbols or question>"`.
+- Commits carry no `Co-Authored-By` or other Claude attribution.
 
 Process for every feature:
 
@@ -128,7 +130,7 @@ Create a folder when there is code for it. Do not add empty placeholders.
 - Change the schema only through Prisma migrations. Never edit an applied migration.
 - A sheet row is one `SheetRow` record with its cells in JSON. Do not store empty rows.
 - An operation runs in one transaction with the sheet locked. Broadcast to other clients only after the commit.
-- Raw SQL is allowed only in the `operations` module, for locking and bulk shifting, and only with parameters.
+- Raw SQL is allowed only in the `operations` module, for locking and bulk shifting, and only with parameters. The one exception is `SELECT 1` in the `health` module.
 - Store session, invitation and share link tokens as hashes.
 
 ## Permissions and security
