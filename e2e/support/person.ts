@@ -7,6 +7,8 @@ import {
   type Page,
 } from '@playwright/test';
 
+const DEFAULT_WINDOW = { width: 1280, height: 720 };
+
 interface SignedIn {
   accessToken: string;
   user: { id: string };
@@ -26,7 +28,10 @@ export class Person {
   }
 
   static async signUp(browser: Browser, name: string): Promise<Person> {
-    const context = await browser.newContext({ locale: 'uk-UA' });
+    const context = await browser.newContext({
+      locale: 'uk-UA',
+      permissions: ['clipboard-read', 'clipboard-write'],
+    });
     const response = await context.request.post('/api/auth/register', {
       data: { name, email: `${randomUUID()}@example.com`, password: randomUUID(), locale: 'uk' },
     });
@@ -43,6 +48,11 @@ export class Person {
     return ((await response.json()) as { id: string }).id;
   }
 
+  async reopenSheet(): Promise<void> {
+    await this.page.reload();
+    await expect(this.cell('A1')).toBeVisible();
+  }
+
   async openSheet(sheetId: string): Promise<void> {
     const joined = this.page.waitForEvent('websocket');
     await this.page.goto(`/sheets/${sheetId}`);
@@ -52,6 +62,7 @@ export class Person {
 
   async startTyping(address: string, text: string): Promise<Locator> {
     await this.cell(address).click();
+    await this.cell(address).press('Enter');
     const editor = this.page.getByRole('textbox', { name: `Комірка ${address}`, exact: true });
     await editor.fill(text);
     return editor;
@@ -63,7 +74,9 @@ export class Person {
   }
 
   async sees(address: string, text: string): Promise<void> {
-    await expect(this.cell(address)).toHaveText(text, { timeout: 15_000 });
+    await expect(this.cell(address).locator('[data-cell-content]')).toHaveText(text, {
+      timeout: 15_000,
+    });
   }
 
   async pointAt(address: string): Promise<void> {
@@ -71,10 +84,7 @@ export class Person {
   }
 
   cursorOf(name: string, address: string): Locator {
-    return this.page
-      .getByRole('cell')
-      .filter({ has: this.cell(address) })
-      .getByText(name, { exact: true });
+    return this.cell(address).getByText(name, { exact: true });
   }
 
   peopleHere(): Locator {
@@ -90,13 +100,93 @@ export class Person {
     const column = address.charCodeAt(0) - 'A'.charCodeAt(0);
     const rowNumber = this.page.getByRole('rowheader', { name: address.slice(1), exact: true });
     const row = this.page.getByRole('row').filter({ has: rowNumber });
-    const cell = await row.getByRole('cell').nth(column).boundingBox();
+    const cell = await row.getByRole('gridcell').nth(column).boundingBox();
     const header = await rowNumber.boundingBox();
     if (!cell || !header) return Number.NaN;
     return Math.max(0, header.x + header.width - cell.x);
   }
 
-  notice(text: string): Locator {
+  async press(keys: string, times = 1): Promise<void> {
+    for (let pressed = 0; pressed < times; pressed++) await this.page.keyboard.press(keys);
+  }
+
+  async type(text: string): Promise<void> {
+    await this.page.keyboard.type(text);
+  }
+
+  cellName(): Locator {
+    return this.page.locator('[data-cell-name]');
+  }
+
+  async scrollGridTo(top: number, left = 0): Promise<void> {
+    await this.page.locator('[data-grid-viewport]').evaluate(
+      (viewport, [y, x]) => {
+        viewport.scrollTo(x ?? 0, y ?? 0);
+      },
+      [top, left],
+    );
+  }
+
+  async hiddenPartOf(address: string): Promise<number> {
+    return this.cell(address).evaluate((cell) => {
+      const viewport = cell.closest('[data-grid-viewport]');
+      const header = viewport?.querySelector('thead th');
+      const rowHeader = cell.parentElement?.firstElementChild;
+      if (!viewport || !header || !rowHeader) return Number.NaN;
+      const box = viewport.getBoundingClientRect();
+      const shown = {
+        top: header.getBoundingClientRect().bottom,
+        left: rowHeader.getBoundingClientRect().right,
+        bottom: box.top + viewport.clientTop + viewport.clientHeight,
+        right: box.left + viewport.clientLeft + viewport.clientWidth,
+      };
+      const rect = cell.getBoundingClientRect();
+      return Math.max(
+        0,
+        shown.top - rect.top,
+        rect.bottom - shown.bottom,
+        shown.left - rect.left,
+        rect.right - shown.right,
+      );
+    });
+  }
+
+  async dragFrom(address: string, to: { belowGridBy: number }, holdMs: number): Promise<void> {
+    const start = await this.cell(address).boundingBox();
+    const grid = await this.page.locator('[data-grid-viewport]').boundingBox();
+    if (!start || !grid) throw new Error('grid is not shown');
+    await this.page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+    await this.page.mouse.down();
+    await this.page.mouse.move(start.x + start.width / 2, grid.y + grid.height + to.belowGridBy, {
+      steps: 5,
+    });
+    await this.page.waitForTimeout(holdMs);
+    await this.page.mouse.up();
+  }
+
+  async resizeWindow(height: number): Promise<void> {
+    await this.page.setViewportSize({ width: 1280, height });
+  }
+
+  async mountedRows(): Promise<number> {
+    return this.page.locator('tbody tr[data-row]').count();
+  }
+
+  shownRowCount(): Promise<string | null> {
+    return this.page.getByRole('grid').getAttribute('aria-rowcount');
+  }
+
+  async pageOverflow(): Promise<number> {
+    return this.page.locator('html').evaluate((root) => root.scrollHeight - root.clientHeight);
+  }
+
+  async spaceBelowGrid(): Promise<number> {
+    return this.page
+      .locator('[data-grid-viewport]')
+      .evaluate((grid) => window.innerHeight - grid.getBoundingClientRect().bottom);
+  }
+
+  notice(text: string | RegExp): Locator {
     return this.page.getByText(text);
   }
 
@@ -112,11 +202,21 @@ export class Person {
     await this.context.setOffline(false);
   }
 
+  async leaveSheet(): Promise<void> {
+    await this.page.goto('/');
+  }
+
+  async resetAfterTest(): Promise<void> {
+    await this.context.setOffline(false);
+    await this.page.setViewportSize(DEFAULT_WINDOW);
+    await this.page.goto('about:blank');
+  }
+
   async leave(): Promise<void> {
     await this.context.close();
   }
 
   private cell(address: string): Locator {
-    return this.page.getByRole('button', { name: new RegExp(`^Комірка ${address}(:|$)`) });
+    return this.page.getByRole('gridcell', { name: new RegExp(`^Комірка ${address}(:|$)`) });
   }
 }

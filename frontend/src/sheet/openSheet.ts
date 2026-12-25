@@ -8,12 +8,12 @@ import type {
   SheetRole,
 } from '@gridly/shared/contracts';
 import type { CellValue } from '@gridly/shared/calc';
-import { grownRowCount } from '@gridly/shared/document';
+import { CHANGED_CELLS_MAX, grownRowCount } from '@gridly/shared/document';
 import { errorCodeOf } from '@entities/http';
 import { keyOf } from './cellKey';
 import { createCellValues } from './cellValues';
 import type { Calculation } from './calculation';
-import { createEditQueue, type QueuedEdit } from './editQueue';
+import { createEditQueue, type EditedCell, type LostCell, type QueuedEdit } from './editQueue';
 import type { LiveConnection } from './liveConnection';
 import { createPresence, type Presence } from './presence';
 import { createServerCopy } from './serverCopy';
@@ -39,11 +39,19 @@ export interface SheetView {
 }
 
 export interface Conflict {
+  cells: { row: number; column: number; yourContent: string }[];
+  changedBy: string[];
+  moved: boolean;
+}
+
+export interface CellEdit {
   row: number;
   column: number;
-  yourContent: string;
-  changedBy: string;
+  content: string;
+  openedAt?: number;
 }
+
+export type EditRefusal = 'TOO_MANY_CELLS' | 'REQUEST_TOO_LARGE';
 
 export interface OpenSheetDependencies {
   load: () => Promise<SheetContent>;
@@ -65,6 +73,8 @@ export interface OpenSheet {
   getValue: (row: number, column: number) => CellValue | undefined;
   start: () => Promise<void>;
   edit: (row: number, column: number, content: string, openedAt?: number) => void;
+  editCells: (cells: CellEdit[], allOrNothing?: boolean) => EditRefusal | null;
+  contentKeys: () => Iterable<string>;
   restore: (conflict: Conflict) => void;
   select: (position: CellPosition | null) => void;
   dispose: () => void;
@@ -73,6 +83,7 @@ export interface OpenSheet {
 type CellPosition = Selection['from'];
 
 export const INTERNAL_ERROR_RETRIES = 5;
+export const REQUEST_BYTES_MAX = 900_000;
 const LONGEST_CATCH_UP_BACKOFF = 4;
 
 type SheetMeta = Omit<SheetHeader, 'rowCount'>;
@@ -81,13 +92,37 @@ function pause(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function operationOf(edit: QueuedEdit, version: number): AcceptedOperation {
-  const { operationId, row, column, content } = edit;
+function acceptedPart(
+  edit: QueuedEdit,
+  result: OperationResult,
+): AcceptedOperation['change']['cells'] {
+  if (result.rejected.length > 0 && edit.allOrNothing) return [];
+  const lost = new Set(result.rejected.map(({ row, column }) => keyOf(row, column)));
+  return edit.cells
+    .filter(({ row, column }) => !lost.has(keyOf(row, column)))
+    .map(({ row, column, content }) => ({ row, column, content }));
+}
+
+function conflictOf(lost: LostCell[], moved: boolean): Conflict {
   return {
-    version,
-    operationId,
-    change: { type: 'SET_CONTENT', cells: [{ row, column, content }] },
+    moved,
+    cells: lost.map(({ row, column, yourContent }) => ({ row, column, yourContent })),
+    changedBy: [...new Set(lost.map(({ changedBy }) => changedBy))],
   };
+}
+
+function keysOf(cells: { row: number; column: number }[]): string[] {
+  return cells.map(({ row, column }) => keyOf(row, column));
+}
+
+function requestBytes(cells: EditedCell[]): number {
+  const sent = cells.map(({ row, column, content, openedAt }) => ({
+    row,
+    column,
+    content,
+    baseVersion: openedAt,
+  }));
+  return new TextEncoder().encode(JSON.stringify(sent)).length;
 }
 
 export function createOpenSheet({
@@ -209,32 +244,26 @@ export function createOpenSheet({
   }
 
   function settle(edit: QueuedEdit, result: OperationResult) {
-    const rejection = edits.settleFirst(result);
-    const changed = new Set([keyOf(edit.row, edit.column)]);
-    if (!rejection && result.version === server.version + 1) {
-      server.receive(operationOf(edit, result.version), changed);
+    const lost = edits.settleFirst(result);
+    const changed = new Set(keysOf(edit.cells));
+    const accepted = acceptedPart(edit, result);
+    if (accepted.length > 0 && result.version === server.version + 1) {
+      server.receive(
+        {
+          version: result.version,
+          operationId: edit.operationId,
+          change: { type: 'SET_CONTENT', cells: accepted },
+        },
+        changed,
+      );
     }
     showChanges(changed);
     if (result.version > server.version) void catchUp();
-    if (rejection) {
-      onConflict({
-        row: edit.row,
-        column: edit.column,
-        yourContent: edit.content,
-        changedBy: rejection.changedBy,
-      });
-    }
+    if (lost.length > 0) onConflict(conflictOf(lost, edit.allOrNothing));
   }
 
   async function sendFirst(edit: QueuedEdit) {
-    const result = await send({
-      operationId: edit.operationId,
-      baseVersion: edits.baseVersionOf(edit),
-      change: {
-        type: 'SET_CONTENT',
-        cells: [{ row: edit.row, column: edit.column, content: edit.content }],
-      },
-    });
+    const result = await send(edits.requestOf(edit));
     if (stopped) return;
     settle(edit, result);
     publish({ offline: false, error: null });
@@ -252,7 +281,7 @@ export function createOpenSheet({
       return;
     }
     edits.dropFirst();
-    values.markChanged([keyOf(edit.row, edit.column)]);
+    values.markChanged(keysOf(edit.cells));
     publish({ offline: false, error: code });
   }
 
@@ -277,13 +306,26 @@ export function createOpenSheet({
     return edits.waitingOpenedAt(key) ?? Math.max(server.version, edits.answeredVersionAt(key));
   }
 
-  function edit(row: number, column: number, content: string, openedAt?: number) {
-    if (meta === null || meta.role === 'VIEWER' || view.deleted) return;
+  function editCells(cells: CellEdit[], allOrNothing = false): EditRefusal | null {
+    if (meta === null || meta.role === 'VIEWER' || view.deleted || cells.length === 0) return null;
+    if (cells.length > CHANGED_CELLS_MAX) return 'TOO_MANY_CELLS';
+    const edited = cells.map(({ row, column, content, openedAt }) => ({
+      row,
+      column,
+      content,
+      openedAt: openedAt ?? versionSeenAt(row, column),
+    }));
+    if (requestBytes(edited) > REQUEST_BYTES_MAX) return 'REQUEST_TOO_LARGE';
     values.resume();
-    edits.add({ row, column, content, openedAt: openedAt ?? versionSeenAt(row, column) });
-    values.markChanged([keyOf(row, column)]);
+    edits.add(edited, allOrNothing);
+    values.markChanged(keysOf(cells));
     publish({ calculationStopped: false });
     void drain();
+    return null;
+  }
+
+  function edit(row: number, column: number, content: string, openedAt?: number) {
+    editCells([{ row, column, content, openedAt }]);
   }
 
   function openLive(opened: number) {
@@ -349,7 +391,13 @@ export function createOpenSheet({
       void drain();
     },
     edit,
-    restore: ({ row, column, yourContent }) => edit(row, column, yourContent),
+    editCells,
+    contentKeys: allKeys,
+    restore: ({ cells }) => {
+      editCells(
+        cells.map(({ row, column, yourContent }) => ({ row, column, content: yourContent })),
+      );
+    },
     select,
     dispose() {
       stopped = true;

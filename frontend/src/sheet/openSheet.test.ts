@@ -103,7 +103,13 @@ describe('conflicts', () => {
 
     expect(server.contentOf(0, 0)).toBe('mine A1');
     expect(server.contentOf(0, 1)).toBe('his B1');
-    expect(conflicts).toEqual([{ row: 0, column: 1, yourContent: 'mine B1', changedBy: 'Taras' }]);
+    expect(conflicts).toEqual([
+      {
+        cells: [{ row: 0, column: 1, yourContent: 'mine B1' }],
+        changedBy: ['Taras'],
+        moved: false,
+      },
+    ]);
     await vi.waitFor(() => expect(sheet.getCell(0, 1)).toBe('his B1'));
   });
 
@@ -116,7 +122,10 @@ describe('conflicts', () => {
     await sendAll();
 
     expect(server.contentOf(0, 0)).toBe('his');
-    expect(conflicts.map(({ yourContent }) => yourContent)).toEqual(['first', 'second']);
+    expect(conflicts.flatMap(({ cells }) => cells.map(({ yourContent }) => yourContent))).toEqual([
+      'first',
+      'second',
+    ]);
   });
 
   it('saves several own edits of one cell, also when someone changed another cell', async () => {
@@ -159,7 +168,11 @@ describe('conflicts', () => {
 
     expect(server.contentOf(0, 0)).toBe('his');
     expect(conflicts).toEqual([
-      { row: 0, column: 0, yourContent: 'typed meanwhile', changedBy: 'Taras' },
+      {
+        cells: [{ row: 0, column: 0, yourContent: 'typed meanwhile' }],
+        changedBy: ['Taras'],
+        moved: false,
+      },
     ]);
   });
 
@@ -188,7 +201,10 @@ describe('conflicts', () => {
     await sendAll();
 
     expect(server.contentOf(0, 0)).toBe('his');
-    expect(conflicts.map(({ yourContent }) => yourContent)).toEqual(['first', 'second']);
+    expect(conflicts.flatMap(({ cells }) => cells.map(({ yourContent }) => yourContent))).toEqual([
+      'first',
+      'second',
+    ]);
   });
 
   it('saves an edit over an own waiting edit once that one is accepted', async () => {
@@ -225,10 +241,9 @@ describe('conflicts', () => {
 
     expect(server.contentOf(0, 0)).toBe('third');
     expect(conflicts.at(-1)).toEqual({
-      row: 0,
-      column: 0,
-      yourContent: 'mine',
-      changedBy: 'Iryna',
+      cells: [{ row: 0, column: 0, yourContent: 'mine' }],
+      changedBy: ['Iryna'],
+      moved: false,
     });
   });
 });
@@ -599,5 +614,149 @@ describe('calculation', () => {
 
       expect(live.selections).toEqual([]);
     });
+  });
+});
+
+describe('edits of many cells', () => {
+  const row0 = (column: number, content: string) => ({ row: 0, column, content });
+
+  it('saves the untouched cells of a range and reports the changed one in one notice', async () => {
+    const { server, sheet, conflicts, sendAll } = await openSheet();
+    server.editBy('Taras', { row: 0, column: 1, content: 'his' });
+
+    sheet.editCells(
+      [row0(0, 'a'), row0(1, 'b'), row0(2, 'c')].map((cell) => ({ ...cell, openedAt: 0 })),
+    );
+    await sendAll();
+
+    expect(server.cells()).toEqual([row0(0, 'a'), row0(1, 'his'), row0(2, 'c')]);
+    expect(server.version).toBe(2);
+    expect(conflicts).toEqual([
+      { cells: [{ row: 0, column: 1, yourContent: 'b' }], changedBy: ['Taras'], moved: false },
+    ]);
+    await vi.waitFor(() => expect(sheet.getCell(0, 1)).toBe('his'));
+    expect(sheet.getCell(0, 0)).toBe('a');
+
+    sheet.restore(conflicts[0]!);
+    await sendAll();
+
+    expect(server.contentOf(0, 1)).toBe('b');
+  });
+
+  it('changes nothing when a cell of a move was changed by someone else', async () => {
+    const { server, sheet, conflicts, sendAll } = await openSheet();
+    sheet.editCells([row0(0, '7'), row0(5, '=A1')]);
+    await sendAll();
+    const seen = server.version;
+    server.editBy('Taras', { row: 4, column: 2, content: 'his C5' });
+
+    sheet.editCells(
+      [
+        { row: 4, column: 2, content: '7', openedAt: seen },
+        { ...row0(0, ''), openedAt: seen },
+        { ...row0(5, '=C5'), openedAt: seen },
+      ],
+      true,
+    );
+    expect(sheet.getCell(0, 5)).toBe('=C5');
+    await sendAll();
+
+    expect(server.cells()).toEqual(
+      expect.arrayContaining([
+        row0(0, '7'),
+        row0(5, '=A1'),
+        { row: 4, column: 2, content: 'his C5' },
+      ]),
+    );
+    expect(server.version).toBe(seen + 1);
+    expect(conflicts).toEqual([
+      { cells: [{ row: 4, column: 2, yourContent: '7' }], changedBy: ['Taras'], moved: true },
+    ]);
+    await vi.waitFor(() => expect(sheet.getCell(4, 2)).toBe('his C5'));
+    expect(sheet.getCell(0, 0)).toBe('7');
+    expect(sheet.getCell(0, 5)).toBe('=A1');
+  });
+
+  it('gives no conflict with an own waiting edit of a cell in the range', async () => {
+    const { server, sheet, conflicts, sendAll } = await openSheet();
+    sheet.edit(0, 0, 'mine first', sheet.versionSeenAt(0, 0));
+    server.editBy('Taras', { row: 0, column: 5, content: 'elsewhere' });
+
+    sheet.editCells([
+      { ...row0(0, 'range A1'), openedAt: sheet.versionSeenAt(0, 0) },
+      { ...row0(1, 'range B1'), openedAt: sheet.versionSeenAt(0, 1) },
+    ]);
+    await sendAll();
+
+    expect(server.contentOf(0, 0)).toBe('range A1');
+    expect(server.contentOf(0, 1)).toBe('range B1');
+    expect(conflicts).toEqual([]);
+  });
+
+  it('sends a range as one operation with a base version per cell only where it differs', async () => {
+    const requests: OperationRequest[] = [];
+    const { sheet, sendAll } = await openSheet({
+      send: (sheetServer) => (operation) => {
+        requests.push(operation);
+        return Promise.resolve(sheetServer.apply(operation, 'Olena'));
+      },
+    });
+    sheet.editCells([
+      { ...row0(0, 'a'), openedAt: 0 },
+      { ...row0(1, 'b'), openedAt: 0 },
+      { ...row0(2, 'c'), openedAt: 3 },
+    ]);
+    await sendAll();
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      baseVersion: 0,
+      change: { cells: [row0(0, 'a'), row0(1, 'b'), { ...row0(2, 'c'), baseVersion: 3 }] },
+    });
+  });
+
+  it('clears 10,000 cells as one version and refuses 10,001 before sending', async () => {
+    const { server, sheet, sendAll } = await openSheet();
+    const cells = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        row: Math.floor(index / 26),
+        column: index % 26,
+        content: 'x',
+      }));
+
+    expect(sheet.editCells(cells(10_001))).toBe('TOO_MANY_CELLS');
+    expect(sheet.getView().pending).toBe(0);
+    expect(sheet.editCells(cells(10_000))).toBeNull();
+    await sendAll();
+
+    expect(server.version).toBe(1);
+    expect(server.cells()).toHaveLength(10_000);
+  });
+
+  it('sends 10,000 cells of 25 characters, which is about 0.8 MB of JSON', async () => {
+    const { server, sheet, sendAll } = await openSheet();
+    const cells = Array.from({ length: 10_000 }, (_, index) => ({
+      row: Math.floor(index / 26),
+      column: index % 26,
+      content: 'y'.repeat(25),
+    }));
+
+    expect(sheet.editCells(cells)).toBeNull();
+    await sendAll();
+
+    expect(server.version).toBe(1);
+  });
+
+  it('refuses a request that would come close to the size limit', async () => {
+    const { sheet } = await openSheet();
+    const long = 'ї'.repeat(2_000);
+    const cells = Array.from({ length: 230 }, (_, index) => ({
+      row: index,
+      column: 0,
+      content: long,
+    }));
+
+    expect(sheet.editCells(cells)).toBe('REQUEST_TOO_LARGE');
+    expect(sheet.getView().pending).toBe(0);
   });
 });

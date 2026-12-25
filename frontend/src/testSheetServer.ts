@@ -48,10 +48,13 @@ export function createTestSheetServer(): TestSheetServer {
       .sort((one, other) => one.row - other.row || one.column - other.column);
   }
 
-  function apply({ operationId, baseVersion, change }: OperationRequest, author: string) {
+  function apply(
+    { operationId, baseVersion, allOrNothing, change }: OperationRequest,
+    author: string,
+  ) {
     const repeated = answers.get(operationId);
     if (repeated) return repeated;
-    const applied = applyChange(rows, change, { baseVersion, version: version + 1 });
+    const applied = applyChange(rows, change, { baseVersion, version: version + 1, allOrNothing });
     const rejected = applied.rejected.map(({ row, column, content, contentVersion }) => ({
       row,
       column,

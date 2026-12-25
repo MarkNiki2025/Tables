@@ -54,7 +54,33 @@ export const en: Texts = {
     saving: 'Saving…',
     offline: 'No connection. Saving again…',
     conflict: '{{author}} has just changed this cell. Your value was not saved.',
+    conflictMany_one:
+      '{{author}} has just changed {{count}} of these cells. Your values there were not saved.',
+    conflictMany_other:
+      '{{author}} has just changed {{count}} of these cells. Your values there were not saved.',
+    conflictMany_few:
+      '{{author}} has just changed {{count}} of these cells. Your values there were not saved.',
+    conflictMany_many:
+      '{{author}} has just changed {{count}} of these cells. Your values there were not saved.',
     restore: 'Restore my value',
+    moveConflict_one:
+      'The cells were not moved: {{author}} has just changed {{count}} of them. The sheet is unchanged.',
+    moveConflict_few:
+      'The cells were not moved: {{author}} has just changed {{count}} of them. The sheet is unchanged.',
+    moveConflict_many:
+      'The cells were not moved: {{author}} has just changed {{count}} of them. The sheet is unchanged.',
+    moveConflict_other:
+      'The cells were not moved: {{author}} has just changed {{count}} of them. The sheet is unchanged.',
+    moveAgain: 'Move again',
+    cellName: 'Cell name',
+    formulaBar: 'Cell content',
+    refused: {
+      TOO_MANY_CELLS: 'One action can change at most {{max}} cells. Select fewer.',
+      REQUEST_TOO_LARGE: 'Too much text for one action. Select fewer cells.',
+      PAST_LAST_COLUMN: 'This does not fit: the sheet ends at column Z.',
+      PAST_LAST_ROW: 'This does not fit: a sheet can have at most 100,000 rows.',
+      BROKEN_FORMULA: 'Nothing was pasted: the formula for {{address}} has a mistake.',
+    },
     liveDown: 'Changes from other people are not arriving. Reconnecting…',
     peopleHere: 'Also in this sheet',
     personAt: 'in {{address}}',
