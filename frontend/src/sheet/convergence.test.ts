@@ -1,0 +1,172 @@
+import { SheetCalculator } from '@gridly/shared/calc';
+import { expect, it, vi } from 'vitest';
+import { createFakeLive, type FakeLive } from '@/testLive';
+import { createTestSheetServer, type TestSheetServer } from '@/testSheetServer';
+import { createCalculation } from './calculation';
+import { createOpenSheet, type OpenSheet } from './openSheet';
+
+const SEED = 20261225;
+const RANDOM_STEPS = 160;
+const EDITS_WHILE_ONE_IS_AWAY = 210;
+
+function randomFrom(seed: number) {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+interface ClientState {
+  online: boolean;
+  connection: number;
+  rejectedOperations: Set<string>;
+  reportedConflicts: number;
+}
+
+interface Client extends ClientState {
+  sheet: OpenSheet;
+  live: FakeLive;
+}
+
+function connectClient(name: string, server: TestSheetServer, random: () => number): Client {
+  const live = createFakeLive();
+  const offlineError = () => new TypeError('Failed to fetch');
+  const client: ClientState = {
+    online: true,
+    connection: 0,
+    rejectedOperations: new Set(),
+    reportedConflicts: 0,
+  };
+  const delay = () => pause(Math.floor(random() * 4));
+
+  const sheet = createOpenSheet({
+    load: async () => {
+      await delay();
+      if (!client.online) throw offlineError();
+      return server.load();
+    },
+    send: async (operation) => {
+      await delay();
+      if (!client.online) throw offlineError();
+      const answer = server.apply(operation, name);
+      if (answer.rejected.length > 0) client.rejectedOperations.add(operation.operationId);
+      await delay();
+      if (random() < 0.1) throw offlineError();
+      return answer;
+    },
+    fetchMissed: async (after) => {
+      await delay();
+      if (!client.online) throw offlineError();
+      return server.fetchMissed(after);
+    },
+    live,
+    onConflict: () => client.reportedConflicts++,
+    calculation: createCalculation(),
+    retryDelayMs: 1,
+  });
+
+  server.onAccepted((operation) => {
+    if (!client.online) return;
+    const connection = client.connection;
+    void delay().then(() => {
+      if (client.online && client.connection === connection && random() > 0.05) {
+        live.push(operation);
+      }
+    });
+  });
+  return Object.assign(client, { sheet, live });
+}
+
+function disconnect(client: Client) {
+  client.online = false;
+  client.live.lose();
+}
+
+function reconnect(client: Client, server: TestSheetServer) {
+  client.online = true;
+  client.connection++;
+  client.live.join(server.version);
+}
+
+function randomEdit(client: Client, random: () => number) {
+  const belowTheRows = random() < 0.1;
+  const row = belowTheRows ? 1000 + Math.floor(random() * 1600) : Math.floor(random() * 6);
+  const column = Math.floor(random() * 4);
+  const content =
+    random() < 0.3 ? `=A1+${Math.floor(random() * 10)}` : `${Math.floor(random() * 100)}`;
+  client.sheet.edit(row, column, content, client.sheet.getVersion());
+}
+
+function expectedValues(server: TestSheetServer) {
+  const calculator = new SheetCalculator();
+  calculator.update(server.cells());
+  return server.cells().map(({ row, column }) => calculator.valueAt({ row, column }));
+}
+
+it(`brings three clients to the server's sheet (seed ${SEED})`, async () => {
+  const random = randomFrom(SEED);
+  const server = createTestSheetServer();
+  const clients = ['Olena', 'Taras', 'Iryna'].map((name) => connectClient(name, server, random));
+  for (const client of clients) {
+    await client.sheet.start();
+    reconnect(client, server);
+  }
+  const [olena, taras, iryna] = clients as [Client, Client, Client];
+
+  for (let step = 0; step < RANDOM_STEPS; step++) {
+    const client = clients[Math.floor(random() * clients.length)]!;
+    const choice = random();
+    if (choice < 0.08 && client.online) disconnect(client);
+    else if (choice < 0.16 && !client.online) reconnect(client, server);
+    else randomEdit(client, random);
+    await pause(Math.floor(random() * 3));
+  }
+
+  disconnect(iryna);
+  for (let edit = 0; edit < EDITS_WHILE_ONE_IS_AWAY; edit++) {
+    const editor = edit % 2 === 0 ? olena : taras;
+    if (!editor.online) reconnect(editor, server);
+    editor.sheet.edit(10 + edit, edit % 26, `${edit}`, editor.sheet.getVersion());
+    if (edit % 20 === 0) await pause(1);
+  }
+  await vi.waitFor(() => expect(server.version - iryna.sheet.getVersion()).toBeGreaterThan(200), {
+    timeout: 20_000,
+  });
+
+  for (const client of clients) if (!client.online) reconnect(client, server);
+  for (const client of clients) {
+    await vi.waitFor(
+      () => {
+        expect(client.sheet.getView().pending).toBe(0);
+        expect(client.sheet.getVersion()).toBe(server.version);
+      },
+      { timeout: 20_000 },
+    );
+  }
+
+  const expected = expectedValues(server);
+  for (const client of clients) {
+    const { sheet } = client;
+    expect(server.cells().map(({ row, column }) => sheet.getCell(row, column))).toEqual(
+      server.cells().map(({ content }) => content),
+    );
+    for (let row = 0; row < 6; row++) {
+      for (let column = 0; column < 4; column++) {
+        expect(sheet.getCell(row, column)).toBe(server.contentOf(row, column) ?? '');
+      }
+    }
+    await vi.waitFor(() =>
+      expect(server.cells().map(({ row, column }) => sheet.getValue(row, column))).toEqual(
+        expected,
+      ),
+    );
+    expect(sheet.getView().header?.rowCount).toBe(server.rowCount);
+    expect(client.reportedConflicts).toBe(client.rejectedOperations.size);
+  }
+  expect(server.rowCount).toBeGreaterThan(1000);
+}, 60_000);

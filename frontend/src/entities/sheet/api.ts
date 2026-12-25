@@ -1,9 +1,11 @@
 import {
+  missedOperationsSchema,
   operationResultSchema,
   sheetContentSchema,
   sheetListSchema,
   sheetSummarySchema,
   type CreateSheetRequest,
+  type MissedOperations,
   type OperationRequest,
   type OperationResult,
   type RenameSheetRequest,
@@ -41,4 +43,8 @@ export function sendOperation(id: string, operation: OperationRequest): Promise<
     method: 'POST',
     body: operation,
   });
+}
+
+export function fetchMissedOperations(id: string, after: number): Promise<MissedOperations> {
+  return request(`/sheets/${id}/operations?after=${after}`, missedOperationsSchema);
 }

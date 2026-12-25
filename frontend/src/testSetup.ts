@@ -3,6 +3,11 @@ import { afterEach, beforeEach, vi } from 'vitest';
 import { createBatchCalculator } from '@/sheet/batchCalculator';
 import type { CalculationRequest } from '@/sheet/calculation';
 
+vi.mock('@/sheet/liveConnection', async () => {
+  const { createFakeLive, rememberFakeLive } = await import('@/testLive');
+  return { createLiveConnection: () => rememberFakeLive(createFakeLive()) };
+});
+
 class InProcessWorker extends EventTarget {
   private readonly calculate = createBatchCalculator();
   private terminated = false;

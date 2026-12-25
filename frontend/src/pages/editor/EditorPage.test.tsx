@@ -1,4 +1,5 @@
 import {
+  missedOperationsSchema,
   operationResultSchema,
   sheetContentSchema,
   type SheetContent,
@@ -8,11 +9,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { setSession } from '@entities/http';
 import { i18n } from '@i18n';
 import { openApp, signedIn } from '@/testApp';
+import { latestFakeLive } from '@/testLive';
 import { deferred, reply, stubServer, type RecordedRequest } from '@/testServer';
 
 const sheetId = '0b7f3a52-1c1d-4f0e-9d55-7a1f0c2e4b01';
 const loadRoute = `GET /api/sheets/${sheetId}`;
 const operationsRoute = `POST /api/sheets/${sheetId}/operations`;
+const missedRoute = (after: number) => `GET /api/sheets/${sheetId}/operations?after=${after}`;
 const editorPath = `/sheets/${sheetId}`;
 const anyOperationId: unknown = expect.any(String);
 
@@ -36,6 +39,19 @@ function editorServer(load: () => SheetContent, operate: Handler) {
     [loadRoute]: () => reply(sheetContentSchema, load()),
     [operationsRoute]: operate,
   });
+}
+
+function nextVersions(first = 4) {
+  let version = first;
+  return () => reply(operationResultSchema, { version: version++, rejected: [] });
+}
+
+function othersEdit(version: number, row: number, column: number, content: string) {
+  return {
+    version,
+    operationId: crypto.randomUUID(),
+    change: { type: 'SET_CONTENT' as const, cells: [{ row, column, content }] },
+  };
 }
 
 function cellName(address: string) {
@@ -127,9 +143,7 @@ describe('sheet editor', () => {
   });
 
   it('saves an edit below the first 1000 rows and lets formulas read it', async () => {
-    const server = editorServer(sheet, () =>
-      reply(operationResultSchema, { version: 4, rejected: [] }),
-    );
+    const server = editorServer(sheet, nextVersions());
     const user = openApp(editorPath);
 
     await editCell(user, 'B1', '=A1500+1');
@@ -248,28 +262,33 @@ describe('sheet editor', () => {
   });
 
   it('shows who changed a conflicting cell and restores my value', async () => {
-    let current = sheet();
     let operations = 0;
-    const server = editorServer(
-      () => current,
-      () => {
+    const server = stubServer({
+      ...signedIn,
+      [loadRoute]: () => reply(sheetContentSchema, sheet()),
+      [missedRoute(3)]: () =>
+        reply(missedOperationsSchema, {
+          version: 4,
+          operations: [othersEdit(4, 0, 0, 'Чужий дохід')],
+        }),
+      [operationsRoute]: () => {
         operations += 1;
         if (operations > 1) return reply(operationResultSchema, { version: 5, rejected: [] });
-        current = sheet({ version: 4, cells: [{ row: 0, column: 0, content: 'Чужий дохід' }] });
         return reply(operationResultSchema, {
           version: 4,
           rejected: [{ row: 0, column: 0, content: 'Чужий дохід', changedBy: 'Taras' }],
         });
       },
-    );
+    });
     const user = openApp(editorPath);
 
     await editCell(user, 'A1', 'Мій дохід');
     await user.keyboard('{Enter}');
+    await waitFor(() => expect(cellButton('A1').textContent).toBe('Чужий дохід'));
     await user.click(await screen.findByRole('button', { name: 'Відновити моє значення' }));
 
     await waitFor(() => expect(server.count(operationsRoute)).toBe(2));
-    expect(server.count(loadRoute)).toBe(2);
+    expect(server.count(loadRoute)).toBe(1);
     expect(server.last(operationsRoute)?.body).toEqual({
       operationId: anyOperationId,
       baseVersion: 4,
@@ -278,31 +297,108 @@ describe('sheet editor', () => {
     await waitFor(() => expect(cellButton('A1').textContent).toBe('Мій дохід'));
   });
 
-  it('reloads the sheet when other edits were missed before the next edit', async () => {
-    let current = sheet();
-    const server = editorServer(
-      () => current,
-      () => {
-        current = sheet({ version: 6 });
-        return reply(operationResultSchema, { version: 6, rejected: [] });
-      },
-    );
+  it('fetches the edits it missed and uses their version for the next edit', async () => {
+    const server = stubServer({
+      ...signedIn,
+      [loadRoute]: () => reply(sheetContentSchema, sheet()),
+      [missedRoute(3)]: () =>
+        reply(missedOperationsSchema, {
+          version: 6,
+          operations: [
+            othersEdit(4, 1, 0, 'Оренда'),
+            othersEdit(5, 1, 1, '1200'),
+            othersEdit(6, 0, 0, 'Витрати'),
+          ],
+        }),
+      [operationsRoute]: nextVersions(6),
+    });
     const user = openApp(editorPath);
 
     await editCell(user, 'A1', 'Витрати');
     await user.keyboard('{Enter}');
-    await waitFor(() => expect(server.count(operationsRoute)).toBe(1));
+    await waitFor(() => expect(cellButton('B2').textContent).toBe('1200'));
 
     await editCell(user, 'B1', 'Курс');
     await user.keyboard('{Enter}');
 
     await waitFor(() => expect(server.count(operationsRoute)).toBe(2));
-    expect(server.count(loadRoute)).toBe(2);
+    expect(server.count(loadRoute)).toBe(1);
     expect(server.last(operationsRoute)?.body).toEqual({
       operationId: anyOperationId,
       baseVersion: 6,
       change: { type: 'SET_CONTENT', cells: [{ row: 0, column: 1, content: 'Курс' }] },
     });
+  });
+
+  it('shows an edit by another user at once and recalculates formulas that use it', async () => {
+    editorServer(() => sheet({ cells: [{ row: 0, column: 1, content: '=A1*2' }] }), nextVersions());
+    openApp(editorPath);
+    await screen.findByRole('table', { name: 'Бюджет' });
+
+    latestFakeLive().push(othersEdit(4, 0, 0, '21'));
+
+    await waitFor(() => expect(cellButton('A1').textContent).toBe('21'));
+    await waitFor(() => expect(cellButton('B1').textContent).toBe('42'));
+  });
+
+  it('keeps the typed text when somebody changes the cell and reports the conflict on save', async () => {
+    const server = editorServer(sheet, () =>
+      reply(operationResultSchema, {
+        version: 4,
+        rejected: [{ row: 0, column: 0, content: 'Чуже', changedBy: 'Taras' }],
+      }),
+    );
+    const user = openApp(editorPath);
+
+    await editCell(user, 'A1', 'Моє');
+    latestFakeLive().push(othersEdit(4, 0, 0, 'Чуже'));
+    await waitFor(() => expect(server.count(loadRoute)).toBe(1));
+    expect(screen.getByRole('textbox', { name: 'Комірка A1' })).toHaveProperty('value', 'Моє');
+    await user.keyboard('{Enter}');
+
+    await screen.findByText('Цю комірку щойно змінив Taras. Ваше значення не збережено.');
+    expect(server.last(operationsRoute)?.body).toMatchObject({ baseVersion: 3 });
+    expect(cellButton('A1').textContent).toBe('Чуже');
+  });
+
+  it('sends nothing when Enter is pressed without typing', async () => {
+    const server = editorServer(sheet, nextVersions());
+    const user = openApp(editorPath);
+
+    await user.click(await screen.findByRole('button', { name: cellName('A1') }));
+    latestFakeLive().push(othersEdit(4, 0, 0, 'Новий'));
+    await user.keyboard('{Enter}');
+
+    await waitFor(() => expect(cellButton('A1').textContent).toBe('Новий'));
+    expect(server.count(operationsRoute)).toBe(0);
+  });
+
+  it('lengthens the grid for an edit below its rows without moving the scroll position', async () => {
+    const server = editorServer(sheet, nextVersions());
+    openApp(editorPath);
+    const table = await screen.findByRole('table', { name: 'Бюджет' });
+    scrollGridTo(400);
+    await screen.findByRole('rowheader', { name: '401' });
+    const viewport = table.closest('[data-grid-viewport]');
+    if (!(viewport instanceof HTMLElement)) throw new Error('no grid viewport');
+
+    latestFakeLive().push(othersEdit(4, 2499, 0, 'Далеко'));
+
+    await waitFor(() => expect(table.getAttribute('aria-rowcount')).toBe('3001'));
+    expect(viewport.scrollTop).toBe(400 * 36);
+    expect(server.count(operationsRoute)).toBe(0);
+  });
+
+  it('tells that the sheet was deleted by someone else', async () => {
+    editorServer(sheet, nextVersions());
+    openApp(editorPath);
+    await screen.findByRole('table', { name: 'Бюджет' });
+
+    latestFakeLive().closeSheet();
+
+    expect(
+      await screen.findByText('Цю таблицю видалили. Зміни в ній більше не зберігаються.'),
+    ).toBeTruthy();
   });
 
   it('recalculates a dependent formula before the server answers', async () => {
