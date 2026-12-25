@@ -1,4 +1,4 @@
-import type { CellContent, SheetChange } from '../contracts/operation.js';
+import type { CellContent, RequestedChange } from '../contracts/operation.js';
 import type { RowCells } from './cells.js';
 
 export type SheetRows = ReadonlyMap<number, RowCells>;
@@ -14,10 +14,16 @@ export interface AppliedChange {
   rejected: RejectedCell[];
 }
 
+export interface ChangeConditions {
+  baseVersion: number;
+  version: number;
+  allOrNothing?: boolean | undefined;
+}
+
 export function applyChange(
   rows: SheetRows,
-  change: SheetChange,
-  { baseVersion, version }: { baseVersion: number; version: number },
+  change: RequestedChange,
+  { baseVersion, version, allOrNothing = false }: ChangeConditions,
 ): AppliedChange {
   const result: AppliedChange = {
     changedRows: new Map(),
@@ -26,11 +32,11 @@ export function applyChange(
     rejected: [],
   };
 
-  for (const { row, column, content } of change.cells) {
+  for (const { row, column, content, baseVersion: seenVersion = baseVersion } of change.cells) {
     const cells = result.changedRows.get(row) ?? rows.get(row) ?? {};
     const current = cells[column];
 
-    if (current && current.contentVersion > baseVersion) {
+    if (current && current.contentVersion > seenVersion) {
       result.rejected.push({ row, column, ...current });
       continue;
     }
@@ -40,5 +46,9 @@ export function applyChange(
     result.previous.push({ row, column, content: current?.content ?? '' });
   }
 
-  return result;
+  return allOrNothing && result.rejected.length > 0 ? withNothingSaved(result) : result;
+}
+
+function withNothingSaved({ rejected }: AppliedChange): AppliedChange {
+  return { changedRows: new Map(), accepted: [], previous: [], rejected };
 }

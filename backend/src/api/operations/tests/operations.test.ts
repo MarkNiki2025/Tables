@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import {
+  missedOperationsSchema,
   operationResultSchema,
   sheetContentSchema,
   sheetSummarySchema,
   type CellContent,
+  type MissedOperations,
+  type OperationRequest,
   type OperationResult,
   type SheetContent,
   type SheetRole,
@@ -51,12 +54,13 @@ async function join(role: SheetRole, name = 'Taras'): Promise<SignedIn> {
 function post(
   { accessToken }: SignedIn,
   baseVersion: number,
-  cells: CellContent[],
+  cells: OperationRequest['change']['cells'],
   operationId: string = randomUUID(),
+  options: Pick<OperationRequest, 'allOrNothing'> = {},
 ): Promise<Response> {
   return send(`${url}/sheets/${sheetId}/operations`, 'POST', {
     accessToken,
-    body: { operationId, baseVersion, change: { type: 'SET_CONTENT', cells } },
+    body: { operationId, baseVersion, ...options, change: { type: 'SET_CONTENT', cells } },
   });
 }
 
@@ -279,7 +283,7 @@ describe('POST /api/sheets/:id/operations', () => {
   });
 
   it.each([
-    ['a row below the sheet', 0, { row: 1000, column: 0, content: 'x' }],
+    ['a row past the 100,000 limit', 0, { row: 100_000, column: 0, content: 'x' }],
     ['a column outside the sheet', 0, { row: 0, column: 26, content: 'x' }],
     ['a base version that does not exist yet', 1, a1('x')],
   ])('rejects %s', async (_case, baseVersion, cell) => {
@@ -290,11 +294,80 @@ describe('POST /api/sheets/:id/operations', () => {
     expect(await loggedVersions()).toEqual([]);
   });
 
-  it('refuses a formula', async () => {
-    await expectError(await post(owner, 0, [a1('=1+1')]), 400, 'FORMULA_NOT_SUPPORTED');
+  it('grows the sheet to the next thousand rows when an edit lands below it', async () => {
+    const below = { row: 1499, column: 1, content: '=A1' };
+
+    expect(await edit(owner, 0, [a1('5'), below])).toEqual({ version: 1, rejected: [] });
+
+    expect(await open()).toMatchObject({ version: 1, rowCount: 2000, cells: [a1('5'), below] });
   });
 
-  it('takes the largest allowed operation', async () => {
+  it('grows the sheet up to the last of the 100,000 rows', async () => {
+    const last = { row: 99_999, column: 25, content: 'end' };
+
+    await edit(owner, 0, [last]);
+
+    expect(await open()).toMatchObject({ rowCount: 100_000, cells: [last] });
+  });
+
+  it.each([
+    ['a formula', '=SUM(1.5,A2)'],
+    ['a cycle', '=A1'],
+  ])('stores %s exactly as entered', async (_case, content) => {
+    const editor = await join('EDITOR');
+
+    expect(await edit(editor, 0, [a1(content)])).toEqual({ version: 1, rejected: [] });
+
+    expect(await open()).toMatchObject({ version: 1, cells: [a1(content)] });
+  });
+
+  it.each([
+    ['a syntax error', '=1+', { code: 'FORMULA_SYNTAX', params: { position: 3 } }],
+    [
+      'too many nested parentheses',
+      `=${'('.repeat(65)}1${')'.repeat(65)}`,
+      { code: 'FORMULA_TOO_DEEP' },
+    ],
+  ])('stores nothing when one formula has %s', async (_case, broken, error) => {
+    const valid = { row: 0, column: 1, content: '=1+1' };
+
+    const response = await post(owner, 0, [valid, a1(broken)]);
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual(error);
+    expect(await open()).toMatchObject({ version: 0, cells: [] });
+    expect(await loggedVersions()).toEqual([]);
+  });
+
+  it.each([
+    ['valid', '=1+1'],
+    ['broken', '=1+'],
+  ])('refuses a %s formula from a viewer and a non-member', async (_case, content) => {
+    await expectError(await post(await join('VIEWER'), 0, [a1(content)]), 403, 'FORBIDDEN');
+    await expectError(await post(await register('Ivan'), 0, [a1(content)]), 404, 'NOT_FOUND');
+
+    expect(await open()).toMatchObject({ version: 0, cells: [] });
+  });
+
+  it('applies a repeated formula operation once', async () => {
+    const id = randomUUID();
+    const first = await edit(owner, 0, [a1('=1+1')], id);
+
+    expect(await edit(owner, 0, [a1('=1+1')], id)).toEqual(first);
+    expect(await loggedVersions()).toEqual([1]);
+  });
+
+  it('returns the stored formula in a conflict', async () => {
+    const taras = await join('EDITOR');
+    await edit(owner, 0, [a1('=1+1')]);
+
+    expect((await edit(taras, 0, [a1('=2+2')])).rejected).toEqual([
+      { ...a1('=1+1'), changedBy: 'Olena' },
+    ]);
+    expect((await open()).cells).toEqual([a1('=1+1')]);
+  });
+
+  it('takes 100 cells of the largest allowed content', async () => {
     const cells = Array.from({ length: 100 }, (_, row) => ({
       row,
       column: 25,
@@ -319,5 +392,242 @@ describe('POST /api/sheets/:id/operations', () => {
     await expectError(await post(owner, 0, [a1('Rent')]), 500, 'INTERNAL_ERROR');
 
     expect(await open()).toMatchObject({ version: 0, cells: [] });
+  });
+});
+
+describe('changing many cells at once', () => {
+  const WHOLE = { allOrNothing: true };
+  const b1 = (content: string): CellContent => ({ row: 0, column: 1, content });
+
+  const cellsInRows = (count: number): CellContent[] =>
+    Array.from({ length: count }, (_, index) => ({
+      row: Math.floor(index / 26),
+      column: index % 26,
+      content: String(index),
+    }));
+
+  async function loggedChange(version: number): Promise<unknown> {
+    const where = { sheetId_version: { sheetId, version } };
+    return (await prisma.operation.findUniqueOrThrow({ where })).change;
+  }
+
+  it('saves 10,000 cells as one version and refuses 10,001', async () => {
+    const response = await post(owner, 0, cellsInRows(10_001));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: 'VALIDATION_FAILED' });
+    expect(await open()).toMatchObject({ version: 0, cells: [] });
+
+    expect(await edit(owner, 0, cellsInRows(10_000))).toEqual({ version: 1, rejected: [] });
+
+    const { version, cells } = await open();
+    expect(version).toBe(1);
+    expect(cells).toHaveLength(10_000);
+    expect(await loggedVersions()).toEqual([1]);
+  });
+
+  it('saves every large edit when several arrive at once', { timeout: 60_000 }, async () => {
+    const largeEdits = Array.from({ length: 8 }, (_, column) =>
+      Array.from({ length: 10_000 }, (_, row) => ({ row, column, content: String(column) })),
+    );
+    const smallEdit = [{ row: 0, column: 25, content: 'x' }];
+
+    const responses = await Promise.all(
+      [...largeEdits, smallEdit].map((cells) => post(owner, 0, cells)),
+    );
+
+    expect(responses.map(({ status }) => status)).toEqual(responses.map(() => 200));
+    const results = await Promise.all(responses.map((response) => response.json()));
+    const versions = results.map((result) => operationResultSchema.parse(result).version);
+    const expected = responses.map((_, index) => index + 1);
+    expect(versions.toSorted((a, b) => a - b)).toEqual(expected);
+    expect(await loggedVersions()).toEqual(expected);
+  });
+
+  it('checks each cell against its own base version', async () => {
+    const taras = await join('EDITOR');
+    const id = randomUUID();
+    await edit(taras, 0, [a1('own')]);
+    await edit(owner, 1, [b1('foreign')]);
+    const cells = [{ ...a1('A'), baseVersion: 1 }, b1('B')];
+
+    const first = await edit(taras, 0, cells, id);
+
+    expect(first).toEqual({ version: 3, rejected: [{ ...b1('foreign'), changedBy: 'Olena' }] });
+    expect(await loggedChange(3)).toEqual({ type: 'SET_CONTENT', cells: [a1('A')] });
+
+    await edit(owner, 3, [{ row: 5, column: 5, content: 'later' }]);
+    expect(await edit(taras, 0, cells, id)).toEqual(first);
+    expect(await loggedVersions()).toEqual([1, 2, 3, 4]);
+  });
+
+  it('rejects a base version of a cell that does not exist yet', async () => {
+    const response = await post(owner, 0, [a1('A'), { ...b1('B'), baseVersion: 1 }]);
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      code: 'VALIDATION_FAILED',
+      params: { fields: [{ path: 'change.cells.1.baseVersion', code: 'INVALID_VALUE' }] },
+    });
+    expect(await loggedVersions()).toEqual([]);
+  });
+
+  it('refuses a whole move when its target was changed, and keeps the source', async () => {
+    const taras = await join('EDITOR');
+    const id = randomUUID();
+    await edit(owner, 0, [a1('Rent')]);
+    await edit(owner, 1, [b1('taken')]);
+    const move = [a1(''), b1('Rent')];
+    const refused = { version: 2, rejected: [{ ...b1('taken'), changedBy: 'Olena' }] };
+
+    expect(await edit(taras, 1, move, id, WHOLE)).toEqual(refused);
+    expect(await edit(taras, 1, move, id, WHOLE)).toEqual(refused);
+
+    expect(await open()).toMatchObject({ version: 2, cells: [a1('Rent'), b1('taken')] });
+    expect(await loggedVersions()).toEqual([1, 2]);
+  });
+
+  it('saves a whole move once when it is repeated', async () => {
+    const id = randomUUID();
+    await edit(owner, 0, [a1('Rent')]);
+    const move = [a1(''), { ...b1('Rent'), baseVersion: 0 }];
+
+    expect(await edit(owner, 1, move, id, WHOLE)).toEqual({ version: 2, rejected: [] });
+    await edit(await join('EDITOR'), 2, [b1('later')]);
+
+    expect(await edit(owner, 1, move, id, WHOLE)).toEqual({ version: 2, rejected: [] });
+    expect(await loggedChange(2)).toEqual({ type: 'SET_CONTENT', cells: [a1(''), b1('Rent')] });
+    expect(await open()).toMatchObject({ version: 3, cells: [b1('later')] });
+  });
+
+  it('refuses the id of a partly saved operation for a whole one', async () => {
+    const taras = await join('EDITOR');
+    const id = randomUUID();
+    const c1 = { row: 0, column: 2, content: 'C' };
+    await edit(owner, 0, [b1('taken')]);
+    await edit(taras, 0, [a1('A'), b1('B')], id);
+
+    for (const cells of [
+      [a1('A'), b1('B')],
+      [a1('A'), b1('B'), c1],
+    ]) {
+      const response = await post(taras, 0, cells, id, WHOLE);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ code: 'VALIDATION_FAILED' });
+    }
+    expect(await loggedVersions()).toEqual([1, 2]);
+  });
+
+  it.each(['OWNER', 'EDITOR'] as const)('lets %s use both conditions', async (role) => {
+    const member = role === 'OWNER' ? owner : await join(role);
+    const cells = [{ ...a1('A'), baseVersion: 0 }, b1('B')];
+
+    const result = await edit(member, 0, cells, randomUUID(), WHOLE);
+
+    expect(result).toEqual({ version: 1, rejected: [] });
+  });
+
+  it('refuses both conditions from a viewer and a non-member', async () => {
+    const cells = [{ ...a1('A'), baseVersion: 0 }];
+    const attempt = (member: SignedIn) => post(member, 0, cells, randomUUID(), WHOLE);
+
+    await expectError(await attempt(await join('VIEWER')), 403, 'FORBIDDEN');
+    await expectError(await attempt(await register('Ivan')), 404, 'NOT_FOUND');
+    expect(await loggedVersions()).toEqual([]);
+  });
+});
+
+describe('a sheet that grows', () => {
+  it('grows with an accepted edit only', async () => {
+    const taras = await join('EDITOR');
+    const id = randomUUID();
+    const below = (row: number, content: string) => ({ row, column: 0, content });
+
+    await edit(owner, 0, [below(2499, 'x')], id);
+    expect(await open()).toMatchObject({ version: 1, rowCount: 3000 });
+
+    await edit(owner, 0, [below(2499, 'x')], id);
+    expect((await edit(taras, 0, [below(2499, 'y')])).rejected).toHaveLength(1);
+    expect(await open()).toMatchObject({ version: 1, rowCount: 3000 });
+  });
+});
+
+describe('GET /api/sheets/:id/operations', () => {
+  function getMissed({ accessToken }: SignedIn, after: string | number): Promise<Response> {
+    return send(`${url}/sheets/${sheetId}/operations?after=${after}`, 'GET', { accessToken });
+  }
+
+  async function listMissed(after: number, user = owner): Promise<MissedOperations> {
+    const response = await getMissed(user, after);
+    expect(response.status).toBe(200);
+    return missedOperationsSchema.parse(await response.json());
+  }
+
+  async function logOperations(
+    count: number,
+    cellsOf = (index: number): CellContent[] => [a1(String(index))],
+  ): Promise<void> {
+    await prisma.operation.createMany({
+      data: Array.from({ length: count }, (_, index) => ({
+        sheetId,
+        version: index + 1,
+        operationId: randomUUID(),
+        authorId: owner.user.id,
+        change: { type: 'SET_CONTENT', cells: cellsOf(index) },
+        previous: [],
+      })),
+    });
+    await prisma.sheet.update({ where: { id: sheetId }, data: { version: count } });
+  }
+
+  it.each(['OWNER', 'EDITOR', 'VIEWER'] as const)('lists missed operations to %s', async (role) => {
+    const [second, third] = [randomUUID(), randomUUID()];
+    await edit(owner, 0, [a1('1')]);
+    await edit(owner, 1, [a1('2')], second);
+    await edit(owner, 2, [a1('3')], third);
+    const member = role === 'OWNER' ? owner : await join(role);
+
+    expect(await listMissed(1, member)).toEqual({
+      version: 3,
+      operations: [
+        { version: 2, operationId: second, change: { type: 'SET_CONTENT', cells: [a1('2')] } },
+        { version: 3, operationId: third, change: { type: 'SET_CONTENT', cells: [a1('3')] } },
+      ],
+    });
+    expect(await listMissed(3, member)).toEqual({ version: 3, operations: [] });
+  });
+
+  it('hides the operations from someone who is not a member', async () => {
+    await expectError(await getMissed(await register('Ivan'), 0), 404, 'NOT_FOUND');
+  });
+
+  it('lists up to 200 operations and none when more were missed', async () => {
+    await logOperations(201);
+
+    const listed = await listMissed(1);
+    expect(listed.operations.map(({ version }) => version)).toEqual(
+      Array.from({ length: 200 }, (_, index) => index + 2),
+    );
+    expect(await listMissed(0)).toEqual({ version: 201, operations: [] });
+  });
+
+  it('lists up to 20,000 changed cells and none when more were missed', async () => {
+    const cellsInColumn = (count: number) =>
+      Array.from({ length: count }, (_, row) => ({ row, column: 0, content: 'x' }));
+    await logOperations(21, (index) => cellsInColumn(index === 0 ? 1 : 1000));
+
+    expect((await listMissed(1)).operations.map(({ version }) => version)).toEqual(
+      Array.from({ length: 20 }, (_, index) => index + 2),
+    );
+    expect(await listMissed(0)).toEqual({ version: 21, operations: [] });
+  });
+
+  it.each([1, -1, 'x', ''])('rejects after=%s in an empty sheet', async (after) => {
+    const response = await getMissed(owner, after);
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      code: 'VALIDATION_FAILED',
+      params: { fields: [{ path: 'after' }] },
+    });
   });
 });

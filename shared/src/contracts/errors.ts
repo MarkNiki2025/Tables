@@ -19,6 +19,10 @@ export const errorResponseSchema = z.discriminatedUnion('code', [
     params: z.strictObject({ fields: z.array(fieldErrorSchema) }),
   }),
   z.strictObject({
+    code: z.literal('FORMULA_SYNTAX'),
+    params: z.strictObject({ position: z.int().nonnegative() }),
+  }),
+  z.strictObject({
     code: z.enum([
       'INVALID_CREDENTIALS',
       'UNAUTHENTICATED',
@@ -26,7 +30,8 @@ export const errorResponseSchema = z.discriminatedUnion('code', [
       'FORBIDDEN',
       'NOT_FOUND',
       'EMAIL_TAKEN',
-      'FORMULA_NOT_SUPPORTED',
+      'FORMULA_TOO_LONG',
+      'FORMULA_TOO_DEEP',
       'RATE_LIMITED',
       'INTERNAL_ERROR',
     ]),

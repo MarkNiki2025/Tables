@@ -203,6 +203,7 @@ Needs Node 22.22.2+, 24.15+ or 26+. Run from the repository root. First time: `n
 | `npm run lint` | Runs ESLint |
 | `npm run format` | Formats with Prettier |
 | `npm test` | Starts PostgreSQL and runs all tests |
+| `npm run test:e2e` | Builds everything and runs the Playwright tests on a temporary database and free ports, then drops the database. First time: `npx playwright install chromium` |
 | `npm test -w backend` | Backend tests on `TEST_DATABASE_URL`; needs PostgreSQL running and `shared` built |
 | `npm run db:up` / `npm run db:down` | Starts / stops PostgreSQL; the data volume is kept |
 | `npm run docker:up` / `npm run docker:down` | Builds and runs the whole project in containers on port 8081 / stops it with PostgreSQL; the data volume is kept |

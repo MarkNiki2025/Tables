@@ -1,10 +1,11 @@
 import { Module } from '@nestjs/common';
 import { AccessModule } from '#api/access/access.module.js';
+import { RealtimeModule } from '#api/realtime/realtime.module.js';
 import { SheetsController } from './sheets.controller.js';
 import { SheetsService } from './sheets.service.js';
 
 @Module({
-  imports: [AccessModule],
+  imports: [AccessModule, RealtimeModule],
   controllers: [SheetsController],
   providers: [SheetsService],
 })

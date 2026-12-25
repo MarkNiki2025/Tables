@@ -1,10 +1,22 @@
 import type {
+  AcceptedOperation,
+  MissedOperations,
   OperationRequest,
   OperationResult,
+  Selection,
   SheetContent,
   SheetRole,
 } from '@gridly/shared/contracts';
+import type { CellValue } from '@gridly/shared/calc';
+import { grownRowCount } from '@gridly/shared/document';
 import { errorCodeOf } from '@entities/http';
+import { keyOf } from './cellKey';
+import { createCellValues } from './cellValues';
+import type { Calculation } from './calculation';
+import { createEditQueue, type QueuedEdit } from './editQueue';
+import type { LiveConnection } from './liveConnection';
+import { createPresence, type Presence } from './presence';
+import { createServerCopy } from './serverCopy';
 
 type FailureCode = ReturnType<typeof errorCodeOf>;
 
@@ -20,7 +32,10 @@ export interface SheetView {
   loadError: FailureCode | null;
   pending: number;
   offline: boolean;
+  liveDown: boolean;
+  deleted: boolean;
   error: FailureCode | null;
+  calculationStopped: boolean;
 }
 
 export interface Conflict {
@@ -33,153 +48,223 @@ export interface Conflict {
 export interface OpenSheetDependencies {
   load: () => Promise<SheetContent>;
   send: (operation: OperationRequest) => Promise<OperationResult>;
+  fetchMissed: (after: number) => Promise<MissedOperations>;
+  live: LiveConnection;
   onConflict: (conflict: Conflict) => void;
+  calculation: Calculation;
   retryDelayMs: number;
 }
 
 export interface OpenSheet {
   subscribe: (listener: () => void) => () => void;
   getView: () => SheetView;
+  presence: Presence;
+  getVersion: () => number;
+  versionSeenAt: (row: number, column: number) => number;
   getCell: (row: number, column: number) => string;
+  getValue: (row: number, column: number) => CellValue | undefined;
   start: () => Promise<void>;
-  edit: (row: number, column: number, content: string) => void;
+  edit: (row: number, column: number, content: string, openedAt?: number) => void;
   restore: (conflict: Conflict) => void;
+  select: (position: CellPosition | null) => void;
   dispose: () => void;
 }
 
-interface QueuedEdit {
-  operationId: string;
-  baseVersion: number;
-  row: number;
-  column: number;
-  content: string;
-}
+type CellPosition = Selection['from'];
 
-const keyOf = (row: number, column: number) => `${row}:${column}`;
+export const INTERNAL_ERROR_RETRIES = 5;
+const LONGEST_CATCH_UP_BACKOFF = 4;
 
-function isSameCell(one: QueuedEdit, other: QueuedEdit): boolean {
-  return one.row === other.row && one.column === other.column;
-}
-
-function setCell(cells: Map<string, string>, row: number, column: number, content: string) {
-  if (content === '') cells.delete(keyOf(row, column));
-  else cells.set(keyOf(row, column), content);
-}
+type SheetMeta = Omit<SheetHeader, 'rowCount'>;
 
 function pause(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function operationOf(edit: QueuedEdit, version: number): AcceptedOperation {
+  const { operationId, row, column, content } = edit;
+  return {
+    version,
+    operationId,
+    change: { type: 'SET_CONTENT', cells: [{ row, column, content }] },
+  };
+}
+
 export function createOpenSheet({
   load,
   send,
+  fetchMissed,
+  live,
   onConflict,
+  calculation,
   retryDelayMs,
 }: OpenSheetDependencies): OpenSheet {
   const listeners = new Set<() => void>();
-  let view: SheetView = { header: null, loadError: null, pending: 0, offline: false, error: null };
-  let baseVersion = 0;
-  let serverCells = new Map<string, string>();
-  let cells = new Map<string, string>();
-  let queue: QueuedEdit[] = [];
-  const answeredVersions = new Map<string, number>();
-  let needsReload = false;
+  const server = createServerCopy();
+  const edits = createEditQueue();
+  const presence = createPresence();
+  let selected: CellPosition | null = null;
+  let meta: SheetMeta | null = null;
+  let view: SheetView = {
+    header: null,
+    loadError: null,
+    pending: 0,
+    offline: false,
+    liveDown: false,
+    deleted: false,
+    error: null,
+    calculationStopped: false,
+  };
   let draining = false;
+  let catchingUp = false;
+  let catchUpAgain = false;
+  let failedCatchUps = 0;
   let stopped = false;
+  let openCount = 0;
+
+  const contentAt = (key: string) => edits.drawnContentAt(key) ?? server.contentAt(key) ?? '';
+
+  function* allKeys() {
+    yield* server.keys();
+    yield* edits.drawnKeys();
+  }
+
+  const values = createCellValues(calculation, {
+    contentAt,
+    allKeys,
+    onValues: () => publish(),
+    onStopped: () => publish({ calculationStopped: true }),
+  });
+
+  function headerNow(): SheetHeader | null {
+    if (meta === null) return null;
+    return { ...meta, rowCount: grownRowCount(server.rowCount, edits.waitingRows()) };
+  }
 
   function publish(changes: Partial<SheetView> = {}) {
-    view = { ...view, ...changes, pending: queue.length };
+    view = { ...view, ...changes, header: headerNow(), pending: edits.size };
     for (const listener of listeners) listener();
   }
 
-  function showQueuedEdits() {
-    cells = new Map(serverCells);
-    for (const { row, column, content } of queue) setCell(cells, row, column, content);
+  function showChanges(changed: Set<string>) {
+    edits.forgetAnsweredUpTo(server.version, changed);
+    values.markChanged(changed);
+    if (server.isAhead()) void catchUp();
+    publish();
+  }
+
+  function receive(operation: AcceptedOperation) {
+    const changed = new Set<string>();
+    server.receive(operation, changed);
+    showChanges(changed);
   }
 
   async function reload() {
     const sheet = await load();
-    baseVersion = sheet.version;
-    serverCells = new Map(
-      sheet.cells.map(({ row, column, content }) => [keyOf(row, column), content]),
-    );
-    needsReload = false;
-    answeredVersions.clear();
-    showQueuedEdits();
-    publish({
-      header: { id: sheet.id, name: sheet.name, role: sheet.role, rowCount: sheet.rowCount },
-      loadError: null,
-    });
+    if (stopped) return;
+    meta = { id: sheet.id, name: sheet.name, role: sheet.role };
+    const changed = new Set<string>();
+    server.reset(sheet, changed);
+    view = { ...view, loadError: null };
+    showChanges(changed);
   }
 
-  function applyResult(edit: QueuedEdit, result: OperationResult) {
-    const rejected = result.rejected.find(
-      ({ row, column }) => row === edit.row && column === edit.column,
-    );
-    setCell(serverCells, edit.row, edit.column, rejected ? rejected.content : edit.content);
-    const missedChanges = result.rejected.length > 0 || result.version > edit.baseVersion + 1;
-    if (missedChanges) needsReload = true;
-    else baseVersion = result.version;
-    answeredVersions.set(keyOf(edit.row, edit.column), result.version);
-    if (!rejected) {
-      queue = queue.map((waiting) =>
-        !missedChanges || isSameCell(waiting, edit)
-          ? { ...waiting, baseVersion: result.version }
-          : waiting,
-      );
+  async function catchUpOnce() {
+    const missed = await fetchMissed(server.version);
+    if (stopped) return;
+    if (missed.operations.length === 0 && missed.version > server.version) {
+      await reload();
+      return;
     }
-    showQueuedEdits();
-    if (rejected) {
+    const changed = new Set<string>();
+    for (const operation of missed.operations) server.receive(operation, changed);
+    showChanges(changed);
+  }
+
+  async function catchUp() {
+    if (catchingUp) {
+      catchUpAgain = true;
+      return;
+    }
+    catchingUp = true;
+    try {
+      do {
+        catchUpAgain = false;
+        try {
+          await catchUpOnce();
+          failedCatchUps = 0;
+        } catch (failure) {
+          const code = errorCodeOf(failure);
+          if (code !== 'SERVER_UNAVAILABLE' && code !== 'INTERNAL_ERROR') {
+            publish({ error: code });
+            return;
+          }
+          catchUpAgain = true;
+          await pause(retryDelayMs * 2 ** Math.min(failedCatchUps++, LONGEST_CATCH_UP_BACKOFF));
+        }
+      } while (catchUpAgain && !stopped);
+    } finally {
+      catchingUp = false;
+    }
+  }
+
+  function settle(edit: QueuedEdit, result: OperationResult) {
+    const rejection = edits.settleFirst(result);
+    const changed = new Set([keyOf(edit.row, edit.column)]);
+    if (!rejection && result.version === server.version + 1) {
+      server.receive(operationOf(edit, result.version), changed);
+    }
+    showChanges(changed);
+    if (result.version > server.version) void catchUp();
+    if (rejection) {
       onConflict({
         row: edit.row,
         column: edit.column,
         yourContent: edit.content,
-        changedBy: rejected.changedBy,
+        changedBy: rejection.changedBy,
       });
     }
   }
 
-  async function sendFirstEdit() {
-    const [edit] = queue;
-    if (!edit) return;
+  async function sendFirst(edit: QueuedEdit) {
     const result = await send({
       operationId: edit.operationId,
-      baseVersion: edit.baseVersion,
+      baseVersion: edits.baseVersionOf(edit),
       change: {
         type: 'SET_CONTENT',
         cells: [{ row: edit.row, column: edit.column, content: edit.content }],
       },
     });
-    queue = queue.slice(1);
-    applyResult(edit, result);
+    if (stopped) return;
+    settle(edit, result);
+    publish({ offline: false, error: null });
+  }
+
+  async function handleSendFailure(edit: QueuedEdit, failure: unknown) {
+    const code = errorCodeOf(failure);
+    if (code === 'SERVER_UNAVAILABLE') {
+      publish({ offline: true });
+      await pause(retryDelayMs);
+      return;
+    }
+    if (code === 'INTERNAL_ERROR' && edits.failFirst() <= INTERNAL_ERROR_RETRIES) {
+      await pause(retryDelayMs);
+      return;
+    }
+    edits.dropFirst();
+    values.markChanged([keyOf(edit.row, edit.column)]);
+    publish({ offline: false, error: code });
   }
 
   async function drain() {
     if (draining) return;
     draining = true;
     try {
-      while ((queue.length > 0 || needsReload) && !stopped) {
-        const reloading = needsReload;
+      for (let edit = edits.first(); edit && !stopped; edit = edits.first()) {
         try {
-          if (reloading) {
-            await reload();
-            publish({ offline: false });
-          } else {
-            await sendFirstEdit();
-            publish({ offline: false, error: null });
-          }
+          await sendFirst(edit);
         } catch (failure) {
-          const code = errorCodeOf(failure);
-          if (code === 'SERVER_UNAVAILABLE') {
-            publish({ offline: true });
-            await pause(retryDelayMs);
-            continue;
-          }
-          queue = reloading ? [] : queue.slice(1);
-          needsReload = true;
-          showQueuedEdits();
-          publish({ offline: false, error: code });
-          if (reloading) return;
+          await handleSendFailure(edit, failure);
         }
       }
     } finally {
@@ -187,16 +272,54 @@ export function createOpenSheet({
     }
   }
 
-  function edit(row: number, column: number, content: string) {
-    if (view.header === null || view.header.role === 'VIEWER') return;
-    const seenVersion = Math.max(baseVersion, answeredVersions.get(keyOf(row, column)) ?? 0);
-    queue = [
-      ...queue,
-      { operationId: crypto.randomUUID(), baseVersion: seenVersion, row, column, content },
-    ];
-    showQueuedEdits();
-    publish();
+  function versionSeenAt(row: number, column: number) {
+    const key = keyOf(row, column);
+    return edits.waitingOpenedAt(key) ?? Math.max(server.version, edits.answeredVersionAt(key));
+  }
+
+  function edit(row: number, column: number, content: string, openedAt?: number) {
+    if (meta === null || meta.role === 'VIEWER' || view.deleted) return;
+    values.resume();
+    edits.add({ row, column, content, openedAt: openedAt ?? versionSeenAt(row, column) });
+    values.markChanged([keyOf(row, column)]);
+    publish({ calculationStopped: false });
     void drain();
+  }
+
+  function openLive(opened: number) {
+    const isCurrent = () => opened === openCount;
+    live.open({
+      joined: (version, participantId) => {
+        if (!isCurrent()) return;
+        presence.setOwnId(participantId);
+        publish({ liveDown: false });
+        if (version > server.version) void catchUp();
+      },
+      presence: (participants) => {
+        if (isCurrent()) presence.update(participants);
+      },
+      operation: (operation) => {
+        if (isCurrent()) receive(operation);
+      },
+      lost: () => {
+        if (!isCurrent()) return;
+        presence.clear();
+        publish({ liveDown: true });
+      },
+      closed: () => {
+        if (!isCurrent()) return;
+        stopped = true;
+        presence.clear();
+        publish({ deleted: true });
+      },
+    });
+  }
+
+  function select(position: CellPosition | null) {
+    if (meta === null || meta.role === 'VIEWER') return;
+    if (selected?.row === position?.row && selected?.column === position?.column) return;
+    selected = position;
+    live.select(position && { from: position, to: position });
   }
 
   return {
@@ -207,20 +330,33 @@ export function createOpenSheet({
       };
     },
     getView: () => view,
-    getCell: (row, column) => cells.get(keyOf(row, column)) ?? '',
+    presence,
+    getVersion: () => server.version,
+    versionSeenAt,
+    getCell: (row, column) => contentAt(keyOf(row, column)),
+    getValue: (row, column) => values.valueAt(keyOf(row, column)),
     async start() {
       stopped = false;
+      const opened = ++openCount;
       try {
         await reload();
       } catch (failure) {
         publish({ loadError: errorCodeOf(failure) });
+        return;
       }
+      if (opened !== openCount || stopped) return;
+      openLive(opened);
       void drain();
     },
     edit,
     restore: ({ row, column, yourContent }) => edit(row, column, yourContent),
+    select,
     dispose() {
       stopped = true;
+      openCount++;
+      live.close();
+      presence.clear();
+      values.dispose();
     },
   };
 }

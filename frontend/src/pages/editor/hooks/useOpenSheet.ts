@@ -1,5 +1,8 @@
 import { useEffect, useEffectEvent, useMemo } from 'react';
-import { fetchSheet, sendOperation } from '@entities/sheet/api';
+import { currentAccessToken, refreshSession } from '@entities/http';
+import { fetchMissedOperations, fetchSheet, sendOperation } from '@entities/sheet/api';
+import { createCalculation } from '@/sheet/calculation';
+import { createLiveConnection } from '@/sheet/liveConnection';
 import { createOpenSheet, type Conflict, type OpenSheet } from '@/sheet/openSheet';
 
 const RETRY_DELAY_MS = 2000;
@@ -12,7 +15,15 @@ export function useOpenSheet(sheetId: string, onConflict: (conflict: Conflict) =
       createOpenSheet({
         load: () => fetchSheet(sheetId),
         send: (operation) => sendOperation(sheetId, operation),
+        fetchMissed: (after) => fetchMissedOperations(sheetId, after),
+        live: createLiveConnection({
+          sheetId,
+          accessToken: currentAccessToken,
+          refreshToken: refreshSession,
+          retryDelayMs: RETRY_DELAY_MS,
+        }),
         onConflict: (conflict) => reportConflict(conflict),
+        calculation: createCalculation(),
         retryDelayMs: RETRY_DELAY_MS,
       }),
     [sheetId],

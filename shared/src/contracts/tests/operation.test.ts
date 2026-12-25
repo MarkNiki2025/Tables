@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { operationRequestSchema } from '../operation.js';
+import { operationRequestSchema, sheetChangeSchema } from '../operation.js';
 
 const cell = { row: 0, column: 0, content: 'Rent' };
 
@@ -32,11 +32,11 @@ describe('operationRequestSchema', () => {
     expect(accepts([{ ...cell, content: '😀'.repeat(1_000) }])).toBe(true);
   });
 
-  it('takes 1 to 100 cells, each address once', () => {
-    const cells = Array.from({ length: 101 }, (_, row) => ({ ...cell, row }));
+  it('takes 1 to 10,000 cells, each address once', () => {
+    const cells = Array.from({ length: 10_001 }, (_, row) => ({ ...cell, row }));
 
     expect(accepts([])).toBe(false);
-    expect(accepts(cells.slice(0, 100))).toBe(true);
+    expect(accepts(cells.slice(0, 10_000))).toBe(true);
     expect(accepts(cells)).toBe(false);
     expect(accepts([cell, { ...cell, content: 'again' }])).toBe(false);
   });
@@ -44,5 +44,20 @@ describe('operationRequestSchema', () => {
   it('rejects a negative base version and an id that is not a UUID', () => {
     expect(accepts([cell], { baseVersion: -1 })).toBe(false);
     expect(accepts([cell], { operationId: '1' })).toBe(false);
+  });
+});
+
+describe('conditions of a change', () => {
+  const seenCell = { ...cell, baseVersion: 3 };
+
+  it('may come with a request: a version per cell and saving all or nothing', () => {
+    expect(accepts([seenCell, { ...cell, row: 1 }], { allOrNothing: true })).toBe(true);
+    expect(accepts([{ ...cell, baseVersion: -1 }])).toBe(false);
+  });
+
+  it('are not part of a saved change', () => {
+    expect(sheetChangeSchema.safeParse({ type: 'SET_CONTENT', cells: [seenCell] }).success).toBe(
+      false,
+    );
   });
 });

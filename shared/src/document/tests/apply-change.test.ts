@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import type { RequestedChange } from '../../contracts/operation.js';
 import { applyChange, type SheetRows } from '../apply-change.js';
 
-const set = (...cells: { row: number; column: number; content: string }[]) => ({
+const set = (...cells: RequestedChange['cells']) => ({
   type: 'SET_CONTENT' as const,
   cells,
 });
@@ -97,5 +98,31 @@ describe('applyChange', () => {
 
     expect([...changedRows.keys()]).toEqual([0, 9]);
     expect(changedRows.get(9)).toEqual({ '3': { content: 'b', contentVersion: 7 } });
+  });
+
+  it('checks a cell against its own base version instead of the common one', () => {
+    const own = { row: 0, column: 1, content: '700', baseVersion: 6 };
+    const stale = { row: 0, column: 0, content: 'Loan', baseVersion: 1 };
+
+    const result = applyChange(rows, set(own, stale), { baseVersion: 3, version: 7 });
+
+    expect(result.accepted).toEqual([{ row: 0, column: 1, content: '700' }]);
+    expect(result.rejected).toEqual([{ row: 0, column: 0, content: 'Rent', contentVersion: 2 }]);
+  });
+
+  it('saves all cells or none when asked to', () => {
+    const fresh = { row: 0, column: 0, content: '' };
+    const stale = { row: 0, column: 1, content: 'Rent' };
+    const conditions = { version: 7, allOrNothing: true };
+
+    expect(applyChange(rows, set(fresh, stale), { ...conditions, baseVersion: 5 })).toEqual({
+      changedRows: new Map(),
+      accepted: [],
+      previous: [],
+      rejected: [{ row: 0, column: 1, content: '500', contentVersion: 6 }],
+    });
+    expect(
+      applyChange(rows, set(fresh, stale), { ...conditions, baseVersion: 6 }).accepted,
+    ).toEqual([fresh, stale]);
   });
 });
