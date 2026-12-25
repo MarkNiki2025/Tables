@@ -4,7 +4,7 @@ import {
   sheetContentSchema,
   type SheetContent,
 } from '@gridly/shared/contracts';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { setSession } from '@entities/http';
 import { i18n } from '@i18n';
@@ -67,6 +67,21 @@ async function editCell(user: ReturnType<typeof openApp>, address: string, text:
   const input = screen.getByRole('textbox', { name: `Комірка ${address}` });
   await user.clear(input);
   await user.type(input, text);
+}
+
+function cellOf(address: string) {
+  const cell = screen.getByRole('button', { name: cellName(address) }).closest('td');
+  if (!cell) throw new Error(`no cell ${address}`);
+  return cell;
+}
+
+function taras(position: { row: number; column: number }) {
+  return {
+    id: '3c1d2e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f',
+    name: 'Тарас',
+    color: 4,
+    selection: { from: position, to: position },
+  };
 }
 
 function scrollGridTo(row: number) {
@@ -387,6 +402,63 @@ describe('sheet editor', () => {
     await waitFor(() => expect(table.getAttribute('aria-rowcount')).toBe('3001'));
     expect(viewport.scrollTop).toBe(400 * 36);
     expect(server.count(operationsRoute)).toBe(0);
+  });
+
+  it('marks the cell of another person with their name and follows them', async () => {
+    editorServer(sheet, nextVersions());
+    openApp(editorPath);
+    await screen.findByRole('table', { name: 'Бюджет' });
+    const live = latestFakeLive();
+    live.join(3);
+
+    act(() => live.showPresence([taras({ row: 2, column: 1 })]));
+
+    const people = screen.getByRole('region', { name: 'Також у таблиці' });
+    expect(within(people).getByText('Тарас')).toBeTruthy();
+    expect(within(people).getByText('у B3')).toBeTruthy();
+    expect(cellOf('B3').textContent).toContain('Тарас');
+
+    act(() => live.showPresence([taras({ row: 3, column: 2 })]));
+
+    expect(cellOf('B3').textContent).not.toContain('Тарас');
+    expect(cellOf('C4').textContent).toContain('Тарас');
+
+    act(() => live.showPresence([]));
+
+    expect(screen.queryByRole('region', { name: 'Також у таблиці' })).toBeNull();
+    expect(cellOf('C4').textContent).not.toContain('Тарас');
+  });
+
+  it('shows a cursor in a row below the shown ones after scrolling there', async () => {
+    editorServer(sheet, nextVersions());
+    openApp(editorPath);
+    await screen.findByRole('table', { name: 'Бюджет' });
+    const live = latestFakeLive();
+    live.join(3);
+
+    act(() => live.showPresence([taras({ row: 899, column: 0 })]));
+    expect(screen.getByText('у A900')).toBeTruthy();
+    scrollGridTo(890);
+    await screen.findByRole('rowheader', { name: '900' });
+
+    expect(cellOf('A900').textContent).toContain('Тарас');
+  });
+
+  it('tells the others which cell is focused and that focus left the grid', async () => {
+    editorServer(sheet, nextVersions());
+    const user = openApp(editorPath);
+    await screen.findByRole('table', { name: 'Бюджет' });
+    const live = latestFakeLive();
+    live.join(3);
+
+    await user.click(cellButton('B2'));
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('link', { name: 'До списку таблиць' }));
+
+    expect(live.selections).toEqual([
+      { from: { row: 1, column: 1 }, to: { row: 1, column: 1 } },
+      null,
+    ]);
   });
 
   it('tells that the sheet was deleted by someone else', async () => {

@@ -3,6 +3,7 @@ import type {
   MissedOperations,
   OperationRequest,
   OperationResult,
+  Selection,
   SheetContent,
   SheetRole,
 } from '@gridly/shared/contracts';
@@ -14,6 +15,7 @@ import { createCellValues } from './cellValues';
 import type { Calculation } from './calculation';
 import { createEditQueue, type QueuedEdit } from './editQueue';
 import type { LiveConnection } from './liveConnection';
+import { createPresence, type Presence } from './presence';
 import { createServerCopy } from './serverCopy';
 
 type FailureCode = ReturnType<typeof errorCodeOf>;
@@ -56,16 +58,22 @@ export interface OpenSheetDependencies {
 export interface OpenSheet {
   subscribe: (listener: () => void) => () => void;
   getView: () => SheetView;
+  presence: Presence;
   getVersion: () => number;
+  versionSeenAt: (row: number, column: number) => number;
   getCell: (row: number, column: number) => string;
   getValue: (row: number, column: number) => CellValue | undefined;
   start: () => Promise<void>;
   edit: (row: number, column: number, content: string, openedAt?: number) => void;
   restore: (conflict: Conflict) => void;
+  select: (position: CellPosition | null) => void;
   dispose: () => void;
 }
 
+type CellPosition = Selection['from'];
+
 export const INTERNAL_ERROR_RETRIES = 5;
+const LONGEST_CATCH_UP_BACKOFF = 4;
 
 type SheetMeta = Omit<SheetHeader, 'rowCount'>;
 
@@ -94,6 +102,8 @@ export function createOpenSheet({
   const listeners = new Set<() => void>();
   const server = createServerCopy();
   const edits = createEditQueue();
+  const presence = createPresence();
+  let selected: CellPosition | null = null;
   let meta: SheetMeta | null = null;
   let view: SheetView = {
     header: null,
@@ -108,6 +118,7 @@ export function createOpenSheet({
   let draining = false;
   let catchingUp = false;
   let catchUpAgain = false;
+  let failedCatchUps = 0;
   let stopped = false;
   let openCount = 0;
 
@@ -181,13 +192,15 @@ export function createOpenSheet({
         catchUpAgain = false;
         try {
           await catchUpOnce();
+          failedCatchUps = 0;
         } catch (failure) {
-          if (errorCodeOf(failure) !== 'SERVER_UNAVAILABLE') {
-            publish({ error: errorCodeOf(failure) });
+          const code = errorCodeOf(failure);
+          if (code !== 'SERVER_UNAVAILABLE' && code !== 'INTERNAL_ERROR') {
+            publish({ error: code });
             return;
           }
           catchUpAgain = true;
-          await pause(retryDelayMs);
+          await pause(retryDelayMs * 2 ** Math.min(failedCatchUps++, LONGEST_CATCH_UP_BACKOFF));
         }
       } while (catchUpAgain && !stopped);
     } finally {
@@ -269,24 +282,39 @@ export function createOpenSheet({
   }
 
   function openLive(opened: number) {
+    const isCurrent = () => opened === openCount;
     live.open({
-      joined: (version) => {
-        if (opened !== openCount) return;
+      joined: (version, participantId) => {
+        if (!isCurrent()) return;
+        presence.setOwnId(participantId);
         publish({ liveDown: false });
         if (version > server.version) void catchUp();
       },
+      presence: (participants) => {
+        if (isCurrent()) presence.update(participants);
+      },
       operation: (operation) => {
-        if (opened === openCount) receive(operation);
+        if (isCurrent()) receive(operation);
       },
       lost: () => {
-        if (opened === openCount) publish({ liveDown: true });
+        if (!isCurrent()) return;
+        presence.clear();
+        publish({ liveDown: true });
       },
       closed: () => {
-        if (opened !== openCount) return;
+        if (!isCurrent()) return;
         stopped = true;
+        presence.clear();
         publish({ deleted: true });
       },
     });
+  }
+
+  function select(position: CellPosition | null) {
+    if (meta === null || meta.role === 'VIEWER') return;
+    if (selected?.row === position?.row && selected?.column === position?.column) return;
+    selected = position;
+    live.select(position && { from: position, to: position });
   }
 
   return {
@@ -297,7 +325,10 @@ export function createOpenSheet({
       };
     },
     getView: () => view,
+    presence,
     getVersion: () => server.version,
+    versionSeenAt: (row, column) =>
+      Math.max(server.version, edits.answeredVersionAt(keyOf(row, column))),
     getCell: (row, column) => contentAt(keyOf(row, column)),
     getValue: (row, column) => values.valueAt(keyOf(row, column)),
     async start() {
@@ -315,10 +346,12 @@ export function createOpenSheet({
     },
     edit,
     restore: ({ row, column, yourContent }) => edit(row, column, yourContent),
+    select,
     dispose() {
       stopped = true;
       openCount++;
       live.close();
+      presence.clear();
       values.dispose();
     },
   };

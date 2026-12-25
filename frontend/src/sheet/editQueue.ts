@@ -29,6 +29,7 @@ export interface EditQueue {
   failFirst: () => number;
   dropFirst: () => void;
   drawnContentAt: (key: string) => string | undefined;
+  answeredVersionAt: (key: string) => number;
   forgetAnsweredUpTo: (version: number, changed: Set<string>) => void;
   drawnKeys: () => Set<string>;
   waitingRows: () => number[];
@@ -84,6 +85,7 @@ export function createEditQueue(): EditQueue {
       rememberWaiting(waiting.slice(1));
     },
     drawnContentAt: (key) => latestWaiting.get(key) ?? answered.get(key)?.content,
+    answeredVersionAt: (key) => answered.get(key)?.version ?? 0,
     forgetAnsweredUpTo(version, changed) {
       for (const [key, edit] of answered) {
         if (edit.version > version) continue;
