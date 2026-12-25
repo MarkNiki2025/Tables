@@ -4,6 +4,7 @@ import {
   COLUMN_COUNT,
   CONTENT_MAX_LENGTH,
   MAX_ROW_COUNT,
+  MISSED_OPERATIONS_MAX,
 } from '../document/limits.js';
 import { sheetRoleSchema } from './sheet.js';
 
@@ -11,11 +12,12 @@ const versionSchema = z.int().nonnegative();
 
 const contentSchema = z.string().max(CONTENT_MAX_LENGTH).refine(isStorable);
 
-const cellContentSchema = z.strictObject({
+export const cellPositionSchema = z.strictObject({
   row: z.int().nonnegative().lt(MAX_ROW_COUNT),
   column: z.int().nonnegative().lt(COLUMN_COUNT),
-  content: contentSchema,
 });
+
+const cellContentSchema = cellPositionSchema.extend({ content: contentSchema });
 
 export const sheetChangeSchema = z.strictObject({
   type: z.literal('SET_CONTENT'),
@@ -33,6 +35,25 @@ export const operationResultSchema = z.strictObject({
   rejected: z.array(cellContentSchema.extend({ changedBy: z.string() })),
 });
 
+export const acceptedOperationSchema = z.strictObject({
+  version: z.int().positive(),
+  operationId: z.uuid(),
+  change: sheetChangeSchema,
+});
+
+export const missedOperationsQuerySchema = z.strictObject({
+  after: z
+    .string()
+    .regex(/^\d{1,10}$/)
+    .transform(Number)
+    .pipe(versionSchema),
+});
+
+export const missedOperationsSchema = z.strictObject({
+  version: versionSchema,
+  operations: z.array(acceptedOperationSchema).max(MISSED_OPERATIONS_MAX),
+});
+
 export const sheetContentSchema = z.strictObject({
   id: z.uuid(),
   name: z.string(),
@@ -46,6 +67,9 @@ export type CellContent = z.infer<typeof cellContentSchema>;
 export type SheetChange = z.infer<typeof sheetChangeSchema>;
 export type OperationRequest = z.infer<typeof operationRequestSchema>;
 export type OperationResult = z.infer<typeof operationResultSchema>;
+export type AcceptedOperation = z.infer<typeof acceptedOperationSchema>;
+export type MissedOperationsQuery = z.infer<typeof missedOperationsQuerySchema>;
+export type MissedOperations = z.infer<typeof missedOperationsSchema>;
 export type SheetContent = z.infer<typeof sheetContentSchema>;
 
 function isStorable(content: string): boolean {

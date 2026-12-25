@@ -27,6 +27,7 @@
     "test": "npm run db:up && npm run build:shared && npm run test --workspaces"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "concurrently": "^10.1.0",
     "eslint": "^10.17.0",
     "prettier": "^3.10.3",
