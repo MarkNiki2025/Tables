@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { SheetRole } from '@gridly/shared/contracts';
 import { rowCellsSchema } from '@gridly/shared/document';
+import { RealtimeService } from '#api/realtime/realtime.service.js';
 import { ApiException } from '#common/filters/api.exception.js';
 import { Prisma } from '#generated/prisma/client.js';
 import { PrismaService } from '#infra/prisma/prisma.service.js';
@@ -13,7 +14,10 @@ const SHEET_FIELDS = { id: true, name: true, updatedAt: true } as const;
 
 @Injectable()
 export class SheetsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly realtime: RealtimeService,
+  ) {}
 
   async list(userId: string): Promise<SheetSummaryDto[]> {
     const memberships = await this.prisma.sheetMember.findMany({
@@ -64,6 +68,7 @@ export class SheetsService {
   async delete(id: string): Promise<void> {
     const { count } = await this.prisma.sheet.deleteMany({ where: { id } });
     if (count === 0) throw new ApiException({ code: 'NOT_FOUND' });
+    this.realtime.closeSheet(id);
   }
 }
 

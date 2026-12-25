@@ -1,6 +1,7 @@
 import type { CellContent, SheetRole } from '@gridly/shared/contracts';
 import { AccessService } from '#api/access/access.service.js';
 import { OperationsService } from '#api/operations/operations.service.js';
+import { RealtimeService } from '#api/realtime/realtime.service.js';
 import type { PrismaService } from '#infra/prisma/prisma.service.js';
 
 interface TestSheet {
@@ -40,7 +41,8 @@ export const TEST_SHEETS: TestSheet[] = [
 ];
 
 export async function seedSheets(prisma: PrismaService): Promise<void> {
-  const operations = new OperationsService(prisma, new AccessService(prisma));
+  const access = new AccessService(prisma);
+  const operations = new OperationsService(prisma, access, new RealtimeService(prisma, access));
 
   for (const { id, name, owner, guest, operationId, cells } of TEST_SHEETS) {
     const author = await prisma.user.findUniqueOrThrow({ where: { email: owner } });

@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import {
+  missedOperationsSchema,
   operationResultSchema,
   sheetContentSchema,
   sheetSummarySchema,
   type CellContent,
+  type MissedOperations,
   type OperationResult,
   type SheetContent,
   type SheetRole,
@@ -388,5 +390,87 @@ describe('POST /api/sheets/:id/operations', () => {
     await expectError(await post(owner, 0, [a1('Rent')]), 500, 'INTERNAL_ERROR');
 
     expect(await open()).toMatchObject({ version: 0, cells: [] });
+  });
+});
+
+describe('a sheet that grows', () => {
+  it('grows with an accepted edit only', async () => {
+    const taras = await join('EDITOR');
+    const id = randomUUID();
+    const below = (row: number, content: string) => ({ row, column: 0, content });
+
+    await edit(owner, 0, [below(2499, 'x')], id);
+    expect(await open()).toMatchObject({ version: 1, rowCount: 3000 });
+
+    await edit(owner, 0, [below(2499, 'x')], id);
+    expect((await edit(taras, 0, [below(2499, 'y')])).rejected).toHaveLength(1);
+    expect(await open()).toMatchObject({ version: 1, rowCount: 3000 });
+  });
+});
+
+describe('GET /api/sheets/:id/operations', () => {
+  function getMissed({ accessToken }: SignedIn, after: string | number): Promise<Response> {
+    return send(`${url}/sheets/${sheetId}/operations?after=${after}`, 'GET', { accessToken });
+  }
+
+  async function listMissed(after: number, user = owner): Promise<MissedOperations> {
+    const response = await getMissed(user, after);
+    expect(response.status).toBe(200);
+    return missedOperationsSchema.parse(await response.json());
+  }
+
+  async function logOperations(count: number): Promise<void> {
+    await prisma.operation.createMany({
+      data: Array.from({ length: count }, (_, index) => ({
+        sheetId,
+        version: index + 1,
+        operationId: randomUUID(),
+        authorId: owner.user.id,
+        change: { type: 'SET_CONTENT', cells: [a1(String(index))] },
+        previous: [],
+      })),
+    });
+    await prisma.sheet.update({ where: { id: sheetId }, data: { version: count } });
+  }
+
+  it.each(['OWNER', 'EDITOR', 'VIEWER'] as const)('lists missed operations to %s', async (role) => {
+    const [second, third] = [randomUUID(), randomUUID()];
+    await edit(owner, 0, [a1('1')]);
+    await edit(owner, 1, [a1('2')], second);
+    await edit(owner, 2, [a1('3')], third);
+    const member = role === 'OWNER' ? owner : await join(role);
+
+    expect(await listMissed(1, member)).toEqual({
+      version: 3,
+      operations: [
+        { version: 2, operationId: second, change: { type: 'SET_CONTENT', cells: [a1('2')] } },
+        { version: 3, operationId: third, change: { type: 'SET_CONTENT', cells: [a1('3')] } },
+      ],
+    });
+    expect(await listMissed(3, member)).toEqual({ version: 3, operations: [] });
+  });
+
+  it('hides the operations from someone who is not a member', async () => {
+    await expectError(await getMissed(await register('Ivan'), 0), 404, 'NOT_FOUND');
+  });
+
+  it('lists up to 200 operations and none when more were missed', async () => {
+    await logOperations(201);
+
+    const listed = await listMissed(1);
+    expect(listed.operations.map(({ version }) => version)).toEqual(
+      Array.from({ length: 200 }, (_, index) => index + 2),
+    );
+    expect(await listMissed(0)).toEqual({ version: 201, operations: [] });
+  });
+
+  it.each([1, -1, 'x', ''])('rejects after=%s in an empty sheet', async (after) => {
+    const response = await getMissed(owner, after);
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      code: 'VALIDATION_FAILED',
+      params: { fields: [{ path: 'after' }] },
+    });
   });
 });
