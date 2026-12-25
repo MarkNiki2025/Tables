@@ -162,6 +162,7 @@ By hand: Safari, a screen reader, LibreOffice or Excel, a phone.
 
 - **Safari** may not send `copy` without a text selection. If so, the grid needs a small hidden selected text; only `useClipboard.ts` changes.
 - **Large pastes** hold the sheet's lock for up to about a second on this PC, and other edits wait.
+- **Known limit, for the README:** when more than 10 very large pastes reach one sheet at the same moment, some can still get a 500, probably because all 10 database connections wait for the sheet's lock; meanwhile edits of other sheets wait too. Nothing is half-saved and the browser tries again. A queue per sheet in the server's memory would fix it.
 - **260,000 filled cells** becomes easier to reach. Checking it needs a counter or a full count, so it is left for the CSV import step, where it matters most.
 - **TanStack Virtual** is forbidden by the spec. Selection only uses "scroll to this row" and "keep this row mounted", so replacing it later stays possible.
 
