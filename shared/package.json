@@ -11,6 +11,14 @@
     "./document": {
       "types": "./dist/document/index.d.ts",
       "default": "./dist/document/index.js"
+    },
+    "./formula": {
+      "types": "./dist/formula/index.d.ts",
+      "default": "./dist/formula/index.js"
+    },
+    "./calc": {
+      "types": "./dist/calc/index.d.ts",
+      "default": "./dist/calc/index.js"
     }
   },
   "scripts": {

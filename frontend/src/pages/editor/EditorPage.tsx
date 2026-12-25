@@ -61,6 +61,7 @@ export function EditorPage() {
         {saving}
       </p>
       {view.error && <p role="alert">{t(`errors.${view.error}`)}</p>}
+      {view.calculationStopped && <p role="alert">{t('editor.calculationStopped')}</p>}
       <SheetGrid
         sheet={sheet}
         rowCount={visibleRows}

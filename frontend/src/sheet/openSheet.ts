@@ -4,7 +4,9 @@ import type {
   SheetContent,
   SheetRole,
 } from '@gridly/shared/contracts';
+import type { CalculatedCell, CellValue } from '@gridly/shared/calc';
 import { errorCodeOf } from '@entities/http';
+import type { Calculation, CalculationRequest } from './calculation';
 
 type FailureCode = ReturnType<typeof errorCodeOf>;
 
@@ -21,6 +23,7 @@ export interface SheetView {
   pending: number;
   offline: boolean;
   error: FailureCode | null;
+  calculationStopped: boolean;
 }
 
 export interface Conflict {
@@ -34,6 +37,7 @@ export interface OpenSheetDependencies {
   load: () => Promise<SheetContent>;
   send: (operation: OperationRequest) => Promise<OperationResult>;
   onConflict: (conflict: Conflict) => void;
+  calculation: Calculation;
   retryDelayMs: number;
 }
 
@@ -41,6 +45,7 @@ export interface OpenSheet {
   subscribe: (listener: () => void) => () => void;
   getView: () => SheetView;
   getCell: (row: number, column: number) => string;
+  getValue: (row: number, column: number) => CellValue | undefined;
   start: () => Promise<void>;
   edit: (row: number, column: number, content: string) => void;
   restore: (conflict: Conflict) => void;
@@ -56,6 +61,11 @@ interface QueuedEdit {
 }
 
 const keyOf = (row: number, column: number) => `${row}:${column}`;
+
+function addressOf(key: string) {
+  const [row = 0, column = 0] = key.split(':').map(Number);
+  return { row, column };
+}
 
 function isSameCell(one: QueuedEdit, other: QueuedEdit): boolean {
   return one.row === other.row && one.column === other.column;
@@ -74,10 +84,18 @@ export function createOpenSheet({
   load,
   send,
   onConflict,
+  calculation,
   retryDelayMs,
 }: OpenSheetDependencies): OpenSheet {
   const listeners = new Set<() => void>();
-  let view: SheetView = { header: null, loadError: null, pending: 0, offline: false, error: null };
+  let view: SheetView = {
+    header: null,
+    loadError: null,
+    pending: 0,
+    offline: false,
+    error: null,
+    calculationStopped: false,
+  };
   let baseVersion = 0;
   let serverCells = new Map<string, string>();
   let cells = new Map<string, string>();
@@ -86,6 +104,13 @@ export function createOpenSheet({
   let needsReload = false;
   let draining = false;
   let stopped = false;
+  let values = new Map<string, CellValue>();
+  let calculatedContents = new Map<string, string>();
+  let calculatedRowCount = 0;
+  let calculating = false;
+  let calculateAgain = false;
+  let editCount = 0;
+  let openCount = 0;
 
   function publish(changes: Partial<SheetView> = {}) {
     view = { ...view, ...changes, pending: queue.length };
@@ -95,6 +120,77 @@ export function createOpenSheet({
   function showQueuedEdits() {
     cells = new Map(serverCells);
     for (const { row, column, content } of queue) setCell(cells, row, column, content);
+    void calculateChanges();
+  }
+
+  function forgetCalculation() {
+    values = new Map();
+    calculatedContents = new Map();
+  }
+
+  function changedContents(rowCount: number): CalculationRequest {
+    if (rowCount !== calculatedRowCount) {
+      forgetCalculation();
+      calculatedRowCount = rowCount;
+    }
+    const contents = [...cells]
+      .filter(([key, content]) => calculatedContents.get(key) !== content)
+      .map(([key, content]) => ({ ...addressOf(key), content }));
+    for (const key of calculatedContents.keys()) {
+      if (!cells.has(key)) contents.push({ ...addressOf(key), content: '' });
+    }
+    return { rowCount, contents };
+  }
+
+  function rememberCalculation({ contents }: CalculationRequest, changed: CalculatedCell[]) {
+    for (const { row, column, content } of contents) {
+      const key = keyOf(row, column);
+      if (content === '') {
+        calculatedContents.delete(key);
+        values.delete(key);
+        continue;
+      }
+      calculatedContents.set(key, content);
+      if (!values.has(key)) values.set(key, null);
+    }
+    for (const { row, column, value } of changed) {
+      if (calculatedContents.has(keyOf(row, column))) values.set(keyOf(row, column), value);
+    }
+  }
+
+  async function calculateOnce() {
+    const rowCount = view.header?.rowCount;
+    if (rowCount === undefined || view.calculationStopped) return;
+    const request = changedContents(rowCount);
+    if (request.contents.length === 0) return;
+    const editsBefore = editCount;
+    const openedBefore = openCount;
+    const answer = await calculation.calculate(request);
+    if (stopped || openCount !== openedBefore) return;
+    if (!answer.stopped) {
+      rememberCalculation(request, answer.values);
+      publish();
+      return;
+    }
+    forgetCalculation();
+    if (editCount !== editsBefore) calculateAgain = true;
+    else publish({ calculationStopped: true });
+  }
+
+  async function calculateChanges() {
+    if (calculating) {
+      calculateAgain = true;
+      return;
+    }
+    calculating = true;
+    try {
+      do {
+        calculateAgain = false;
+        await calculateOnce();
+      } while (calculateAgain && !stopped);
+    } finally {
+      calculating = false;
+    }
   }
 
   async function reload() {
@@ -110,6 +206,7 @@ export function createOpenSheet({
       header: { id: sheet.id, name: sheet.name, role: sheet.role, rowCount: sheet.rowCount },
       loadError: null,
     });
+    void calculateChanges();
   }
 
   function applyResult(edit: QueuedEdit, result: OperationResult) {
@@ -189,6 +286,8 @@ export function createOpenSheet({
 
   function edit(row: number, column: number, content: string) {
     if (view.header === null || view.header.role === 'VIEWER') return;
+    editCount++;
+    if (view.calculationStopped) view = { ...view, calculationStopped: false };
     const seenVersion = Math.max(baseVersion, answeredVersions.get(keyOf(row, column)) ?? 0);
     queue = [
       ...queue,
@@ -208,8 +307,10 @@ export function createOpenSheet({
     },
     getView: () => view,
     getCell: (row, column) => cells.get(keyOf(row, column)) ?? '',
+    getValue: (row, column) => values.get(keyOf(row, column)),
     async start() {
       stopped = false;
+      openCount++;
       try {
         await reload();
       } catch (failure) {
@@ -221,6 +322,8 @@ export function createOpenSheet({
     restore: ({ row, column, yourContent }) => edit(row, column, yourContent),
     dispose() {
       stopped = true;
+      calculation.dispose();
+      calculatedContents = new Map();
     },
   };
 }
