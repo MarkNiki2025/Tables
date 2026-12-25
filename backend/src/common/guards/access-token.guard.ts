@@ -2,11 +2,9 @@ import { Injectable, type CanActivate, type ExecutionContext } from '@nestjs/com
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import type { Request } from 'express';
-import { z } from 'zod';
 import { IS_PUBLIC } from '#common/decorators/public.decorator.js';
 import { ApiException } from '#common/filters/api.exception.js';
-
-const accessTokenPayloadSchema = z.object({ sub: z.uuid() });
+import { readAccessToken } from './access-token.js';
 
 export interface AuthenticatedRequest extends Request {
   userId?: string;
@@ -31,11 +29,6 @@ export class AccessTokenGuard implements CanActivate {
   private async readUserId(authorization: string | undefined): Promise<string> {
     const token = /^Bearer (\S+)$/i.exec(authorization ?? '')?.[1];
     if (token === undefined) throw new ApiException({ code: 'UNAUTHENTICATED' });
-    try {
-      const payload: unknown = await this.jwt.verifyAsync(token);
-      return accessTokenPayloadSchema.parse(payload).sub;
-    } catch {
-      throw new ApiException({ code: 'UNAUTHENTICATED' });
-    }
+    return (await readAccessToken(this.jwt, token)).userId;
   }
 }

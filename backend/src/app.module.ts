@@ -4,10 +4,11 @@ import { PrismaModule } from './infra/prisma/prisma.module.js';
 import { AuthModule } from './api/auth/auth.module.js';
 import { HealthModule } from './api/health/health.module.js';
 import { OperationsModule } from './api/operations/operations.module.js';
+import { RealtimeModule } from './api/realtime/realtime.module.js';
 import { SheetsModule } from './api/sheets/sheets.module.js';
 
 @Module({
-  imports: [HealthModule, SheetsModule, OperationsModule],
+  imports: [HealthModule, SheetsModule, OperationsModule, RealtimeModule],
 })
 export class AppModule {
   static forRoot(env: Env): DynamicModule {

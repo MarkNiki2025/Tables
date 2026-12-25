@@ -22,6 +22,7 @@ export class AuthModule {
       module: AuthModule,
       imports: [
         JwtModule.register({
+          global: true,
           secret: accessTokenSecret,
           signOptions: { algorithm: 'HS256' },
           verifyOptions: { algorithms: ['HS256'] },
