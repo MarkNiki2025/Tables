@@ -186,6 +186,8 @@ Accepted when another user's cell is marked, moves with them and disappears when
 
 ### Stage 4: Playwright
 
+`npm run test:e2e` runs `e2e/run.ts`: it creates a database with a random name, picks free ports, runs Playwright and drops the database, also after a failure or Ctrl+C. The pages are the production build served by `vite preview`, because the Vite dev server reloads the page after a lost connection. They are opened on `127.0.0.1`: the Socket.IO client ignores a lost network on `localhost`.
+
 `e2e/` with its own ports and database, never the development one. Two users open one sheet: one types, the other sees the value and the formula result; both change one cell and the second sees the notice; one loses the connection, edits, and reconnects.
 
 Then a check through Docker on port 8081, because nginx is not covered by the other tests.
