@@ -21,6 +21,7 @@ import {
   type LockedSheet,
   type Outcome,
 } from './utils/operation-log.js';
+import { SheetQueue } from './utils/sheet-queue.js';
 import { repeatStructure, saveStructure } from './utils/structure-operation.js';
 
 const OPERATION_TIMEOUT_MS = 20_000;
@@ -31,6 +32,8 @@ type CellRequest = Extract<SheetRequestDto, { change: { type: 'SET_CONTENT' } }>
 
 @Injectable()
 export class OperationsService {
+  private readonly queue = new SheetQueue();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly access: AccessService,
@@ -64,7 +67,9 @@ export class OperationsService {
   ): Promise<OperationResultDto> {
     if (isCellRequest(request)) refuseBrokenFormulas(request);
 
-    const { result, accepted } = await this.applyInTransaction(sheetId, userId, request);
+    const { result, accepted } = await this.queue.run(sheetId, () =>
+      this.applyInTransaction(sheetId, userId, request),
+    );
     if (accepted) this.realtime.sendOperation(sheetId, accepted);
     return result;
   }

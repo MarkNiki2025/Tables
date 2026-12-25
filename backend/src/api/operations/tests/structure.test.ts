@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { setTimeout as pause } from 'node:timers/promises';
 import type { INestApplication } from '@nestjs/common';
 import {
   errorResponseSchema,
@@ -284,6 +285,20 @@ describe('refusing a structure change', () => {
 
     expect(await restructure(taras, 2, remove)).toEqual({ version: 3, rejected: [] });
     expect(await contents()).toEqual({});
+  });
+
+  it('deletes the unseen edits of the person who asks, but names others who changed a cell', async () => {
+    await edit(olena, 0, [cell('A5', 'mine')]);
+    expect(await restructure(olena, 0, change('DELETE_ROWS', 4))).toEqual({
+      version: 2,
+      rejected: [],
+    });
+
+    await edit(olena, 2, [cell('A5', 'mine')]);
+    await edit(taras, 3, [cell('B5', 'theirs')]);
+    expect(await restructure(olena, 2, change('DELETE_ROWS', 4))).toMatchObject({
+      refusal: { code: 'CHANGED_MEANWHILE', changedBy: ['Taras'] },
+    });
   });
 
   it('refuses to delete lines when someone inserted one inside them', async () => {
@@ -583,6 +598,43 @@ describe('a request that missed many structure changes', () => {
     expect(repeated.version).toBe(2);
     expect(repeated.rejected).toHaveLength(5_000);
     expect(repeated.rejected[0]).toEqual({ ...cell('A1', 'theirs'), changedBy: 'Taras' });
+  });
+});
+
+describe('requests that wait for a busy sheet', () => {
+  it('leaves connections for other sheets and applies every request in turn', async () => {
+    const created = await send(`${url}/sheets`, 'POST', {
+      accessToken: olena.accessToken,
+      body: { name: 'Other' },
+    });
+    const other = sheetSummarySchema.parse(await created.json()).id;
+    const body = { baseVersion: 0, addressedAt: 0 };
+    const waiting: Promise<Response>[] = [];
+
+    await prisma.$transaction(
+      async (transaction) => {
+        await transaction.$queryRaw`SELECT 1 FROM "Sheet" WHERE "id" = ${sheetId}::uuid FOR UPDATE`;
+        for (let row = 0; row < 15; row++) {
+          const cells = [cell(`A${row + 1}`, String(row))];
+          waiting.push(post(olena, { ...body, change: { type: 'SET_CONTENT', cells } }));
+        }
+        waiting.push(post(olena, { ...body, baseVersion: 99, change: change('INSERT_ROWS', 0) }));
+        waiting.push(post(taras, { ...body, change: change('INSERT_ROWS', 50) }));
+        await pause(500);
+
+        const elsewhere = await send(`${url}/sheets/${other}/operations`, 'POST', {
+          accessToken: olena.accessToken,
+          body: { operationId: randomUUID(), ...body, change: change('INSERT_ROWS', 0) },
+        });
+        expect(elsewhere.status).toBe(200);
+        expect((await send(`${url}/health`, 'GET')).status).toBe(200);
+      },
+      { timeout: 15_000 },
+    );
+
+    const statuses = (await Promise.all(waiting)).map(({ status }) => status);
+    expect(statuses).toEqual([...Array<number>(15).fill(200), 400, 200]);
+    expect((await open()).version).toBe(16);
   });
 });
 
