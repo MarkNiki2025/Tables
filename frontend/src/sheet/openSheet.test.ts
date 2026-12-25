@@ -1099,6 +1099,63 @@ describe('inserted and deleted rows', () => {
     expect(sheet.getCell(4, 0)).toBe('');
   });
 
+  it('re-addresses an edit that missed too many structure changes and sends it again', async () => {
+    const requests: SheetRequest[] = [];
+    const { server, sheet, conflicts, answers } = await openSheet({
+      send: (sheetServer) => async (operation) => {
+        requests.push(operation);
+        await answers.wait();
+        return sheetServer.apply(operation, 'Olena');
+      },
+    });
+    sheet.edit(4, 0, 'mine');
+    sheet.edit(7, 0, 'gone');
+    server.changeStructureBy('Taras', deleteRows(7));
+    for (let insert = 0; insert < 6; insert++) server.changeStructureBy('Taras', insertRows(0));
+
+    answers.release();
+    await vi.waitFor(() => expect(sheet.getView().pending).toBe(0));
+
+    expect(server.cells()).toEqual([{ row: 10, column: 0, content: 'mine' }]);
+    expect(sheet.getCell(10, 0)).toBe('mine');
+    expect(requests.map(({ operationId }) => operationId)).toEqual([
+      requests[0]?.operationId,
+      requests[0]?.operationId,
+      requests[2]?.operationId,
+    ]);
+    expect(requests.map(({ addressedAt }) => addressedAt)).toEqual([0, 7, 0]);
+    expect(conflicts).toEqual([
+      {
+        cells: [
+          {
+            row: 7,
+            column: 0,
+            yourContent: 'gone',
+            refusedAt: expect.any(Number) as number,
+            deleted: true,
+          },
+        ],
+        changedBy: [],
+        moved: false,
+        operationId: requests[2]?.operationId,
+      },
+    ]);
+  });
+
+  it('drops a delete of rows that were already deleted when it comes back outdated', async () => {
+    const { server, sheet, structureRefusals, answers } = await openSheet();
+    sheet.changeStructure(deleteRows(5));
+    server.changeStructureBy('Taras', deleteRows(5));
+    for (let insert = 0; insert < 5; insert++) server.changeStructureBy('Taras', insertRows(20));
+
+    answers.release();
+    await vi.waitFor(() => expect(sheet.getView().pending).toBe(0));
+
+    expect(server.version).toBe(6);
+    expect(structureRefusals).toEqual([]);
+    expect(sheet.getView().error).toBeNull();
+  });
+
   it('lets a viewer change no rows', async () => {
     const { sheet } = await openSheet({ role: 'VIEWER' });
 

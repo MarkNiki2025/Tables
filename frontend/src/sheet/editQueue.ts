@@ -3,8 +3,9 @@ import type {
   SavedStructureChange,
   SheetRequest,
   StructureChange,
+  StructureRefusal,
 } from '@gridly/shared/contracts';
-import { carryCell, positionAfter } from '@gridly/shared/document';
+import { carryCell, carryStructureChange, positionAfter } from '@gridly/shared/document';
 import { followStructureChange } from '@gridly/shared/formula';
 import { addressOf, keyOf } from './cellKey';
 
@@ -39,6 +40,11 @@ export interface LostCell {
   deleted: boolean;
 }
 
+export interface Readdressed {
+  lost: LostCell[];
+  refusal: StructureRefusal | null;
+}
+
 export interface EditQueue {
   readonly size: number;
   add: (
@@ -59,6 +65,7 @@ export interface EditQueue {
   settleFirst: (result: OperationResult) => LostCell[];
   failFirst: () => number;
   dropFirst: () => void;
+  readdressFirst: (addressedAt: number) => Readdressed;
   shift: (change: StructureChange) => void;
   redraw: () => void;
   drawnContentAt: (key: string) => string | undefined;
@@ -245,6 +252,44 @@ export function createEditQueue(
       const [edit] = waiting;
       if (edit) forget(edit);
       rememberWaiting(waiting.slice(1));
+    },
+    readdressFirst(addressedAt) {
+      const [edit, ...rest] = waiting;
+      const nothingLost: Readdressed = { lost: [], refusal: null };
+      if (!edit) return nothingLost;
+      forget(edit);
+      if (edit.structure) {
+        const carried = carryStructureChange(
+          edit.structure.change,
+          structureChangesAfter(edit.addressedAt),
+        );
+        if (carried === 'ALREADY_DELETED' || carried === 'CHANGED_INSIDE') {
+          rememberWaiting(rest);
+          if (carried === 'ALREADY_DELETED') return nothingLost;
+          return { lost: [], refusal: { code: 'CHANGED_MEANWHILE', changedBy: [] } };
+        }
+        const structure = { ...edit.structure, change: carried };
+        rememberWaiting([{ ...edit, addressedAt, structure }, ...rest]);
+        return nothingLost;
+      }
+      const drawn = drawnFor(edit.sent, edit.addressedAt);
+      const lost = edit.sent.flatMap((sent, index) =>
+        drawn[index] ? [] : [{ ...sent, yourContent: sent.content, changedBy: '', deleted: true }],
+      );
+      const kept = drawn.filter((cell) => cell !== null);
+      const isRefusedWhole = edit.allOrNothing && lost.length > 0;
+      if (isRefusedWhole || kept.length === 0) rememberWaiting(rest);
+      else rememberWaiting([{ ...edit, addressedAt, sent: kept, drawn: kept }, ...rest]);
+      return {
+        lost: lost.map(({ row, column, yourContent, changedBy, deleted }) => ({
+          row,
+          column,
+          yourContent,
+          changedBy,
+          deleted,
+        })),
+        refusal: null,
+      };
     },
     shift(change) {
       answered = shiftedKeys(answered, change, (edit) =>

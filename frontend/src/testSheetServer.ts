@@ -18,11 +18,13 @@ import {
   grownRowCount,
   isInsert,
   MISSED_OPERATIONS_MAX,
+  MISSED_STRUCTURE_CHANGES_MAX,
   positionAfter,
   rowCountAfter,
   type RowCells,
 } from '@gridly/shared/document';
 import { followStructureChange } from '@gridly/shared/formula';
+import { ApiError } from '@entities/http';
 
 export const TEST_SHEET_ID = '3f0d5c1e-8a53-4a55-9d0b-0b8f5f3a7c11';
 
@@ -189,6 +191,10 @@ export function createTestSheetServer(): TestSheetServer {
     const request = sheetRequestSchema.parse(sent);
     const repeated = answers.get(request.operationId);
     if (repeated) return repeated;
+    const addressedAt = request.addressedAt ?? request.baseVersion;
+    if (structureChangesAfter(addressedAt).length > MISSED_STRUCTURE_CHANGES_MAX) {
+      throw new ApiError({ code: 'SHEET_OUTDATED' });
+    }
     const answer = isStructureRequest(request)
       ? applyStructure(request, author)
       : applyCells(request, author);

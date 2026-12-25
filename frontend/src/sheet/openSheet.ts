@@ -165,7 +165,7 @@ function conflictOf(
       refusedAt,
       deleted,
     })),
-    changedBy: [...new Set(lost.map(({ changedBy }) => changedBy))],
+    changedBy: [...new Set(lost.flatMap(({ changedBy }) => (changedBy ? [changedBy] : [])))],
   };
 }
 
@@ -234,7 +234,7 @@ export function createOpenSheet({
     calculationStopped: false,
   };
   let draining = false;
-  let catchingUp = false;
+  let runningCatchUp: Promise<void> | null = null;
   let catchUpAgain = false;
   let failedCatchUps = 0;
   let stopped = false;
@@ -313,31 +313,33 @@ export function createOpenSheet({
     showChanges(changed);
   }
 
-  async function catchUp() {
-    if (catchingUp) {
+  function catchUp(): Promise<void> {
+    if (runningCatchUp) {
       catchUpAgain = true;
-      return;
+      return runningCatchUp;
     }
-    catchingUp = true;
-    try {
-      do {
-        catchUpAgain = false;
-        try {
-          await catchUpOnce();
-          failedCatchUps = 0;
-        } catch (failure) {
-          const code = errorCodeOf(failure);
-          if (code !== 'SERVER_UNAVAILABLE' && code !== 'INTERNAL_ERROR') {
-            publish({ error: code });
-            return;
-          }
-          catchUpAgain = true;
-          await pause(retryDelayMs * 2 ** Math.min(failedCatchUps++, LONGEST_CATCH_UP_BACKOFF));
+    runningCatchUp = catchUpUntilCurrent().finally(() => {
+      runningCatchUp = null;
+    });
+    return runningCatchUp;
+  }
+
+  async function catchUpUntilCurrent() {
+    do {
+      catchUpAgain = false;
+      try {
+        await catchUpOnce();
+        failedCatchUps = 0;
+      } catch (failure) {
+        const code = errorCodeOf(failure);
+        if (code !== 'SERVER_UNAVAILABLE' && code !== 'INTERNAL_ERROR') {
+          publish({ error: code });
+          return;
         }
-      } while (catchUpAgain && !stopped);
-    } finally {
-      catchingUp = false;
-    }
+        catchUpAgain = true;
+        await pause(retryDelayMs * 2 ** Math.min(failedCatchUps++, LONGEST_CATCH_UP_BACKOFF));
+      }
+    } while (catchUpAgain && !stopped);
   }
 
   function settleStructure(
@@ -383,11 +385,32 @@ export function createOpenSheet({
     publish({ offline: false, error: null });
   }
 
+  async function readdressFirst() {
+    await catchUp();
+    const outdated = edits.first();
+    if (stopped || !outdated) return;
+    const { lost, refusal } = edits.readdressFirst(server.version);
+    publish();
+    if (lost.length > 0) onConflict(conflictOf(lost, outdated, ownEdits));
+    if (refusal && outdated.structure) {
+      onStructureRefused({
+        refusal,
+        change: outdated.structure.change,
+        addressedAt: outdated.addressedAt,
+        version: server.version,
+      });
+    }
+  }
+
   async function handleSendFailure(edit: QueuedEdit, failure: unknown) {
     const code = errorCodeOf(failure);
     if (code === 'SERVER_UNAVAILABLE') {
       publish({ offline: true });
       await pause(retryDelayMs);
+      return;
+    }
+    if (code === 'SHEET_OUTDATED') {
+      await readdressFirst();
       return;
     }
     if (code === 'INTERNAL_ERROR' && edits.failFirst() <= INTERNAL_ERROR_RETRIES) {
