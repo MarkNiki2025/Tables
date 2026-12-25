@@ -21,12 +21,14 @@
     "build:shared": "npm run build -w shared",
     "dev": "npm run db:up && npm run db:migrate && npm run build:shared && concurrently -k -n shared,backend,frontend -c blue,green,magenta \"npm run dev -w shared\" \"npm run dev -w backend\" \"npm run dev -w frontend\"",
     "build": "npm run build --workspaces",
-    "typecheck": "npm run build:shared && npm run typecheck --workspaces",
+    "typecheck": "npm run build:shared && npm run typecheck --workspaces && tsc -p e2e",
     "lint": "npm run build:shared && eslint .",
     "format": "prettier --write .",
-    "test": "npm run db:up && npm run build:shared && npm run test --workspaces"
+    "test": "npm run db:up && npm run build:shared && npm run test --workspaces",
+    "test:e2e": "npm run db:up && npm run build && node e2e/run.ts"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "concurrently": "^10.1.0",
     "eslint": "^10.17.0",
     "prettier": "^3.10.3",

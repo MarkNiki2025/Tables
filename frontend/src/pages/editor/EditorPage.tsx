@@ -3,11 +3,13 @@ import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { Button } from '@components/Button';
 import { useToast } from '@components/Toast';
+import { PeopleInSheet } from './components/PeopleInSheet';
 import { SheetGrid } from './components/SheetGrid';
 import { useDelayedFlag } from './hooks/useDelayedFlag';
 import { useOpenSheet } from './hooks/useOpenSheet';
 
 const SAVING_NOTICE_DELAY_MS = 1000;
+const LIVE_DOWN_NOTICE_DELAY_MS = 3000;
 
 export function EditorPage() {
   const { id = '' } = useParams();
@@ -22,12 +24,22 @@ export function EditorPage() {
   const view = useSyncExternalStore(sheet.subscribe, sheet.getView);
   const { header } = view;
   const slowSave = useDelayedFlag(view.pending > 0, SAVING_NOTICE_DELAY_MS);
+  const liveDown = useDelayedFlag(view.liveDown, LIVE_DOWN_NOTICE_DELAY_MS);
 
   if (view.loadError) {
     return (
       <main className="flex flex-wrap items-center gap-3">
         <p role="alert">{t(`errors.${view.loadError}`)}</p>
         <Button onClick={() => void sheet.start()}>{t('common.retry')}</Button>
+        <Link to="/">{t('editor.back')}</Link>
+      </main>
+    );
+  }
+
+  if (view.deleted) {
+    return (
+      <main className="flex flex-wrap items-center gap-3">
+        <p role="alert">{t('editor.sheetDeleted')}</p>
         <Link to="/">{t('editor.back')}</Link>
       </main>
     );
@@ -58,6 +70,8 @@ export function EditorPage() {
       <p role="status" className="min-h-6 text-sm text-quiet">
         {saving}
       </p>
+      <PeopleInSheet presence={sheet.presence} />
+      {liveDown && <p role="status">{t('editor.liveDown')}</p>}
       {view.error && <p role="alert">{t(`errors.${view.error}`)}</p>}
       {view.calculationStopped && <p role="alert">{t('editor.calculationStopped')}</p>}
       <SheetGrid

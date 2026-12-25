@@ -12,6 +12,7 @@ import { DEFAULT_LOCALE } from '@i18n/guestLocale';
 import { cellAddress } from '@/sheet/address';
 import { displayCell } from '@/sheet/displayValue';
 import type { OpenSheet } from '@/sheet/openSheet';
+import { RemoteCursors } from './RemoteCursors';
 
 function revealCell(cell: HTMLTableCellElement) {
   const viewport = cell.closest<HTMLElement>('[data-grid-viewport]');
@@ -19,17 +20,18 @@ function revealCell(cell: HTMLTableCellElement) {
   const rowHeader = row?.firstElementChild;
   if (!viewport || !row || !(rowHeader instanceof HTMLElement)) return;
 
-  const frozenWidth = rowHeader.offsetWidth;
-  const left = cell.offsetLeft - frozenWidth;
-  const right = cell.offsetLeft + cell.offsetWidth - viewport.clientWidth;
-
   const current = viewport.scrollLeft;
+  const viewportLeft = viewport.getBoundingClientRect().left;
+  const frozenWidth = rowHeader.offsetWidth;
+  const startOf = (element: Element) =>
+    element.getBoundingClientRect().left - viewportLeft + current - frozenWidth;
+  const left = startOf(cell);
+  const right = left + frozenWidth + cell.offsetWidth - viewport.clientWidth;
+
   const needed = Math.max(right, current);
   const columnStarts = [...row.children]
-    .filter(
-      (sibling): sibling is HTMLElement => sibling !== rowHeader && sibling instanceof HTMLElement,
-    )
-    .map((sibling) => sibling.offsetLeft - frozenWidth)
+    .filter((sibling) => sibling !== rowHeader)
+    .map(startOf)
     .filter((start) => start >= needed - 1);
   const target = current > left ? left : Math.min(left, ...columnStarts);
   if (Math.abs(target - current) >= 1) viewport.scrollLeft = target;
@@ -62,6 +64,8 @@ export function SheetCell({ sheet, row, column, editable }: SheetCellProps) {
   const [problem, setProblem] = useState<FormulaProblem | null>(null);
   const editing = useRef(false);
   const returnFocus = useRef(false);
+  const openedAt = useRef(0);
+  const openedDraft = useRef('');
   const button = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const address = cellAddress(row, column);
@@ -83,8 +87,10 @@ export function SheetCell({ sheet, row, column, editable }: SheetCellProps) {
 
   function startEditing() {
     editing.current = true;
+    openedAt.current = sheet.versionSeenAt(row, column);
+    openedDraft.current = toLocalContent(content, locale);
     setProblem(null);
-    setDraft(toLocalContent(content, locale));
+    setDraft(openedDraft.current);
   }
 
   function closeEditor() {
@@ -95,13 +101,17 @@ export function SheetCell({ sheet, row, column, editable }: SheetCellProps) {
 
   function saveDraft(): FormulaProblem | null {
     if (!editing.current || draft === null) return null;
+    if (draft === openedDraft.current) {
+      closeEditor();
+      return null;
+    }
     const typed = toCanonicalContent(draft, locale);
     const found = problemOf(typed);
     if (found) {
       setProblem(found);
       return found;
     }
-    if (typed !== content) sheet.edit(row, column, typed);
+    sheet.edit(row, column, typed, openedAt.current);
     closeEditor();
     return null;
   }
@@ -127,12 +137,15 @@ export function SheetCell({ sheet, row, column, editable }: SheetCellProps) {
     else returnFocus.current = true;
   }
 
-  const cellClasses = 'h-9 min-w-28 scroll-mt-9 max-w-60 border-r border-b border-line p-0';
+  const cellClasses =
+    'relative h-9 min-w-28 scroll-mt-9 max-w-60 border-r border-b border-line p-0';
+  const cursors = <RemoteCursors presence={sheet.presence} row={row} column={column} />;
 
   if (!editable) {
     return (
       <td className={cellClasses}>
         <span className="block truncate px-2">{shown}</span>
+        {cursors}
       </td>
     );
   }
@@ -142,7 +155,12 @@ export function SheetCell({ sheet, row, column, editable }: SheetCellProps) {
       className={cellClasses}
       onFocus={(event) => {
         const cell = event.currentTarget;
+        sheet.select({ row, column });
         requestAnimationFrame(() => revealCell(cell));
+      }}
+      onBlur={(event) => {
+        const next = event.relatedTarget;
+        if (!(next instanceof Element) || !next.closest('[data-grid-viewport]')) sheet.select(null);
       }}
     >
       {draft === null ? (
@@ -184,6 +202,7 @@ export function SheetCell({ sheet, row, column, editable }: SheetCellProps) {
           )}
         </div>
       )}
+      {cursors}
     </td>
   );
 }

@@ -116,3 +116,7 @@ async function send<T>(
   }
   return schema.parse(response.status === 204 ? undefined : await response.json());
 }
+
+export function currentAccessToken(): string | null {
+  return current?.accessToken ?? null;
+}

@@ -55,6 +55,10 @@ export const en: Texts = {
     offline: 'No connection. Saving again…',
     conflict: '{{author}} has just changed this cell. Your value was not saved.',
     restore: 'Restore my value',
+    liveDown: 'Changes from other people are not arriving. Reconnecting…',
+    peopleHere: 'Also in this sheet',
+    personAt: 'in {{address}}',
+    sheetDeleted: 'This sheet was deleted. Changes to it are no longer saved.',
     calculationStopped:
       'Calculating the formulas took longer than 5 seconds and was stopped. Change any cell to calculate again.',
   },

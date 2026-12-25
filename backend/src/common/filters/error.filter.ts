@@ -16,12 +16,17 @@ export class ErrorFilter implements ExceptionFilter {
   private readonly logger = new Logger(ErrorFilter.name);
 
   catch(exception: unknown, host: ArgumentsHost): void {
-    const failure = toApiException(exception);
-    if (failure.error.code === 'INTERNAL_ERROR') {
-      this.logger.error(exception instanceof Error ? exception.stack : 'Unknown error');
-    }
+    const failure = reportFailure(exception, this.logger);
     host.switchToHttp().getResponse<Response>().status(failure.getStatus()).json(failure.error);
   }
+}
+
+export function reportFailure(exception: unknown, logger: Logger): ApiException {
+  const failure = toApiException(exception);
+  if (failure.error.code === 'INTERNAL_ERROR') {
+    logger.error(exception instanceof Error ? exception.stack : 'Unknown error');
+  }
+  return failure;
 }
 
 function toApiException(exception: unknown): ApiException {
