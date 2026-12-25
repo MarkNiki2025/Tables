@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -17,6 +18,7 @@ export interface ToastAction {
 export interface ToastOptions {
   key?: string;
   onClose?: () => void;
+  onDismiss?: () => void;
 }
 
 interface ToastState {
@@ -33,14 +35,27 @@ const VISIBLE_MS = 6000;
 const VISIBLE_WITH_ACTION_MS = 15000;
 const ANNOUNCE_AFTER_MS = 500;
 
-const ToastContext = createContext<ShowToast | undefined>(undefined);
+interface ToastControls {
+  show: ShowToast;
+  dismiss: (key: string) => void;
+}
+
+const ToastContext = createContext<ToastControls | undefined>(undefined);
 
 export function useToast(): ShowToast {
-  const show = useContext(ToastContext);
-  if (show === undefined) {
+  return useToastControls().show;
+}
+
+export function useDismissToast(): (key: string) => void {
+  return useToastControls().dismiss;
+}
+
+function useToastControls(): ToastControls {
+  const controls = useContext(ToastContext);
+  if (controls === undefined) {
     throw new Error('useToast needs ToastProvider');
   }
-  return show;
+  return controls;
 }
 
 function Toast({ toast, onClose }: { toast: ToastState; onClose: (id: number) => void }) {
@@ -49,6 +64,10 @@ function Toast({ toast, onClose }: { toast: ToastState; onClose: (id: number) =>
   const [focused, setFocused] = useState(false);
   const [pointed, setPointed] = useState(false);
   const paused = focused || pointed;
+  const dismiss = () => {
+    onClose(id);
+    toast.options.onDismiss?.();
+  };
 
   useEffect(() => {
     if (paused) return;
@@ -67,7 +86,7 @@ function Toast({ toast, onClose }: { toast: ToastState; onClose: (id: number) =>
         if (!(next instanceof Node) || !event.currentTarget.contains(next)) setFocused(false);
       }}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') onClose(id);
+        if (event.key === 'Escape') dismiss();
       }}
     >
       <p className="wrap-anywhere py-1.5">{message}</p>
@@ -87,7 +106,7 @@ function Toast({ toast, onClose }: { toast: ToastState; onClose: (id: number) =>
         <button
           type="button"
           aria-label={t('toast.close')}
-          onClick={() => onClose(id)}
+          onClick={dismiss}
           className="flex size-11 items-center justify-center rounded-md text-lg leading-none"
         >
           <span aria-hidden="true">×</span>
@@ -131,6 +150,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     closed.options.onClose?.();
   }, []);
 
+  const dismiss = useCallback(
+    (key: string) => {
+      const keyed = shownToasts.current.find((toast) => toast.options.key === key);
+      if (keyed) close(keyed.id);
+      else setToasts((shown) => shown.filter((toast) => toast.options.key !== key));
+    },
+    [close],
+  );
+  const controls = useMemo(() => ({ show, dismiss }), [show, dismiss]);
+
   const latest = toasts.at(-1);
   const latestMessage = latest?.message ?? '';
   const latestShown = latest?.shown;
@@ -141,7 +170,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, [latestMessage, latestShown]);
 
   return (
-    <ToastContext value={show}>
+    <ToastContext value={controls}>
       {children}
       <p aria-live="polite" data-toast-announcer className="sr-only">
         {announced}

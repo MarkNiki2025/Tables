@@ -1,3 +1,4 @@
+import { CHANGED_CELLS_MAX } from '@gridly/shared/document';
 import type {
   AcceptedOperation,
   MissedOperations,
@@ -105,7 +106,9 @@ describe('conflicts', () => {
     expect(server.contentOf(0, 1)).toBe('his B1');
     expect(conflicts).toEqual([
       {
-        cells: [{ row: 0, column: 1, yourContent: 'mine B1' }],
+        cells: [
+          { row: 0, column: 1, yourContent: 'mine B1', refusedAt: expect.any(Number) as number },
+        ],
         changedBy: ['Taras'],
         moved: false,
         operationId: expect.any(String) as string,
@@ -157,6 +160,39 @@ describe('conflicts', () => {
     expect(sheet.getCell(0, 0)).toBe('mine');
   });
 
+  it('does not restore over a cell changed again since the conflict', async () => {
+    const { server, sheet, conflicts, sendAll } = await openSheet();
+    sheet.edit(0, 0, 'old mine', 0);
+    sheet.edit(0, 1, 'mine B1', 0);
+    server.editBy('Taras', { row: 0, column: 0, content: 'his' });
+    server.editBy('Taras', { row: 0, column: 1, content: 'his B1' });
+    await sendAll();
+    const [first, second] = conflicts;
+
+    sheet.edit(0, 0, 'new mine', sheet.getVersion());
+    await sendAll();
+    expect(sheet.restore({ ...first!, cells: [...first!.cells, ...second!.cells] })).toBeNull();
+    await sendAll();
+
+    expect(server.contentOf(0, 0)).toBe('new mine');
+    expect(server.contentOf(0, 1)).toBe('mine B1');
+  });
+
+  it('refuses to restore more cells than one action may change', async () => {
+    const { sheet, conflicts, server, sendAll } = await openSheet();
+    sheet.edit(0, 0, 'mine', 0);
+    server.editBy('Taras', { row: 0, column: 0, content: 'his' });
+    await sendAll();
+    const conflict = conflicts[0]!;
+    const cell = conflict.cells[0]!;
+    const tooMany = Array.from({ length: CHANGED_CELLS_MAX + 1 }, (_, index) => ({
+      ...cell,
+      row: index,
+    }));
+
+    expect(sheet.restore({ ...conflict, cells: tooMany })).toBe('TOO_MANY_CELLS');
+  });
+
   it('reports a conflict when somebody changed the cell after its editor was opened', async () => {
     const { server, sheet, conflicts, pushAll, sendAll } = await openSheet();
     const openedAt = sheet.getVersion();
@@ -170,7 +206,14 @@ describe('conflicts', () => {
     expect(server.contentOf(0, 0)).toBe('his');
     expect(conflicts).toEqual([
       {
-        cells: [{ row: 0, column: 0, yourContent: 'typed meanwhile' }],
+        cells: [
+          {
+            row: 0,
+            column: 0,
+            yourContent: 'typed meanwhile',
+            refusedAt: expect.any(Number) as number,
+          },
+        ],
         changedBy: ['Taras'],
         moved: false,
         operationId: expect.any(String) as string,
@@ -243,7 +286,7 @@ describe('conflicts', () => {
 
     expect(server.contentOf(0, 0)).toBe('third');
     expect(conflicts.at(-1)).toEqual({
-      cells: [{ row: 0, column: 0, yourContent: 'mine' }],
+      cells: [{ row: 0, column: 0, yourContent: 'mine', refusedAt: expect.any(Number) as number }],
       changedBy: ['Iryna'],
       moved: false,
       operationId: expect.any(String) as string,
@@ -636,7 +679,7 @@ describe('edits of many cells', () => {
     expect(server.version).toBe(2);
     expect(conflicts).toEqual([
       {
-        cells: [{ row: 0, column: 1, yourContent: 'b' }],
+        cells: [{ row: 0, column: 1, yourContent: 'b', refusedAt: expect.any(Number) as number }],
         changedBy: ['Taras'],
         moved: false,
         operationId: expect.any(String) as string,
@@ -690,7 +733,7 @@ describe('edits of many cells', () => {
     expect(server.version).toBe(seen + 1);
     expect(conflicts).toEqual([
       {
-        cells: [{ row: 4, column: 2, yourContent: '7' }],
+        cells: [{ row: 4, column: 2, yourContent: '7', refusedAt: expect.any(Number) as number }],
         changedBy: ['Taras'],
         moved: true,
         operationId: expect.any(String) as string,
