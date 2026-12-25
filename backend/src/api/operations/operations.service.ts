@@ -1,59 +1,46 @@
 import { Injectable } from '@nestjs/common';
-import { sheetChangeSchema, type AcceptedOperation } from '@gridly/shared/contracts';
-import {
-  applyChange,
-  grownRowCount,
-  MISSED_OPERATIONS_MAX,
-  rowCellsSchema,
-  type RejectedCell,
-  type RowCells,
-  type SheetRows,
-} from '@gridly/shared/document';
+import type { LoggedOperation } from '@gridly/shared/contracts';
+import { MISSED_OPERATIONS_MAX, MISSED_STRUCTURE_CHANGES_MAX } from '@gridly/shared/document';
 import { parseFormula, type FormulaProblem } from '@gridly/shared/formula';
 import { AccessService } from '#api/access/access.service.js';
 import { RealtimeService } from '#api/realtime/realtime.service.js';
 import { ApiException } from '#common/filters/api.exception.js';
 import type { Prisma } from '#generated/prisma/client.js';
 import { PrismaService } from '#infra/prisma/prisma.service.js';
-import type { MissedOperationsDto } from './dto/missed-operations.dto.js';
+import type { MissedLogDto } from './dto/missed-log.dto.js';
 import type { MissedOperationsQueryDto } from './dto/missed-operations-query.dto.js';
-import type { OperationRequestDto } from './dto/operation-request.dto.js';
 import type { OperationResultDto } from './dto/operation-result.dto.js';
+import type { SheetRequestDto } from './dto/sheet-request.dto.js';
+import { repeatCells, saveCells } from './utils/cell-operation.js';
+import { StructureRefusedError } from './utils/follow-formulas.js';
+import {
+  findOwnOperation,
+  invalid,
+  readOperations,
+  readStructureChanges,
+  type LockedSheet,
+  type Outcome,
+} from './utils/operation-log.js';
+import { SheetQueue } from './utils/sheet-queue.js';
+import { repeatStructure, saveStructure } from './utils/structure-operation.js';
 
 const OPERATION_TIMEOUT_MS = 20_000;
 const MISSED_CELLS_MAX = 20_000;
 const MISSED_OPERATIONS_PAGE = 10;
 
-type Change = OperationRequestDto['change'];
-
-interface LockedSheet {
-  version: number;
-  rowCount: number;
-}
-
-interface LoggedOperation {
-  version: number;
-  authorId: string;
-  change: Prisma.JsonValue;
-}
-
-interface Outcome {
-  result: OperationResultDto;
-  accepted?: AcceptedOperation;
-}
+type CellRequest = Extract<SheetRequestDto, { change: { type: 'SET_CONTENT' } }>;
 
 @Injectable()
 export class OperationsService {
+  private readonly queue = new SheetQueue();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly access: AccessService,
     private readonly realtime: RealtimeService,
   ) {}
 
-  async listMissed(
-    sheetId: string,
-    { after }: MissedOperationsQueryDto,
-  ): Promise<MissedOperationsDto> {
+  async listMissed(sheetId: string, { after }: MissedOperationsQueryDto): Promise<MissedLogDto> {
     const sheet = await this.prisma.sheet.findUnique({
       where: { id: sheetId },
       select: { version: true },
@@ -61,66 +48,100 @@ export class OperationsService {
     if (!sheet) throw new ApiException({ code: 'NOT_FOUND' });
     const { version } = sheet;
     if (after > version) throw invalid('after');
-    if (version - after > MISSED_OPERATIONS_MAX) return { version, operations: [] };
 
-    const operations: AcceptedOperation[] = [];
-    let cellCount = 0;
-    for (let from = after; from < version; from += MISSED_OPERATIONS_PAGE) {
-      const to = Math.min(from + MISSED_OPERATIONS_PAGE, version);
-      const page = await this.readOperations(sheetId, from, to);
-      cellCount += page.reduce((count, { change }) => count + change.cells.length, 0);
-      if (cellCount > MISSED_CELLS_MAX) return { version, operations: [] };
-      operations.push(...page);
-    }
-    return { version, operations };
+    const structureChanges = await readStructureChanges(this.prisma, sheetId, {
+      after,
+      upTo: version,
+    });
+    const isTooMuch =
+      version - after > MISSED_OPERATIONS_MAX ||
+      structureChanges.length > MISSED_STRUCTURE_CHANGES_MAX;
+    const operations = isTooMuch ? [] : await this.readMissed(sheetId, after, version);
+    return { version, operations, structureChanges };
   }
 
   async apply(
     sheetId: string,
     userId: string,
-    request: OperationRequestDto,
+    request: SheetRequestDto,
   ): Promise<OperationResultDto> {
-    refuseBrokenFormulas(request.change);
+    if (isCellRequest(request)) refuseBrokenFormulas(request);
 
-    const { result, accepted } = await this.prisma.$transaction(
-      async (transaction): Promise<Outcome> => {
-        const sheet = await lockSheet(transaction, sheetId);
-        await this.access.requireRole(sheetId, userId, 'EDITOR', transaction);
-
-        const { operationId } = request;
-        const logged = await transaction.operation.findUnique({
-          where: { sheetId_operationId: { sheetId, operationId } },
-          select: { version: true, authorId: true, change: true },
-        });
-        return logged
-          ? repeatOutcome(transaction, sheetId, userId, request, logged)
-          : saveOperation(transaction, sheetId, userId, request, sheet);
-      },
-      { timeout: OPERATION_TIMEOUT_MS },
+    const { result, accepted } = await this.queue.run(sheetId, () =>
+      this.applyInTransaction(sheetId, userId, request),
     );
     if (accepted) this.realtime.sendOperation(sheetId, accepted);
     return result;
   }
 
-  private async readOperations(
+  private async applyInTransaction(
+    sheetId: string,
+    userId: string,
+    request: SheetRequestDto,
+  ): Promise<Outcome> {
+    let version = 0;
+    try {
+      return await this.prisma.$transaction(
+        async (transaction) => {
+          const sheet = await lockSheet(transaction, sheetId);
+          version = sheet.version;
+          await this.access.requireRole(sheetId, userId, 'EDITOR', transaction);
+          return applyRequest(transaction, sheet, userId, request);
+        },
+        { timeout: OPERATION_TIMEOUT_MS },
+      );
+    } catch (error) {
+      if (!(error instanceof StructureRefusedError)) throw error;
+      return { result: { version, rejected: [], refusal: error.refusal } };
+    }
+  }
+
+  private async readMissed(
     sheetId: string,
     after: number,
-    last: number,
-  ): Promise<AcceptedOperation[]> {
-    const operations = await this.prisma.operation.findMany({
-      where: { sheetId, version: { gt: after, lte: last } },
-      select: { version: true, operationId: true, change: true },
-      orderBy: { version: 'asc' },
-    });
-    return operations.map((operation) => ({
-      ...operation,
-      change: sheetChangeSchema.parse(operation.change),
-    }));
+    version: number,
+  ): Promise<LoggedOperation[]> {
+    const operations: LoggedOperation[] = [];
+    let cellCount = 0;
+    for (let from = after; from < version; from += MISSED_OPERATIONS_PAGE) {
+      const upTo = Math.min(from + MISSED_OPERATIONS_PAGE, version);
+      const page = await readOperations(this.prisma, sheetId, { after: from, upTo });
+      cellCount += page.reduce((count, operation) => count + changedCellCount(operation), 0);
+      if (cellCount > MISSED_CELLS_MAX) return [];
+      operations.push(...page);
+    }
+    return operations;
   }
 }
 
-function refuseBrokenFormulas({ cells }: Change): void {
-  for (const { content } of cells) {
+function changedCellCount({ change }: LoggedOperation): number {
+  return change.type === 'SET_CONTENT' ? change.cells.length : 0;
+}
+
+function isCellRequest(request: SheetRequestDto): request is CellRequest {
+  return request.change.type === 'SET_CONTENT';
+}
+
+async function applyRequest(
+  transaction: Prisma.TransactionClient,
+  sheet: LockedSheet,
+  userId: string,
+  request: SheetRequestDto,
+): Promise<Outcome> {
+  const saved = await findOwnOperation(transaction, sheet.id, userId, request.operationId);
+  if (isCellRequest(request)) {
+    if (!saved) return saveCells(transaction, sheet, userId, request);
+    const { version, change } = saved;
+    if (change.type !== 'SET_CONTENT') throw invalid('operationId');
+    return repeatCells(transaction, sheet, request, { version, change });
+  }
+  return saved
+    ? repeatStructure(transaction, sheet, request, saved)
+    : saveStructure(transaction, sheet, userId, request);
+}
+
+function refuseBrokenFormulas({ change }: CellRequest): void {
+  for (const { content } of change.cells) {
     if (!content.startsWith('=')) continue;
     const parsed = parseFormula(content);
     if (!parsed.ok) throw brokenFormula(parsed.problem);
@@ -140,136 +161,7 @@ async function lockSheet(
   sheetId: string,
 ): Promise<LockedSheet> {
   const [sheet] = await transaction.$queryRaw<LockedSheet[]>`
-    SELECT "version", "rowCount" FROM "Sheet" WHERE "id" = ${sheetId}::uuid FOR UPDATE`;
+    SELECT "id", "version", "rowCount" FROM "Sheet" WHERE "id" = ${sheetId}::uuid FOR UPDATE`;
   if (!sheet) throw new ApiException({ code: 'NOT_FOUND' });
   return sheet;
-}
-
-async function repeatOutcome(
-  transaction: Prisma.TransactionClient,
-  sheetId: string,
-  userId: string,
-  { operationId, baseVersion, allOrNothing, change }: OperationRequestDto,
-  logged: LoggedOperation,
-): Promise<Outcome> {
-  if (logged.authorId !== userId) throw invalid('operationId');
-
-  const savedChange = sheetChangeSchema.parse(logged.change);
-  const saved = new Map(
-    savedChange.cells.map(({ row, column, content }) => [`${row}:${column}`, content]),
-  );
-  const isSaved = ({ row, column, content }: Change['cells'][number]) =>
-    saved.get(`${row}:${column}`) === content;
-  const unsaved = { ...change, cells: change.cells.filter((cell) => !isSaved(cell)) };
-
-  const rows = await readRows(transaction, sheetId, unsaved);
-  const { accepted, rejected } = applyChange(rows, unsaved, {
-    baseVersion,
-    version: logged.version,
-  });
-  const isSameRequest =
-    accepted.length === 0 &&
-    change.cells.length - unsaved.cells.length === saved.size &&
-    !(allOrNothing && rejected.length > 0);
-  if (!isSameRequest) throw invalid('operationId');
-
-  const { version } = logged;
-  return {
-    result: { version, rejected: await nameAuthors(transaction, sheetId, rejected) },
-    accepted: { version, operationId, change: savedChange },
-  };
-}
-
-async function saveOperation(
-  transaction: Prisma.TransactionClient,
-  sheetId: string,
-  authorId: string,
-  { operationId, baseVersion, allOrNothing, change }: OperationRequestDto,
-  sheet: LockedSheet,
-): Promise<Outcome> {
-  refuseUnknownVersions(baseVersion, change, sheet.version);
-
-  const version = sheet.version + 1;
-  const rows = await readRows(transaction, sheetId, change);
-  const applied = applyChange(rows, change, { baseVersion, version, allOrNothing });
-  const rejected = await nameAuthors(transaction, sheetId, applied.rejected);
-  if (applied.accepted.length === 0) return { result: { version: sheet.version, rejected } };
-
-  const acceptedChange = { type: change.type, cells: applied.accepted };
-  await writeRows(transaction, sheetId, applied.changedRows);
-  const rowCount = grownRowCount(
-    sheet.rowCount,
-    applied.accepted.map(({ row }) => row),
-  );
-  await transaction.sheet.update({ where: { id: sheetId }, data: { version, rowCount } });
-  await transaction.operation.create({
-    data: {
-      sheetId,
-      version,
-      operationId,
-      authorId,
-      change: acceptedChange,
-      previous: applied.previous,
-    },
-  });
-  return {
-    result: { version, rejected },
-    accepted: { version, operationId, change: acceptedChange },
-  };
-}
-
-function refuseUnknownVersions(baseVersion: number, { cells }: Change, latest: number): void {
-  if (baseVersion > latest) throw invalid('baseVersion');
-  const unknown = cells.findIndex((cell) => (cell.baseVersion ?? 0) > latest);
-  if (unknown !== -1) throw invalid(`change.cells.${unknown}.baseVersion`);
-}
-
-async function readRows(
-  transaction: Prisma.TransactionClient,
-  sheetId: string,
-  { cells }: Change,
-): Promise<SheetRows> {
-  const rows = await transaction.sheetRow.findMany({
-    where: { sheetId, position: { in: [...new Set(cells.map(({ row }) => row))] } },
-    select: { position: true, cells: true },
-  });
-  return new Map(rows.map((row) => [row.position, rowCellsSchema.parse(row.cells)]));
-}
-
-async function writeRows(
-  transaction: Prisma.TransactionClient,
-  sheetId: string,
-  rows: Map<number, RowCells>,
-): Promise<void> {
-  await transaction.sheetRow.deleteMany({
-    where: { sheetId, position: { in: [...rows.keys()] } },
-  });
-  await transaction.sheetRow.createMany({
-    data: [...rows].map(([position, cells]) => ({ sheetId, position, cells })),
-  });
-}
-
-async function nameAuthors(
-  transaction: Prisma.TransactionClient,
-  sheetId: string,
-  rejected: RejectedCell[],
-): Promise<OperationResultDto['rejected']> {
-  if (rejected.length === 0) return [];
-  const operations = await transaction.operation.findMany({
-    where: { sheetId, version: { in: rejected.map(({ contentVersion }) => contentVersion) } },
-    select: { version: true, author: { select: { name: true } } },
-  });
-  const names = new Map(operations.map(({ version, author }) => [version, author.name]));
-  return rejected.map(({ contentVersion, ...cell }) => {
-    const changedBy = names.get(contentVersion);
-    if (changedBy === undefined) throw new Error(`No operation for version ${contentVersion}`);
-    return { ...cell, changedBy };
-  });
-}
-
-function invalid(path: string): ApiException {
-  return new ApiException({
-    code: 'VALIDATION_FAILED',
-    params: { fields: [{ path, code: 'INVALID_VALUE' }] },
-  });
 }

@@ -58,6 +58,7 @@ export async function seedSheets(prisma: PrismaService): Promise<void> {
     await operations.apply(id, author.id, {
       operationId,
       baseVersion: 0,
+      addressedAt: 0,
       change: { type: 'SET_CONTENT', cells },
     });
   }

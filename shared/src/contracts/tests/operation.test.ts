@@ -7,6 +7,7 @@ const accepts = (cells: unknown[], rest: object = {}) =>
   operationRequestSchema.safeParse({
     operationId: '3f0d5c1e-8a53-4a55-9d0b-0b8f5f3a7c11',
     baseVersion: 0,
+    addressedAt: 0,
     change: { type: 'SET_CONTENT', cells },
     ...rest,
   }).success;
@@ -41,8 +42,9 @@ describe('operationRequestSchema', () => {
     expect(accepts([cell, { ...cell, content: 'again' }])).toBe(false);
   });
 
-  it('rejects a negative base version and an id that is not a UUID', () => {
+  it('rejects a negative base version, no addressedAt and an id that is not a UUID', () => {
     expect(accepts([cell], { baseVersion: -1 })).toBe(false);
+    expect(accepts([cell], { addressedAt: undefined })).toBe(false);
     expect(accepts([cell], { operationId: '1' })).toBe(false);
   });
 });

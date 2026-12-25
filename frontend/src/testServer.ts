@@ -30,6 +30,7 @@ export const ERROR_STATUS: Record<ErrorResponse['code'], number> = {
   FORMULA_SYNTAX: 400,
   FORMULA_TOO_LONG: 400,
   FORMULA_TOO_DEEP: 400,
+  SHEET_OUTDATED: 409,
   RATE_LIMITED: 429,
   INTERNAL_ERROR: 500,
 };

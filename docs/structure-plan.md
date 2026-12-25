@@ -77,7 +77,9 @@ A rewritten formula keeps its `contentVersion`: it is not an edit, so it must no
 Other changes:
 
 - **`addressedAt`** in every request: the sheet version whose addresses and formulas the request uses. `baseVersion` cannot say this: it says what the author had seen, and stays old while the browser shifts the address.
-- `addressedAt` is optional for cell edits until stage 2, because today's browser does not send it, and required for structure requests. Without it the server uses `baseVersion`. Stage 2 makes it required.
+- `addressedAt` is required in every request. There is no fallback to `baseVersion`.
+- **`SHEET_OUTDATED`** (HTTP 409, no parameters) answers a request that is more than `MISSED_STRUCTURE_CHANGES_MAX` = 5 structure changes behind its `addressedAt`. Nothing is saved. A repeat of a saved request is still recognised and gets its normal answer.
+- The browser freezes queued requests and re-addresses them only on `SHEET_OUTDATED`. This is safe because a request that was saved never gets that answer.
 - **`rejected`** cells keep the address _as sent_. A cell whose line was deleted gets `reason: 'DELETED'` and the name of the person who deleted it.
 - **`refusal`** in the result of a structure request: `LAST_LINE_NOT_EMPTY`, `CHANGED_MEANWHILE` with names, `FORMULA_TOO_LONG` with an address.
 - **`structureChanges`** in the answer about missed operations: always complete, even when `operations` is empty and the browser must reload. Stage 1 always sends it. The field is optional in the schema until stage 2 makes it required.
