@@ -1,3 +1,5 @@
+import type { StructureChange } from '../contracts/structure.js';
+import { axisOf, linesAfter } from '../document/structure-change.js';
 import {
   isInSheet,
   isReference,
@@ -22,7 +24,7 @@ interface FoundReference {
   corners: CellReference[];
 }
 
-type MoveCorners = (corners: CellReference[]) => CellReference[];
+type MoveCorners = (corners: CellReference[]) => CellReference[] | null;
 
 const FORMULA_START = '='.length;
 
@@ -47,6 +49,19 @@ export function followMovedCells(content: string, moved: CellRange, offset: Cell
   });
 }
 
+export function followStructureChange(content: string, change: StructureChange): string {
+  const axis = axisOf(change);
+  return moveReferences(content, (corners) => {
+    const lines = corners.map((corner) => corner[axis]);
+    const first = Math.min(...lines);
+    const after = linesAfter(change, { first, last: Math.max(...lines) });
+    if (!after) return null;
+    const moved = lines.map((line) => (line === first ? after.first : after.last));
+    if (moved.every((line, index) => line === lines[index])) return corners;
+    return corners.map((corner, index) => ({ ...corner, [axis]: moved[index] }));
+  });
+}
+
 function moveReferences(content: string, move: MoveCorners): string {
   if (!content.startsWith('=')) return content;
 
@@ -55,7 +70,7 @@ function moveReferences(content: string, move: MoveCorners): string {
   for (const { start, end, corners } of findReferences(content)) {
     const moved = move(corners);
     if (moved === corners) continue;
-    result += content.slice(copiedUpTo, start) + writeCorners(moved);
+    result += content.slice(copiedUpTo, start) + (moved ? writeCorners(moved) : '#REF!');
     copiedUpTo = end;
   }
   return result + content.slice(copiedUpTo);

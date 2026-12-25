@@ -1,9 +1,9 @@
 import {
   joinAnswerSchema,
   REALTIME_PATH,
-  type AcceptedOperation,
   type ClientToServerEvents,
   type JoinAnswer,
+  type LoggedOperation,
   type Participant,
   type ServerToClientEvents,
   type SheetClosed,
@@ -12,7 +12,7 @@ import { io, type Socket } from 'socket.io-client';
 
 export interface Listener {
   socket: Socket<ServerToClientEvents, ClientToServerEvents>;
-  operations: AcceptedOperation[];
+  operations: LoggedOperation[];
   presence: Participant[][];
   closed: SheetClosed[];
 }

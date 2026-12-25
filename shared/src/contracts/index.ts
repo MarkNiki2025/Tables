@@ -5,3 +5,4 @@ export * from './operation.js';
 export * from './realtime.js';
 export * from './sheet.js';
 export * from './user.js';
+export * from './structure.js';
