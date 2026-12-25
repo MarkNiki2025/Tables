@@ -62,16 +62,28 @@ async function addMember(role: SheetRole, name = 'Taras'): Promise<SignedIn> {
   return member;
 }
 
-async function edit(
+function post(
   { accessToken }: SignedIn,
   baseVersion: number,
   cells: CellContent[],
   operationId: string = randomUUID(),
-): Promise<OperationResult> {
-  const response = await send(`${url}/sheets/${sheetId}/operations`, 'POST', {
+): Promise<Response> {
+  return send(`${url}/sheets/${sheetId}/operations`, 'POST', {
     accessToken,
     body: { operationId, baseVersion, change: { type: 'SET_CONTENT', cells } },
   });
+}
+
+function loseNextCommitAnswer(): void {
+  const runTransaction = prisma.$transaction.bind(prisma) as (work: unknown) => Promise<unknown>;
+  vi.spyOn(prisma, '$transaction').mockImplementationOnce(async (work: unknown) => {
+    await runTransaction(work);
+    throw new Error('The answer to the commit was lost');
+  });
+}
+
+async function edit(...args: Parameters<typeof post>): Promise<OperationResult> {
+  const response = await post(...args);
   expect(response.status).toBe(200);
   return operationResultSchema.parse(await response.json());
 }
@@ -226,13 +238,12 @@ describe('sending operations', () => {
     expect(await Promise.all(savedOnArrival)).toEqual([true, true, true, true, true]);
   });
 
-  it('sends only accepted cells, and nothing for repeated or rejected edits', async () => {
+  it('sends only accepted cells, and nothing for rejected edits', async () => {
     const taras = await addMember('EDITOR');
     const listener = await listen(owner);
     const [first, partial] = [randomUUID(), randomUUID()];
     const b1 = { row: 0, column: 1, content: 'B' };
 
-    await edit(owner, 0, [a1('500')], first);
     await edit(owner, 0, [a1('500')], first);
     await edit(taras, 0, [a1('700')]);
     await edit(taras, 0, [a1('700'), b1], partial);
@@ -242,6 +253,63 @@ describe('sending operations', () => {
       { version: 1, operationId: first, change: { type: 'SET_CONTENT', cells: [a1('500')] } },
       { version: 2, operationId: partial, change: { type: 'SET_CONTENT', cells: [b1] } },
     ]);
+  });
+
+  it('sends a saved operation on the retry when the answer to its commit was lost', async () => {
+    const listener = await listen(owner);
+    const operationId = randomUUID();
+    const cells = [{ row: 2499, column: 0, content: 'Rent' }];
+    const readSheet = () =>
+      prisma.sheet.findUniqueOrThrow({
+        where: { id: sheetId },
+        select: { version: true, rowCount: true },
+      });
+    loseNextCommitAnswer();
+
+    const lost = await post(owner, 0, cells, operationId);
+    expect(lost.status).toBe(500);
+    expect(await readSheet()).toEqual({ version: 1, rowCount: 3000 });
+    expect(listener.operations).toEqual([]);
+
+    expect(await edit(owner, 0, cells, operationId)).toEqual({ version: 1, rejected: [] });
+    await vi.waitFor(() =>
+      expect(listener.operations).toEqual([
+        { version: 1, operationId, change: { type: 'SET_CONTENT', cells } },
+      ]),
+    );
+    expect(await readSheet()).toEqual({ version: 1, rowCount: 3000 });
+  });
+
+  it('sends the stored cells when a partly rejected edit is repeated', async () => {
+    const taras = await addMember('EDITOR');
+    const operationId = randomUUID();
+    const b1 = { row: 0, column: 1, content: 'B' };
+    await edit(owner, 0, [a1('500')]);
+    await edit(taras, 0, [a1('700'), b1], operationId);
+    await edit(owner, 2, [a1('900')]);
+    const listener = await listen(owner);
+
+    await edit(taras, 0, [a1('700'), b1], operationId);
+
+    await vi.waitFor(() =>
+      expect(listener.operations).toEqual([
+        { version: 2, operationId, change: { type: 'SET_CONTENT', cells: [b1] } },
+      ]),
+    );
+  });
+
+  it('sends nothing when an operation id is reused', async () => {
+    const taras = await addMember('EDITOR');
+    const operationId = randomUUID();
+    await edit(owner, 0, [a1('500')], operationId);
+    const listener = await listen(owner);
+
+    expect((await post(taras, 0, [a1('500')], operationId)).status).toBe(400);
+    expect((await post(owner, 0, [a1('700')], operationId)).status).toBe(400);
+    await edit(owner, 1, [a1('900')]);
+
+    await vi.waitFor(() => expect(versionsOf(listener)).toContain(2));
+    expect(versionsOf(listener)).toEqual([2]);
   });
 
   it('sends nothing to a socket that moved to another sheet', async () => {

@@ -91,7 +91,7 @@ export class OperationsService {
           select: { version: true, authorId: true, change: true },
         });
         return logged
-          ? { result: await repeatOutcome(transaction, sheetId, userId, request, logged) }
+          ? repeatOutcome(transaction, sheetId, userId, request, logged)
           : saveOperation(transaction, sheetId, userId, request, sheet);
       },
     );
@@ -130,15 +130,14 @@ async function repeatOutcome(
   transaction: Prisma.TransactionClient,
   sheetId: string,
   userId: string,
-  { baseVersion, change }: OperationRequestDto,
+  { operationId, baseVersion, change }: OperationRequestDto,
   logged: LoggedOperation,
-): Promise<OperationResultDto> {
+): Promise<Outcome> {
   if (logged.authorId !== userId) throw invalid('operationId');
 
+  const savedChange = sheetChangeSchema.parse(logged.change);
   const saved = new Map(
-    sheetChangeSchema
-      .parse(logged.change)
-      .cells.map(({ row, column, content }) => [`${row}:${column}`, content]),
+    savedChange.cells.map(({ row, column, content }) => [`${row}:${column}`, content]),
   );
   const isSaved = ({ row, column, content }: Change['cells'][number]) =>
     saved.get(`${row}:${column}`) === content;
@@ -153,9 +152,10 @@ async function repeatOutcome(
     accepted.length === 0 && change.cells.length - unsaved.cells.length === saved.size;
   if (!isSameRequest) throw invalid('operationId');
 
+  const { version } = logged;
   return {
-    version: logged.version,
-    rejected: await nameAuthors(transaction, sheetId, rejected),
+    result: { version, rejected: await nameAuthors(transaction, sheetId, rejected) },
+    accepted: { version, operationId, change: savedChange },
   };
 }
 
