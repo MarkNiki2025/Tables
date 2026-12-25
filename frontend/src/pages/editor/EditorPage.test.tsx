@@ -3,7 +3,7 @@ import {
   sheetContentSchema,
   type SheetContent,
 } from '@gridly/shared/contracts';
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { setSession } from '@entities/http';
 import { i18n } from '@i18n';
@@ -65,6 +65,43 @@ describe('sheet editor', () => {
 
     await screen.findByRole('heading', { level: 1, name: 'Бюджет' });
     expect(cellButton('A1').getAttribute('aria-label')).toBe('Комірка A1: Дохід');
+  });
+
+  it('renders a window of the 1000 rows and reaches the last one by scrolling', async () => {
+    editorServer(
+      () => sheet({ cells: [{ row: 999, column: 1, content: 'Підсумок' }] }),
+      () => reply(operationResultSchema, { version: 4, rejected: [] }),
+    );
+    openApp(editorPath);
+
+    const table = await screen.findByRole('table', { name: 'Бюджет' });
+    expect(table.getAttribute('aria-rowcount')).toBe('1001');
+    expect(screen.getAllByRole('rowheader').length).toBeLessThan(60);
+    expect(screen.queryByRole('button', { name: cellName('B1000') })).toBeNull();
+
+    const viewport = table.closest('[data-grid-viewport]');
+    if (!(viewport instanceof HTMLElement)) throw new Error('no grid viewport');
+    viewport.scrollTop = 999 * 36;
+    fireEvent.scroll(viewport);
+
+    expect((await screen.findByRole('button', { name: cellName('B1000') })).textContent).toBe(
+      'Підсумок',
+    );
+    expect(screen.queryByRole('button', { name: cellName('A1') })).toBeNull();
+  });
+
+  it('keeps a cell being edited when its row scrolls out of view', async () => {
+    editorServer(sheet, () => reply(operationResultSchema, { version: 4, rejected: [] }));
+    const user = openApp(editorPath);
+
+    await editCell(user, 'A1', 'Чернетка');
+    const viewport = screen.getByRole('table').closest('[data-grid-viewport]');
+    if (!(viewport instanceof HTMLElement)) throw new Error('no grid viewport');
+    viewport.scrollTop = 500 * 36;
+    fireEvent.scroll(viewport);
+
+    await screen.findByRole('rowheader', { name: '501' });
+    expect(screen.getByRole('textbox', { name: 'Комірка A1' })).toHaveProperty('value', 'Чернетка');
   });
 
   it('saves an edited cell as one operation', async () => {
