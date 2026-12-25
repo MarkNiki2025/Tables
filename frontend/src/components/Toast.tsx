@@ -53,8 +53,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 onClick={() => {
-                  toast.action?.onSelect();
                   setToast(null);
+                  toast.action?.onSelect();
                 }}
                 className="min-h-11 font-semibold underline underline-offset-2"
               >

@@ -42,6 +42,7 @@ export interface Conflict {
   cells: { row: number; column: number; yourContent: string }[];
   changedBy: string[];
   moved: boolean;
+  operationId: string;
 }
 
 export interface CellEdit {
@@ -73,7 +74,11 @@ export interface OpenSheet {
   getValue: (row: number, column: number) => CellValue | undefined;
   start: () => Promise<void>;
   edit: (row: number, column: number, content: string, openedAt?: number) => void;
-  editCells: (cells: CellEdit[], allOrNothing?: boolean) => EditRefusal | null;
+  editCells: (
+    cells: CellEdit[],
+    allOrNothing?: boolean,
+    operationId?: string,
+  ) => EditRefusal | null;
   contentKeys: () => Iterable<string>;
   restore: (conflict: Conflict) => void;
   select: (position: CellPosition | null) => void;
@@ -103,9 +108,10 @@ function acceptedPart(
     .map(({ row, column, content }) => ({ row, column, content }));
 }
 
-function conflictOf(lost: LostCell[], moved: boolean): Conflict {
+function conflictOf(lost: LostCell[], { allOrNothing, operationId }: QueuedEdit): Conflict {
   return {
-    moved,
+    moved: allOrNothing,
+    operationId,
     cells: lost.map(({ row, column, yourContent }) => ({ row, column, yourContent })),
     changedBy: [...new Set(lost.map(({ changedBy }) => changedBy))],
   };
@@ -259,7 +265,7 @@ export function createOpenSheet({
     }
     showChanges(changed);
     if (result.version > server.version) void catchUp();
-    if (lost.length > 0) onConflict(conflictOf(lost, edit.allOrNothing));
+    if (lost.length > 0) onConflict(conflictOf(lost, edit));
   }
 
   async function sendFirst(edit: QueuedEdit) {
@@ -306,7 +312,11 @@ export function createOpenSheet({
     return edits.waitingOpenedAt(key) ?? Math.max(server.version, edits.answeredVersionAt(key));
   }
 
-  function editCells(cells: CellEdit[], allOrNothing = false): EditRefusal | null {
+  function editCells(
+    cells: CellEdit[],
+    allOrNothing = false,
+    operationId?: string,
+  ): EditRefusal | null {
     if (meta === null || meta.role === 'VIEWER' || view.deleted || cells.length === 0) return null;
     if (cells.length > CHANGED_CELLS_MAX) return 'TOO_MANY_CELLS';
     const edited = cells.map(({ row, column, content, openedAt }) => ({
@@ -317,7 +327,7 @@ export function createOpenSheet({
     }));
     if (requestBytes(edited) > REQUEST_BYTES_MAX) return 'REQUEST_TOO_LARGE';
     values.resume();
-    edits.add(edited, allOrNothing);
+    edits.add(edited, allOrNothing, operationId);
     values.markChanged(keysOf(cells));
     publish({ calculationStopped: false });
     void drain();

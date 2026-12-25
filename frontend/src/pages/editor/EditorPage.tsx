@@ -30,7 +30,7 @@ export function EditorPage() {
     showToast(
       conflictText(conflict),
       conflict.moved
-        ? { label: t('editor.moveAgain'), onSelect: () => grid.moveAgain() }
+        ? { label: t('editor.moveAgain'), onSelect: () => grid.moveAgain(conflict.operationId) }
         : { label: t('editor.restore'), onSelect: () => sheet.restore(conflict) },
     ),
   );

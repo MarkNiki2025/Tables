@@ -907,3 +907,138 @@ describe('copy, cut and paste', () => {
     expect(server.count(operationsRoute)).toBe(0);
   });
 });
+
+describe('paste safety', () => {
+  async function openGrid(cells: SheetContent['cells'], operate = nextVersions()) {
+    const server = editorServer(() => sheet({ cells }), operate);
+    const user = openApp(editorPath);
+    await screen.findByRole('grid', { name: 'Бюджет' });
+    await user.click(cellOf('A1'));
+    return { server, user };
+  }
+
+  function cutFocused(): string | undefined {
+    const data = new Map<string, string>();
+    const clipboardData = {
+      setData: (type: string, value: string) => data.set(type, value),
+      getData: (type: string) => data.get(type) ?? '',
+    };
+    act(() => {
+      fireEvent.cut(document.activeElement ?? document.body, { clipboardData });
+    });
+    return data.get('text/plain');
+  }
+
+  function sentCells(server: ReturnType<typeof editorServer>) {
+    return (server.last(operationsRoute)?.body as { change: { cells: unknown[] } }).change.cells;
+  }
+
+  it('does nothing from an old "move again" notice once its source has changed', async () => {
+    let calls = 0;
+    const { server, user } = await openGrid([{ row: 0, column: 0, content: '7' }], () => {
+      calls++;
+      if (calls === 1) {
+        return reply(operationResultSchema, {
+          version: 3,
+          rejected: [{ row: 4, column: 2, content: 'Тарасове', changedBy: 'Тарас' }],
+        });
+      }
+      return reply(operationResultSchema, { version: 2 + calls, rejected: [] });
+    });
+
+    const first = cutFocused();
+    await user.click(cellOf('C5'));
+    await user.paste(first ?? '');
+    const moveAgain = await screen.findByRole('button', { name: 'Перемістити ще раз' });
+
+    await user.click(cellOf('A1'));
+    const text = cutFocused();
+    await user.click(cellOf('D1'));
+    await user.paste(text ?? '');
+    await waitFor(() => expect(server.count(operationsRoute)).toBe(2));
+    await waitFor(() => expect(shownIn('D1')).toBe('7'));
+
+    await user.click(moveAgain);
+
+    expect(
+      await screen.findByText('Ці комірки вже змінилися, тому їх не переміщено ще раз.'),
+    ).toBeTruthy();
+    expect(server.count(operationsRoute)).toBe(2);
+    expect(shownIn('D1')).toBe('7');
+  });
+
+  it('moves again from the notice while the source is unchanged', async () => {
+    let calls = 0;
+    const { server, user } = await openGrid([{ row: 0, column: 0, content: '7' }], () => {
+      calls++;
+      if (calls === 1) {
+        return reply(operationResultSchema, {
+          version: 3,
+          rejected: [{ row: 4, column: 2, content: 'Тарасове', changedBy: 'Тарас' }],
+        });
+      }
+      return reply(operationResultSchema, { version: 2 + calls, rejected: [] });
+    });
+
+    const text = cutFocused();
+    await user.click(cellOf('C5'));
+    await user.paste(text ?? '');
+    await user.click(await screen.findByRole('button', { name: 'Перемістити ще раз' }));
+
+    await waitFor(() => expect(server.count(operationsRoute)).toBe(2));
+    expect(server.last(operationsRoute)?.body).toMatchObject({ allOrNothing: true });
+    expect(sentCells(server)).toEqual(
+      expect.arrayContaining([
+        { row: 4, column: 2, content: '7' },
+        { row: 0, column: 0, content: '' },
+      ]),
+    );
+  });
+
+  it('refuses a paste of 150,000 lines with a notice', async () => {
+    const { server, user } = await openGrid([]);
+
+    await user.paste(Array.from({ length: 150_000 }, (_, line) => `${line}`).join('\n'));
+
+    expect(
+      await screen.findByText(
+        'Вставлене не вміщається: у таблиці може бути щонайбільше 100 000 рядків.',
+      ),
+    ).toBeTruthy();
+    expect(server.count(operationsRoute)).toBe(0);
+  });
+
+  it('knows its own copy when the clipboard gives Windows line breaks', async () => {
+    const { server, user } = await openGrid([
+      { row: 0, column: 0, content: '7' },
+      { row: 1, column: 0, content: '=A1+1' },
+    ]);
+
+    await user.keyboard('{Shift>}{ArrowDown}{/Shift}');
+    const text = cutFocused() ?? '';
+    await user.click(cellOf('C5'));
+    await user.paste(`${text.replaceAll('\n', '\r\n')}\r\n`);
+
+    await waitFor(() => expect(server.count(operationsRoute)).toBe(1));
+    expect(server.last(operationsRoute)?.body).toMatchObject({ allOrNothing: true });
+    expect(sentCells(server)).toEqual(
+      expect.arrayContaining([
+        { row: 4, column: 2, content: '7' },
+        { row: 5, column: 2, content: '=C5+1' },
+        { row: 0, column: 0, content: '' },
+        { row: 1, column: 0, content: '' },
+      ]),
+    );
+  });
+
+  it('names the cell when pasted text is longer than a cell can hold', async () => {
+    const { server, user } = await openGrid([]);
+
+    await user.paste(`ok\t${'x'.repeat(2_001)}`);
+
+    expect(
+      await screen.findByText('Нічого не вставлено: текст для B1 довший за 2000 символів.'),
+    ).toBeTruthy();
+    expect(server.count(operationsRoute)).toBe(0);
+  });
+});

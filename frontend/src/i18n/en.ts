@@ -80,6 +80,9 @@ export const en: Texts = {
       PAST_LAST_COLUMN: 'This does not fit: the sheet ends at column Z.',
       PAST_LAST_ROW: 'This does not fit: a sheet can have at most 100,000 rows.',
       BROKEN_FORMULA: 'Nothing was pasted: the formula for {{address}} has a mistake.',
+      CONTENT_TOO_LONG:
+        'Nothing was pasted: the text for {{address}} is longer than 2,000 characters.',
+      MOVE_SOURCE_CHANGED: 'These cells have changed since, so they were not moved again.',
     },
     liveDown: 'Changes from other people are not arriving. Reconnecting…',
     peopleHere: 'Also in this sheet',

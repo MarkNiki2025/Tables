@@ -108,6 +108,7 @@ describe('conflicts', () => {
         cells: [{ row: 0, column: 1, yourContent: 'mine B1' }],
         changedBy: ['Taras'],
         moved: false,
+        operationId: expect.any(String) as string,
       },
     ]);
     await vi.waitFor(() => expect(sheet.getCell(0, 1)).toBe('his B1'));
@@ -172,6 +173,7 @@ describe('conflicts', () => {
         cells: [{ row: 0, column: 0, yourContent: 'typed meanwhile' }],
         changedBy: ['Taras'],
         moved: false,
+        operationId: expect.any(String) as string,
       },
     ]);
   });
@@ -244,6 +246,7 @@ describe('conflicts', () => {
       cells: [{ row: 0, column: 0, yourContent: 'mine' }],
       changedBy: ['Iryna'],
       moved: false,
+      operationId: expect.any(String) as string,
     });
   });
 });
@@ -632,7 +635,12 @@ describe('edits of many cells', () => {
     expect(server.cells()).toEqual([row0(0, 'a'), row0(1, 'his'), row0(2, 'c')]);
     expect(server.version).toBe(2);
     expect(conflicts).toEqual([
-      { cells: [{ row: 0, column: 1, yourContent: 'b' }], changedBy: ['Taras'], moved: false },
+      {
+        cells: [{ row: 0, column: 1, yourContent: 'b' }],
+        changedBy: ['Taras'],
+        moved: false,
+        operationId: expect.any(String) as string,
+      },
     ]);
     await vi.waitFor(() => expect(sheet.getCell(0, 1)).toBe('his'));
     expect(sheet.getCell(0, 0)).toBe('a');
@@ -670,7 +678,12 @@ describe('edits of many cells', () => {
     );
     expect(server.version).toBe(seen + 1);
     expect(conflicts).toEqual([
-      { cells: [{ row: 4, column: 2, yourContent: '7' }], changedBy: ['Taras'], moved: true },
+      {
+        cells: [{ row: 4, column: 2, yourContent: '7' }],
+        changedBy: ['Taras'],
+        moved: true,
+        operationId: expect.any(String) as string,
+      },
     ]);
     await vi.waitFor(() => expect(sheet.getCell(4, 2)).toBe('his C5'));
     expect(sheet.getCell(0, 0)).toBe('7');
