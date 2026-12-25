@@ -21,6 +21,7 @@ export function RemoteCursors({ presence, row, column }: RemoteCursorsProps) {
   const here = useSyncExternalStore(presence.subscribe, () => presence.cursorsAt(row, column));
   if (here.length === 0) return null;
   const labelled = here.filter((cursor) => cursor.labelled);
+  const nameInside = row === 0;
 
   return (
     <>
@@ -40,7 +41,12 @@ export function RemoteCursors({ presence, row, column }: RemoteCursorsProps) {
       {labelled.length > 0 && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute -top-2 right-0 z-5 flex -translate-y-1/2 gap-0.5"
+          data-remote-name={nameInside ? 'inside' : 'above'}
+          className={
+            nameInside
+              ? 'pointer-events-none absolute top-0.5 right-0.5 z-5 flex gap-0.5'
+              : 'pointer-events-none absolute -top-2 right-0 z-5 flex -translate-y-1/2 gap-0.5'
+          }
         >
           {labelled.map(({ participant }) => (
             <span

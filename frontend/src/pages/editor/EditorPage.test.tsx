@@ -516,6 +516,45 @@ describe('sheet editor', () => {
     ]);
   });
 
+  it('keeps telling the others the selection while the formula bar is used', async () => {
+    editorServer(sheet, nextVersions());
+    const user = openApp(editorPath);
+    await screen.findByRole('grid', { name: 'Бюджет' });
+    const live = latestFakeLive();
+    live.join(3);
+
+    await user.click(cellOf('B2'));
+    await user.click(screen.getByRole('textbox', { name: 'Вміст комірки' }));
+    expect(live.selections.at(-1)).toEqual({
+      from: { row: 1, column: 1 },
+      to: { row: 1, column: 1 },
+    });
+
+    await user.click(screen.getByRole('link', { name: 'До списку таблиць' }));
+    expect(live.selections.at(-1)).toBeNull();
+  });
+
+  it('shows the name of a range that starts in the first row inside its cell', async () => {
+    editorServer(sheet, nextVersions());
+    openApp(editorPath);
+    await screen.findByRole('grid', { name: 'Бюджет' });
+    const live = latestFakeLive();
+    live.join(3);
+
+    act(() =>
+      live.showPresence([
+        {
+          ...taras({ row: 0, column: 0 }),
+          selection: { from: { row: 0, column: 0 }, to: { row: 999, column: 25 } },
+        },
+      ]),
+    );
+
+    expect(cellOf('A1').querySelector('[data-remote-name]')?.getAttribute('data-remote-name')).toBe(
+      'inside',
+    );
+  });
+
   it('tells the others the selected range with its top left cell first', async () => {
     editorServer(sheet, nextVersions());
     const user = openApp(editorPath);

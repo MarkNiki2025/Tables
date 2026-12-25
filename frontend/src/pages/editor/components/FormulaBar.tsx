@@ -45,6 +45,7 @@ export function FormulaBar({ grid }: { grid: Grid }) {
         readOnly={!grid.canEdit()}
         maxLength={CONTENT_MAX_LENGTH}
         onFocus={() => {
+          grid.shareSelection(true);
           selection.setWantsFocus(false);
           grid.startEditingInBar();
         }}
@@ -57,6 +58,8 @@ export function FormulaBar({ grid }: { grid: Grid }) {
           const next = event.relatedTarget;
           const intoCell = next instanceof Element && next.closest('[data-cell]') !== null;
           if (!intoCell) grid.save();
+          const intoGrid = next instanceof Element && next.closest('[data-grid-viewport]') !== null;
+          if (!intoGrid) grid.shareSelection(false);
         }}
         className="min-w-0 flex-1 bg-surface px-2 py-2 outline-none"
       />

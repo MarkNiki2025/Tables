@@ -81,6 +81,7 @@ test('a clicked cell in column A is not hidden behind the row numbers', async ({
 test('another person sees a selected range change and go away', async ({ sharedSheet }) => {
   const { olena, taras } = sharedSheet;
 
+  await expect(olena.peopleHere()).toContainText('Taras');
   await olena.dragBetween('B2', 'D5');
   await expect.poll(() => taras.othersSelectedCells()).toBe(12);
   await expect(taras.cursorOf('Olena', 'B2')).toBeVisible();
