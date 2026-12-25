@@ -3,12 +3,22 @@ import { currentAccessToken, refreshSession } from '@entities/http';
 import { fetchMissedOperations, fetchSheet, sendOperation } from '@entities/sheet/api';
 import { createCalculation } from '@/sheet/calculation';
 import { createLiveConnection } from '@/sheet/liveConnection';
-import { createOpenSheet, type Conflict, type OpenSheet } from '@/sheet/openSheet';
+import {
+  createOpenSheet,
+  type Conflict,
+  type OpenSheet,
+  type StructureRefused,
+} from '@/sheet/openSheet';
 
 const RETRY_DELAY_MS = 2000;
 
-export function useOpenSheet(sheetId: string, onConflict: (conflict: Conflict) => void): OpenSheet {
+export function useOpenSheet(
+  sheetId: string,
+  onConflict: (conflict: Conflict) => void,
+  onStructureRefused: (refused: StructureRefused) => void,
+): OpenSheet {
   const reportConflict = useEffectEvent(onConflict);
+  const reportStructureRefused = useEffectEvent(onStructureRefused);
 
   const sheet = useMemo(
     () =>
@@ -23,6 +33,7 @@ export function useOpenSheet(sheetId: string, onConflict: (conflict: Conflict) =
           retryDelayMs: RETRY_DELAY_MS,
         }),
         onConflict: (conflict) => reportConflict(conflict),
+        onStructureRefused: (refused) => reportStructureRefused(refused),
         calculation: createCalculation(),
         retryDelayMs: RETRY_DELAY_MS,
       }),

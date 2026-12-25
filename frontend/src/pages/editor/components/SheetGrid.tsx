@@ -22,11 +22,14 @@ import { cellPositionOf, useRangeDrag } from '@pages/editor/hooks/useRangeDrag';
 import { isFormulaBar } from './CellInput';
 import { revealCell } from './revealCell';
 import { SheetCell } from './SheetCell';
+import { StructureMenu, type MenuPlace } from './StructureMenu';
+import { contains } from '@/sheet/selection';
 
 interface SheetGridProps {
   grid: Grid;
   rowCount: number;
   label: string;
+  offline: boolean;
 }
 
 const ROW_HEIGHT = 36;
@@ -42,13 +45,14 @@ function Spacer({ height }: { height: number }) {
   );
 }
 
-export function SheetGrid({ grid, rowCount, label }: SheetGridProps) {
+export function SheetGrid({ grid, rowCount, label, offline }: SheetGridProps) {
   const { selection, editor } = grid;
   const viewport = useRef<HTMLDivElement>(null);
   const activeRow = useSyncExternalStore(selection.subscribe, () => selection.active().row);
   const revealRequest = useSyncExternalStore(selection.subscribe, selection.revealRequest);
   const editedRow = useSyncExternalStore(editor.subscribe, () => editor.current()?.row ?? null);
   const [scrolledRowCount, setScrolledRowCount] = useState(0);
+  const [menuAt, setMenuAt] = useState<MenuPlace | null>(null);
   const shownRowCount = Math.max(rowCount, scrolledRowCount);
 
   const keepActiveRow = useCallback(
@@ -103,7 +107,14 @@ export function SheetGrid({ grid, rowCount, label }: SheetGridProps) {
 
   const rowsPerPage = () =>
     Math.max(1, Math.floor((viewport.current?.clientHeight ?? 0) / ROW_HEIGHT) - 1);
-  const handleKey = useGridKeyboard(grid, rowsPerPage);
+  const openMenuAtActiveCell = () => {
+    if (!grid.canEdit()) return;
+    const { row, column } = selection.active();
+    const cell = viewport.current?.querySelector(`td[data-cell="${row}:${column}"]`);
+    const box = cell?.getBoundingClientRect();
+    setMenuAt(box ? { x: box.left, y: box.bottom } : { x: 0, y: 0 });
+  };
+  const handleKey = useGridKeyboard(grid, rowsPerPage, openMenuAtActiveCell);
   const startDrag = useRangeDrag(grid, viewport);
   const clipboard = useClipboard(grid);
 
@@ -174,6 +185,15 @@ export function SheetGrid({ grid, rowCount, label }: SheetGridProps) {
           onKeyDown={handleKey}
           {...clipboard}
           onMouseDown={startDrag}
+          onContextMenu={(event) => {
+            const position = cellPositionOf(event.target);
+            if (!position || !grid.canEdit()) return;
+            if (editor.isEditing(position.row, position.column)) return;
+            event.preventDefault();
+            if (editor.current() && grid.save()) return;
+            if (!contains(selection.range(), position.row, position.column)) grid.moveTo(position);
+            setMenuAt({ x: event.clientX, y: event.clientY });
+          }}
           onDoubleClick={(event) => {
             if (!editor.current() && cellPositionOf(event.target)) grid.startEditing('changing');
           }}
@@ -181,6 +201,17 @@ export function SheetGrid({ grid, rowCount, label }: SheetGridProps) {
           {rows}
         </tbody>
       </table>
+      {menuAt && (
+        <StructureMenu
+          grid={grid}
+          at={menuAt}
+          offline={offline}
+          onClose={() => {
+            setMenuAt(null);
+            grid.focusActive();
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -670,6 +670,7 @@ describe('calculation', () => {
         fetchMissed: (after) => Promise.resolve(server.fetchMissed(after)),
         live,
         onConflict: () => {},
+        onStructureRefused: () => {},
         calculation: createCalculation(),
         retryDelayMs: 0,
       });
@@ -1047,6 +1048,38 @@ describe('inserted and deleted rows', () => {
     expect(sheet.getCell(6, 0)).toBe('');
   });
 
+  it('keeps its own edit marks in place when a row arrives live while it reloads', async () => {
+    let fetches = 0;
+    let pushLive = () => {};
+    const { server, sheet, live, sendAll } = await openSheet({
+      fetchMissed: (sheetServer) => (after) => {
+        fetches++;
+        const missed = { ...sheetServer.fetchMissed(after), operations: [] };
+        if (fetches === 1) sheetServer.changeStructureBy('Taras', insertRows(0));
+        if (fetches === 2) {
+          sheetServer.changeStructureBy('Taras', insertRows(0));
+          pushLive();
+        }
+        return Promise.resolve(missed);
+      },
+    });
+    const pushed: LoggedOperation[] = [];
+    server.onAccepted((operation) => pushed.push(operation));
+    pushLive = () => {
+      for (const operation of pushed.splice(0)) live.push(operation);
+    };
+    sheet.edit(4, 0, 'mine');
+    await sendAll();
+    server.changeStructureBy('Taras', insertRows(0, 2));
+    pushed.splice(0);
+
+    live.join(server.version);
+    await vi.waitFor(() => expect(sheet.getVersion()).toBe(4));
+
+    expect(sheet.getCell(8, 0)).toBe('mine');
+    expect(sheet.editedSince(8, 0, 0)).toBe(true);
+  });
+
   it('remembers its own edits at their new address, so restore skips them there', async () => {
     const { server, sheet, sendAll, pushAll } = await openSheet();
     sheet.edit(4, 0, 'mine');
@@ -1074,29 +1107,78 @@ describe('inserted and deleted rows', () => {
     expect(sheet.getView().header?.rowCount).toBe(1001);
   });
 
+  function deleteAnyway(sheet: ReturnType<typeof createOpenSheet>, refused: StructureRefused) {
+    if (!refused.retry) throw new Error('no retry offered');
+    const { change, version } = refused.retry;
+    sheet.changeStructure(change, { baseVersion: version, addressedAt: version });
+  }
+
   it('reports a delete refused for an unseen change and deletes it when asked again', async () => {
-    const { server, sheet, structureRefusals, sendAll, pushAll } = await openSheet();
+    const { server, sheet, structureRefusals, sendAll } = await openSheet();
     server.editBy('Taras', { row: 4, column: 0, content: 'his' });
 
     sheet.changeStructure(deleteRows(4));
     await sendAll();
 
+    await vi.waitFor(() => expect(structureRefusals).toHaveLength(1));
     expect(structureRefusals).toEqual([
       {
         refusal: { code: 'CHANGED_MEANWHILE', changedBy: ['Taras'] },
         change: deleteRows(4),
-        addressedAt: 0,
-        version: 1,
+        retry: { change: deleteRows(4), version: 1 },
       },
     ]);
-    const [{ change, addressedAt, version }] = structureRefusals as [StructureRefused];
-    pushAll();
-    sheet.changeStructure(change, { baseVersion: version, addressedAt });
+    deleteAnyway(sheet, structureRefusals[0] as StructureRefused);
     await sendAll();
 
     await vi.waitFor(() => expect(sheet.getVersion()).toBe(2));
     expect(server.cells()).toEqual([]);
     expect(sheet.getCell(4, 0)).toBe('');
+  });
+
+  it('offers to delete a range split by an insert with the inserted rows and deletes it at once', async () => {
+    const { server, sheet, structureRefusals, sendAll } = await openSheet();
+    server.editBy('Taras', { row: 7, column: 0, content: 'below' });
+    sheet.changeStructure(deleteRows(4, 2));
+    server.changeStructureBy('Taras', insertRows(5, 3));
+
+    await sendAll();
+    await vi.waitFor(() => expect(structureRefusals).toHaveLength(1));
+
+    expect(structureRefusals[0]?.retry).toEqual({ change: deleteRows(4, 5), version: 2 });
+    deleteAnyway(sheet, structureRefusals[0] as StructureRefused);
+    await sendAll();
+
+    await vi.waitFor(() => expect(sheet.getVersion()).toBe(3));
+    expect(structureRefusals).toHaveLength(1);
+    expect(server.cells()).toEqual([{ row: 5, column: 0, content: 'below' }]);
+    expect(sheet.getCell(5, 0)).toBe('below');
+    expect(sheet.getView().header?.rowCount).toBe(server.load().rowCount);
+  });
+
+  it('refuses again for text typed into the inserted row after the notice, then deletes all the rows', async () => {
+    const { server, sheet, structureRefusals, sendAll } = await openSheet();
+    sheet.changeStructure(deleteRows(4, 2));
+    server.changeStructureBy('Taras', insertRows(5, 1));
+    await sendAll();
+    await vi.waitFor(() => expect(structureRefusals).toHaveLength(1));
+    server.editBy('Taras', { row: 5, column: 0, content: 'typed later' });
+
+    deleteAnyway(sheet, structureRefusals[0] as StructureRefused);
+    await sendAll();
+    await vi.waitFor(() => expect(structureRefusals).toHaveLength(2));
+
+    expect(structureRefusals[1]).toEqual({
+      refusal: { code: 'CHANGED_MEANWHILE', changedBy: ['Taras'] },
+      change: deleteRows(4, 3),
+      retry: { change: deleteRows(4, 3), version: 2 },
+    });
+    deleteAnyway(sheet, structureRefusals[1] as StructureRefused);
+    await sendAll();
+
+    await vi.waitFor(() => expect(sheet.getVersion()).toBe(3));
+    expect(server.cells()).toEqual([]);
+    expect(sheet.getView().header?.rowCount).toBe(server.load().rowCount);
   });
 
   it('re-addresses an edit that missed too many structure changes and sends it again', async () => {

@@ -19,7 +19,11 @@ export interface CellEditor {
   current: () => OpenEditor | null;
   isEditing: (row: number, column: number) => boolean;
   open: (editor: Omit<OpenEditor, 'problem'>) => void;
-  update: (changes: Partial<Pick<OpenEditor, 'draft' | 'problem' | 'place'>>) => void;
+  update: (
+    changes: Partial<
+      Pick<OpenEditor, 'row' | 'column' | 'draft' | 'openedDraft' | 'problem' | 'place'>
+    >,
+  ) => void;
   close: () => void;
 }
 

@@ -11,7 +11,14 @@ import type {
   StructureRefusal,
 } from '@gridly/shared/contracts';
 import type { CellValue } from '@gridly/shared/calc';
-import { CHANGED_CELLS_MAX, grownRowCount, positionAfter } from '@gridly/shared/document';
+import {
+  CHANGED_CELLS_MAX,
+  grownRowCount,
+  isInsert,
+  linesAfter,
+  positionAfter,
+  type Lines,
+} from '@gridly/shared/document';
 import { errorCodeOf } from '@entities/http';
 import { addressOf, keyOf } from './cellKey';
 import { createCellValues } from './cellValues';
@@ -69,11 +76,15 @@ export interface CellEdit {
 
 export type EditRefusal = 'TOO_MANY_CELLS' | 'REQUEST_TOO_LARGE';
 
+export interface StructureRetry {
+  change: StructureChange;
+  version: number;
+}
+
 export interface StructureRefused {
   refusal: StructureRefusal;
   change: StructureChange;
-  addressedAt: number;
-  version: number;
+  retry: StructureRetry | null;
 }
 
 export interface StructureSeen {
@@ -87,7 +98,7 @@ export interface OpenSheetDependencies {
   fetchMissed: (after: number) => Promise<MissedOperations>;
   live: LiveConnection;
   onConflict: (conflict: Conflict) => void;
-  onStructureRefused?: (refused: StructureRefused) => void;
+  onStructureRefused: (refused: StructureRefused) => void;
   calculation: Calculation;
   retryDelayMs: number;
 }
@@ -110,6 +121,7 @@ export interface OpenSheet {
   contentKeys: () => Iterable<string>;
   restore: (conflict: Conflict) => EditRefusal | null;
   changeStructure: (change: StructureChange, seen?: StructureSeen) => boolean;
+  onStructureChange: (listener: (saved: SavedStructureChange) => void) => () => void;
   editedSince: (row: number, column: number, ownEdit: number) => boolean;
   isWaiting: (operationId: string) => boolean;
   select: (selection: Selection | null) => void;
@@ -189,7 +201,7 @@ export function createOpenSheet({
   fetchMissed,
   live,
   onConflict,
-  onStructureRefused = () => {},
+  onStructureRefused,
   calculation,
   retryDelayMs,
 }: OpenSheetDependencies): OpenSheet {
@@ -205,11 +217,9 @@ export function createOpenSheet({
   let ownEdits = 0;
   let ownEditAt = new Map<string, number>();
 
-  let ownStateShiftedThrough = 0;
+  const structureListeners = new Set<(saved: SavedStructureChange) => void>();
 
   function shiftOwnState({ version, change }: SavedStructureChange) {
-    if (version <= ownStateShiftedThrough) return;
-    ownStateShiftedThrough = version;
     edits.shift(change);
     const shiftedEditAt = new Map<string, number>();
     for (const [key, ownEdit] of ownEditAt) {
@@ -217,6 +227,7 @@ export function createOpenSheet({
       if (moved) shiftedEditAt.set(keyOf(moved.row, moved.column), ownEdit);
     }
     ownEditAt = shiftedEditAt;
+    for (const listener of structureListeners) listener({ version, change });
   }
 
   function editedSince(row: number, column: number, ownEdit: number): boolean {
@@ -279,7 +290,10 @@ export function createOpenSheet({
 
   async function reload() {
     const sheet = await load();
-    if (stopped) return;
+    if (!stopped) showReloaded(sheet);
+  }
+
+  function showReloaded(sheet: SheetContent) {
     meta = { id: sheet.id, name: sheet.name, role: sheet.role };
     const changed = new Set<string>();
     server.reset(sheet, changed);
@@ -289,13 +303,16 @@ export function createOpenSheet({
 
   async function reloadAfterAbsence(missed: MissedOperations) {
     const before = server.version;
-    await reload();
+    const sheet = await load();
     let known = missed;
-    while (!stopped && known.version < server.version) known = await fetchMissed(before);
+    while (!stopped && known.version < sheet.version) known = await fetchMissed(before);
+    if (stopped) return;
     server.rememberStructureChanges(known.structureChanges);
-    for (const saved of known.structureChanges) {
-      if (saved.version > before && saved.version <= server.version) shiftOwnState(saved);
-    }
+    const skipped = known.structureChanges
+      .filter(({ version }) => version > before && version <= sheet.version)
+      .sort((first, second) => first.version - second.version);
+    for (const saved of skipped) shiftOwnState(saved);
+    showReloaded(sheet);
     edits.redraw();
     publish();
   }
@@ -342,6 +359,37 @@ export function createOpenSheet({
     } while (catchUpAgain && !stopped);
   }
 
+  function retryOf(
+    change: StructureChange,
+    addressedAt: number,
+    version: number,
+  ): StructureRetry | null {
+    if (isInsert(change) || server.version < version) return null;
+    let lines: Lines | null = { first: change.at, last: change.at + change.count - 1 };
+    for (const saved of server.structureChangesAfter(addressedAt)) {
+      if (saved.version > version) break;
+      lines = linesAfter(saved.change, lines);
+      if (!lines) return null;
+    }
+    return {
+      change: { type: change.type, at: lines.first, count: lines.last - lines.first + 1 },
+      version,
+    };
+  }
+
+  async function reportStructureRefusal(
+    refusal: StructureRefusal,
+    change: StructureChange,
+    addressedAt: number,
+    version: number,
+  ) {
+    if (refusal.code === 'CHANGED_MEANWHILE' && server.version < version) await catchUp();
+    if (stopped) return;
+    const retry =
+      refusal.code === 'CHANGED_MEANWHILE' ? retryOf(change, addressedAt, version) : null;
+    onStructureRefused({ refusal, change, retry });
+  }
+
   function settleStructure(
     { addressedAt }: QueuedEdit,
     change: StructureChange,
@@ -349,10 +397,9 @@ export function createOpenSheet({
   ) {
     edits.settleFirst(result);
     publish();
-    if (result.version > server.version) void catchUp();
     if (result.refusal) {
-      onStructureRefused({ refusal: result.refusal, change, addressedAt, version: result.version });
-    }
+      void reportStructureRefusal(result.refusal, change, addressedAt, result.version);
+    } else if (result.version > server.version) void catchUp();
   }
 
   function settle(edit: QueuedEdit, result: OperationResult) {
@@ -393,12 +440,12 @@ export function createOpenSheet({
     publish();
     if (lost.length > 0) onConflict(conflictOf(lost, outdated, ownEdits));
     if (refusal && outdated.structure) {
-      onStructureRefused({
+      void reportStructureRefusal(
         refusal,
-        change: outdated.structure.change,
-        addressedAt: outdated.addressedAt,
-        version: server.version,
-      });
+        outdated.structure.change,
+        outdated.addressedAt,
+        server.version,
+      );
     }
   }
 
@@ -564,6 +611,12 @@ export function createOpenSheet({
     edit,
     editCells,
     changeStructure,
+    onStructureChange(listener) {
+      structureListeners.add(listener);
+      return () => {
+        structureListeners.delete(listener);
+      };
+    },
     contentKeys: allKeys,
     isWaiting: (operationId) => edits.isWaiting(operationId),
     editedSince,

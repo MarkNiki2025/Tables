@@ -73,9 +73,12 @@ function connectClient(name: string, server: TestSheetServer, random: () => numb
       const reported = client.reportedConflicts.get(conflict.operationId) ?? [];
       client.reportedConflicts.set(conflict.operationId, [...reported, conflict]);
     },
-    onStructureRefused: ({ refusal, change, addressedAt, version }) => {
-      if (refusal.code !== 'CHANGED_MEANWHILE' || random() < 0.2) return;
-      sheet.changeStructure(change, { baseVersion: version, addressedAt });
+    onStructureRefused: ({ retry }) => {
+      if (!retry || random() < 0.2) return;
+      sheet.changeStructure(retry.change, {
+        baseVersion: retry.version,
+        addressedAt: retry.version,
+      });
     },
     calculation: createCalculation(),
     retryDelayMs: 1,

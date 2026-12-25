@@ -1,6 +1,8 @@
-import { CONTENT_MAX_LENGTH } from '@gridly/shared/document';
+import type { StructureChange } from '@gridly/shared/contracts';
+import { CONTENT_MAX_LENGTH, positionAfter } from '@gridly/shared/document';
 import { localeSchema, type Locale } from '@gridly/shared/contracts';
 import {
+  followStructureChange,
   parseFormula,
   toCanonicalContent,
   toLocalContent,
@@ -32,10 +34,18 @@ import {
   type CellRange,
   type SheetSelection,
 } from '@/sheet/selection';
+import { rangeAfter } from '@/sheet/structureShift';
 
 export interface GridRefusal {
-  code: EditRefusal | PasteRefusal | 'BROKEN_FORMULA' | 'CONTENT_TOO_LONG' | 'MOVE_SOURCE_CHANGED';
+  code:
+    | EditRefusal
+    | PasteRefusal
+    | 'BROKEN_FORMULA'
+    | 'CONTENT_TOO_LONG'
+    | 'MOVE_SOURCE_CHANGED'
+    | 'EDITED_CELL_DELETED';
   address?: string;
+  text?: string;
 }
 
 interface RememberedCopy {
@@ -53,7 +63,7 @@ function sameText(copied: string, pasted: string): boolean {
 }
 
 interface RefusableMove {
-  source: CellRange;
+  source: CellRange | null;
   to: CellPosition;
   contents: string[][];
 }
@@ -82,6 +92,7 @@ export interface Grid {
   moveAgain: (operationId: string) => void;
   keepRefusedMove: (operationId: string) => void;
   shareSelection: (shared: boolean) => void;
+  changeStructure: (change: StructureChange) => void;
 }
 
 export function localeOf(language: string): Locale {
@@ -103,6 +114,29 @@ function filledCells(sheet: OpenSheet): FilledCell[] {
     if (content !== '') cells.set(key, { row, column, content });
   }
   return [...cells.values()];
+}
+
+function followBlock(block: string[][], change: StructureChange): string[][] {
+  return block.map((row) => row.map((content) => followStructureChange(content, change)));
+}
+
+function followMove(move: RefusableMove, change: StructureChange): RefusableMove {
+  return {
+    source: move.source && rangeAfter(change, move.source),
+    to: positionAfter(change, move.to) ?? move.to,
+    contents: followBlock(move.contents, change),
+  };
+}
+
+function followCopy(copy: RememberedCopy, change: StructureChange): RememberedCopy | null {
+  const cut = copy.cut && rangeAfter(change, copy.cut);
+  if (copy.cut && !cut) return null;
+  return {
+    ...copy,
+    block: followBlock(copy.block, change),
+    origin: positionAfter(change, copy.origin) ?? copy.origin,
+    cut,
+  };
 }
 
 function brokenFormulaIn(cells: Pasted['cells']): string | null {
@@ -145,6 +179,47 @@ export function useGrid(
       sheet.select({ from: { row: top, column: left }, to: { row: bottom, column: right } });
     }
     selection.subscribe(sendSelection);
+
+    function followDraft(draft: string, change: StructureChange): string {
+      const typed = toCanonicalContent(draft, currentLocale());
+      if (problemOf(typed)) return draft;
+      return toLocalContent(followStructureChange(typed, change), currentLocale());
+    }
+
+    function followEditor(change: StructureChange) {
+      const open = editor.current();
+      if (!open) return;
+      const moved = positionAfter(change, open);
+      if (!moved) {
+        editor.close();
+        refuse({
+          code: 'EDITED_CELL_DELETED',
+          address: cellAddress(open.row, open.column),
+          text: open.draft,
+        });
+        return;
+      }
+      editor.update({
+        row: moved.row,
+        column: moved.column,
+        draft: followDraft(open.draft, change),
+        openedDraft: followDraft(open.openedDraft, change),
+      });
+    }
+
+    function followMoves(moves: Map<string, RefusableMove>, change: StructureChange) {
+      for (const [operationId, refusable] of moves) {
+        moves.set(operationId, followMove(refusable, change));
+      }
+    }
+
+    sheet.onStructureChange(({ change }) => {
+      followEditor(change);
+      remembered = remembered && followCopy(remembered, change);
+      followMoves(waitingMoves, change);
+      followMoves(refusedMoves, change);
+      selection.follow(change, rowCount);
+    });
 
     const localContentAt = (row: number, column: number) =>
       toLocalContent(sheet.getCell(row, column), currentLocale());
@@ -332,6 +407,9 @@ export function useGrid(
         selection.setCut(null);
         return true;
       },
+      changeStructure(change) {
+        if (canEdit()) sheet.changeStructure(change);
+      },
       shareSelection(shared) {
         sharing = shared;
         if (shared) sendSelection();
@@ -346,12 +424,13 @@ export function useGrid(
         const refused = refusedMoves.get(operationId);
         refusedMoves.delete(operationId);
         if (!refused || !canEdit()) return;
-        const now = readBlock(refused.source, sheet.getCell);
-        if (JSON.stringify(now) !== JSON.stringify(refused.contents)) {
+        const { source } = refused;
+        const now = source && readBlock(source, sheet.getCell);
+        if (!source || JSON.stringify(now) !== JSON.stringify(refused.contents)) {
           refuse({ code: 'MOVE_SOURCE_CHANGED' });
           return;
         }
-        move(refused.source, refused.to);
+        move(source, refused.to);
       },
     };
   });

@@ -72,7 +72,7 @@ export class Person {
   async startTyping(address: string, text: string): Promise<Locator> {
     await this.cell(address).click();
     await this.cell(address).press('Enter');
-    const editor = this.page.getByRole('textbox', { name: `Комірка ${address}`, exact: true });
+    const editor = this.cellEditor(address);
     await editor.fill(text);
     return editor;
   }
@@ -215,6 +215,18 @@ export class Person {
 
   button(name: string): Locator {
     return this.page.getByRole('button', { name });
+  }
+
+  cellEditor(address: string): Locator {
+    return this.page.getByRole('textbox', { name: `Комірка ${address}`, exact: true });
+  }
+
+  menuItem(name: string): Locator {
+    return this.page.getByRole('menuitem', { name, exact: true });
+  }
+
+  async openCellMenu(address: string): Promise<void> {
+    await this.cell(address).click({ button: 'right' });
   }
 
   async goOffline(): Promise<void> {
