@@ -81,6 +81,7 @@ export interface OpenSheet {
   ) => EditRefusal | null;
   contentKeys: () => Iterable<string>;
   restore: (conflict: Conflict) => void;
+  isWaiting: (operationId: string) => boolean;
   select: (selection: Selection | null) => void;
   dispose: () => void;
 }
@@ -412,6 +413,7 @@ export function createOpenSheet({
     edit,
     editCells,
     contentKeys: allKeys,
+    isWaiting: (operationId) => edits.isWaiting(operationId),
     restore: ({ cells }) => {
       editCells(
         cells.map(({ row, column, yourContent }) => ({ row, column, content: yourContent })),

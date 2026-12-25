@@ -952,7 +952,10 @@ describe('copy, cut and paste', () => {
 });
 
 describe('paste safety', () => {
-  async function openGrid(cells: SheetContent['cells'], operate = nextVersions()) {
+  async function openGrid(
+    cells: SheetContent['cells'],
+    operate: Parameters<typeof editorServer>[1] = nextVersions(),
+  ) {
     const server = editorServer(() => sheet({ cells }), operate);
     const user = openApp(editorPath);
     await screen.findByRole('grid', { name: 'Бюджет' });
@@ -1034,6 +1037,48 @@ describe('paste safety', () => {
       expect.arrayContaining([
         { row: 4, column: 2, content: '7' },
         { row: 0, column: 0, content: '' },
+      ]),
+    );
+  });
+
+  it('keeps a restore for every conflict that arrives one after another', async () => {
+    let calls = 0;
+    const { server, user } = await openGrid([], (request) => {
+      calls++;
+      const body = request.body as { change: { cells: { row: number; column: number }[] } };
+      if (calls > 2) return reply(operationResultSchema, { version: 2 + calls, rejected: [] });
+      return reply(operationResultSchema, {
+        version: 2 + calls,
+        rejected: body.change.cells.map(({ row, column }) => ({
+          row,
+          column,
+          content: 'Тарасове',
+          changedBy: 'Тарас',
+        })),
+      });
+    });
+
+    await user.paste('мій 1');
+    await user.click(cellOf('A2'));
+    await user.paste('мій 2');
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: 'Відновити моє значення' })).toHaveLength(2),
+    );
+
+    for (const restore of screen.getAllByRole('button', { name: 'Відновити моє значення' })) {
+      await user.click(restore);
+      expect(document.activeElement).toBe(cellOf('A2'));
+    }
+
+    await waitFor(() => expect(server.count(operationsRoute)).toBe(4));
+    const restored = server.requests
+      .filter(({ route }) => route === operationsRoute)
+      .slice(2)
+      .flatMap((request) => (request.body as { change: { cells: unknown[] } }).change.cells);
+    expect(restored).toEqual(
+      expect.arrayContaining([
+        { row: 0, column: 0, content: 'мій 1' },
+        { row: 1, column: 0, content: 'мій 2' },
       ]),
     );
   });

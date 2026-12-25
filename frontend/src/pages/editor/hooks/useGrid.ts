@@ -52,6 +52,12 @@ function sameText(copied: string, pasted: string): boolean {
   return normalized === copied || normalized === `${copied}\n`;
 }
 
+interface RefusableMove {
+  source: CellRange;
+  to: CellPosition;
+  contents: string[][];
+}
+
 export interface Grid {
   sheet: OpenSheet;
   selection: SheetSelection;
@@ -74,6 +80,7 @@ export interface Grid {
   paste: (text: string) => void;
   cancelCut: () => boolean;
   moveAgain: (operationId: string) => void;
+  keepRefusedMove: (operationId: string) => void;
   shareSelection: (shared: boolean) => void;
 }
 
@@ -122,7 +129,14 @@ export function useGrid(
     const editor = createCellEditor();
     let rowCount = 1;
     let remembered: RememberedCopy | null = null;
-    const moves = new Map<string, { source: CellRange; to: CellPosition; contents: string[][] }>();
+    const waitingMoves = new Map<string, RefusableMove>();
+    const refusedMoves = new Map<string, RefusableMove>();
+
+    function forgetAnsweredMoves() {
+      for (const operationId of waitingMoves.keys()) {
+        if (!sheet.isWaiting(operationId)) waitingMoves.delete(operationId);
+      }
+    }
     let sharing = false;
 
     function sendSelection() {
@@ -228,7 +242,8 @@ export function useGrid(
       const operationId = crypto.randomUUID();
       const contents = readBlock(source, sheet.getCell);
       const moved = write(movedCells(source, to, filledCells(sheet)), true, operationId);
-      if (moved) moves.set(operationId, { source, to, contents });
+      forgetAnsweredMoves();
+      if (moved) waitingMoves.set(operationId, { source, to, contents });
       return moved;
     }
 
@@ -322,9 +337,14 @@ export function useGrid(
         if (shared) sendSelection();
         else sheet.select(null);
       },
+      keepRefusedMove(operationId) {
+        const refused = waitingMoves.get(operationId);
+        if (refused) refusedMoves.set(operationId, refused);
+        forgetAnsweredMoves();
+      },
       moveAgain(operationId) {
-        const refused = moves.get(operationId);
-        moves.delete(operationId);
+        const refused = refusedMoves.get(operationId);
+        refusedMoves.delete(operationId);
         if (!refused || !canEdit()) return;
         const now = readBlock(refused.source, sheet.getCell);
         if (JSON.stringify(now) !== JSON.stringify(refused.contents)) {

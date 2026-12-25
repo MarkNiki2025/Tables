@@ -26,14 +26,27 @@ export function EditorPage() {
       ? t('editor.conflict', { author })
       : t('editor.conflictMany', { author, count: cells.length });
   };
-  const sheet = useOpenSheet(id, (conflict) =>
+  const sheet = useOpenSheet(id, (conflict) => {
+    if (conflict.moved) grid.keepRefusedMove(conflict.operationId);
     showToast(
       conflictText(conflict),
       conflict.moved
-        ? { label: t('editor.moveAgain'), onSelect: () => grid.moveAgain(conflict.operationId) }
-        : { label: t('editor.restore'), onSelect: () => sheet.restore(conflict) },
-    ),
-  );
+        ? {
+            label: t('editor.moveAgain'),
+            onSelect: () => {
+              grid.focusActive();
+              grid.moveAgain(conflict.operationId);
+            },
+          }
+        : {
+            label: t('editor.restore'),
+            onSelect: () => {
+              grid.focusActive();
+              sheet.restore(conflict);
+            },
+          },
+    );
+  });
   const view = useSyncExternalStore(sheet.subscribe, sheet.getView);
   const { header } = view;
   const grid = useGrid(sheet, header !== null && header.role !== 'VIEWER', (refusal) =>

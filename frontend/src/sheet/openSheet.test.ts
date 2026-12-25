@@ -651,6 +651,17 @@ describe('edits of many cells', () => {
     expect(server.contentOf(0, 1)).toBe('b');
   });
 
+  it('tells whether an operation still waits for its answer', async () => {
+    const { sheet, sendAll } = await openSheet();
+
+    sheet.editCells([row0(0, '7')], true, 'move-1');
+    expect(sheet.isWaiting('move-1')).toBe(true);
+    expect(sheet.isWaiting('move-2')).toBe(false);
+    await sendAll();
+
+    expect(sheet.isWaiting('move-1')).toBe(false);
+  });
+
   it('changes nothing when a cell of a move was changed by someone else', async () => {
     const { server, sheet, conflicts, sendAll } = await openSheet();
     sheet.editCells([row0(0, '7'), row0(5, '=A1')]);
