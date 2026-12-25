@@ -7,7 +7,6 @@ import { SheetGrid } from './components/SheetGrid';
 import { useDelayedFlag } from './hooks/useDelayedFlag';
 import { useOpenSheet } from './hooks/useOpenSheet';
 
-const VISIBLE_ROW_COUNT = 50;
 const SAVING_NOTICE_DELAY_MS = 1000;
 
 export function EditorPage() {
@@ -42,7 +41,6 @@ export function EditorPage() {
     );
   }
 
-  const visibleRows = Math.min(header.rowCount, VISIBLE_ROW_COUNT);
   const saving = view.offline ? t('editor.offline') : slowSave ? t('editor.saving') : '';
 
   return (
@@ -64,13 +62,10 @@ export function EditorPage() {
       {view.calculationStopped && <p role="alert">{t('editor.calculationStopped')}</p>}
       <SheetGrid
         sheet={sheet}
-        rowCount={visibleRows}
+        rowCount={header.rowCount}
         editable={header.role !== 'VIEWER'}
         label={header.name}
       />
-      {visibleRows < header.rowCount && (
-        <p className="text-sm text-quiet">{t('editor.visibleRows', { count: visibleRows })}</p>
-      )}
     </main>
   );
 }

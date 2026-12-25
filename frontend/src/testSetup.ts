@@ -38,6 +38,22 @@ HTMLDialogElement.prototype.close = function () {
   this.open = false;
 };
 
+const GRID_VIEWPORT_HEIGHT = 720;
+const GRID_ROW_HEIGHT = 36;
+
+Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+  configurable: true,
+  get(this: HTMLElement) {
+    return this.hasAttribute('data-grid-viewport') ? GRID_VIEWPORT_HEIGHT : 0;
+  },
+});
+Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+  configurable: true,
+  get(this: HTMLElement) {
+    return this instanceof HTMLTableRowElement ? GRID_ROW_HEIGHT : 0;
+  },
+});
+
 beforeEach(() => {
   vi.stubGlobal('Worker', InProcessWorker);
   vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: false }));
