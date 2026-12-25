@@ -1,9 +1,10 @@
-import { useSyncExternalStore } from 'react';
+import { useRef, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { Button } from '@components/Button';
 import { useToast } from '@components/Toast';
 import { CHANGED_CELLS_MAX } from '@gridly/shared/document';
+import { cellAddress } from '@/sheet/address';
 import type { Conflict } from '@/sheet/openSheet';
 import { FormulaBar } from './components/FormulaBar';
 import { PeopleInSheet } from './components/PeopleInSheet';
@@ -13,39 +14,69 @@ import { useGrid } from './hooks/useGrid';
 import { useOpenSheet } from './hooks/useOpenSheet';
 
 const SAVING_NOTICE_DELAY_MS = 1000;
+const SHOWN_ADDRESSES = 3;
+const CONFLICTS_NOTICE = 'conflicts';
+
+type RefusedCell = Conflict['cells'][number] & { changedBy: string[] };
 const LIVE_DOWN_NOTICE_DELAY_MS = 3000;
 
 export function EditorPage() {
   const { id = '' } = useParams();
   const { t, i18n } = useTranslation();
   const showToast = useToast();
-  const conflictText = ({ cells, changedBy, moved }: Conflict) => {
-    const author = changedBy.join(', ');
-    if (moved) return t('editor.moveConflict', { author, count: cells.length });
-    return cells.length === 1
-      ? t('editor.conflict', { author })
-      : t('editor.conflictMany', { author, count: cells.length });
-  };
-  const sheet = useOpenSheet(id, (conflict) => {
-    if (conflict.moved) grid.keepRefusedMove(conflict.operationId);
+  const refusedCells = useRef(new Map<string, RefusedCell>());
+
+  function showMoveConflict({ cells, changedBy, operationId }: Conflict) {
+    grid.keepRefusedMove(operationId);
+    showToast(t('editor.moveConflict', { author: changedBy.join(', '), count: cells.length }), {
+      label: t('editor.moveAgain'),
+      onSelect: () => {
+        grid.focusActive();
+        grid.moveAgain(operationId);
+      },
+    });
+  }
+
+  function showJoinedConflicts(conflict: Conflict) {
+    const refused = refusedCells.current;
+    for (const cell of conflict.cells) {
+      const key = `${cell.row}:${cell.column}`;
+      refused.delete(key);
+      refused.set(key, { ...cell, changedBy: conflict.changedBy });
+    }
+    const cells = [...refused.values()];
+    const author = [...new Set(cells.flatMap(({ changedBy }) => changedBy))].join(', ');
+    const addresses = cells.map(({ row, column }) => cellAddress(row, column));
+    const message =
+      cells.length === 1
+        ? t('editor.conflict', { author, address: addresses[0] })
+        : t('editor.conflictMany', {
+            author,
+            count: cells.length,
+            cells:
+              addresses.slice(0, SHOWN_ADDRESSES).join(', ') +
+              (addresses.length > SHOWN_ADDRESSES ? '…' : ''),
+          });
+    const restored: Conflict = {
+      ...conflict,
+      cells: cells.map(({ row, column, yourContent }) => ({ row, column, yourContent })),
+    };
     showToast(
-      conflictText(conflict),
-      conflict.moved
-        ? {
-            label: t('editor.moveAgain'),
-            onSelect: () => {
-              grid.focusActive();
-              grid.moveAgain(conflict.operationId);
-            },
-          }
-        : {
-            label: t('editor.restore'),
-            onSelect: () => {
-              grid.focusActive();
-              sheet.restore(conflict);
-            },
-          },
+      message,
+      {
+        label: cells.length === 1 ? t('editor.restore') : t('editor.restoreMany'),
+        onSelect: () => {
+          grid.focusActive();
+          sheet.restore(restored);
+        },
+      },
+      { key: CONFLICTS_NOTICE, onClose: () => refused.clear() },
     );
+  }
+
+  const sheet = useOpenSheet(id, (conflict) => {
+    if (conflict.moved) showMoveConflict(conflict);
+    else showJoinedConflicts(conflict);
   });
   const view = useSyncExternalStore(sheet.subscribe, sheet.getView);
   const { header } = view;

@@ -400,7 +400,7 @@ describe('sheet editor', () => {
     expect(screen.getByRole('textbox', { name: 'Комірка A1' })).toHaveProperty('value', 'Моє');
     await user.keyboard('{Enter}');
 
-    await screen.findByText('Цю комірку щойно змінив Taras. Ваше значення не збережено.');
+    await screen.findByText('Не збережено вашу зміну в A1, бо її щойно змінили: Taras.');
     expect(server.last(operationsRoute)?.body).toMatchObject({ baseVersion: 3 });
     expect(shownIn('A1')).toBe('Чуже');
   });
@@ -1080,7 +1080,66 @@ describe('paste safety', () => {
     );
   });
 
-  it('keeps a restore for every conflict that arrives one after another', async () => {
+  it('joins conflicts into one notice whose button restores all of them', async () => {
+    let calls = 0;
+    const { server, user } = await openGrid([], (request) => {
+      calls++;
+      const body = request.body as { change: { cells: { row: number; column: number }[] } };
+      if (calls > 20) return reply(operationResultSchema, { version: 2 + calls, rejected: [] });
+      return reply(operationResultSchema, {
+        version: 2 + calls,
+        rejected: body.change.cells.map(({ row, column }) => ({
+          row,
+          column,
+          content: 'чуже',
+          changedBy: row === 19 ? 'Микола' : 'Тарас',
+        })),
+      });
+    });
+
+    await user.paste('мій 1');
+    expect(
+      await screen.findByText('Не збережено вашу зміну в A1, бо її щойно змінили: Тарас.'),
+    ).toBeTruthy();
+    for (let row = 2; row <= 20; row++) {
+      await user.click(cellOf(`A${row}`));
+      await user.paste(`мій ${row}`);
+    }
+
+    expect(
+      await screen.findByText(
+        'Не збережено 20 ваших змін (A1, A2, A3…), бо їх щойно змінили: Тарас, Микола.',
+      ),
+    ).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: 'Відновити мої значення' })).toHaveLength(1);
+
+    await user.click(screen.getByRole('button', { name: 'Відновити мої значення' }));
+
+    expect(document.activeElement).toBe(cellOf('A20'));
+    await waitFor(() => expect(server.count(operationsRoute)).toBeGreaterThan(20));
+    const restored = server.requests
+      .filter(({ route }) => route === operationsRoute)
+      .slice(20)
+      .flatMap(
+        (request) =>
+          (
+            request.body as {
+              change: { cells: { row: number; column: number; content: string }[] };
+            }
+          ).change.cells,
+      )
+      .map(({ row, column, content }) => ({ row, column, content }));
+    expect(restored).toHaveLength(20);
+    expect(restored).toEqual(
+      expect.arrayContaining([
+        { row: 0, column: 0, content: 'мій 1' },
+        { row: 19, column: 0, content: 'мій 20' },
+      ]),
+    );
+    expect(screen.queryByRole('button', { name: 'Відновити мої значення' })).toBeNull();
+  });
+
+  it('keeps only the latest value of a cell refused twice', async () => {
     let calls = 0;
     const { server, user } = await openGrid([], (request) => {
       calls++;
@@ -1091,35 +1150,22 @@ describe('paste safety', () => {
         rejected: body.change.cells.map(({ row, column }) => ({
           row,
           column,
-          content: 'Тарасове',
+          content: 'чуже',
           changedBy: 'Тарас',
         })),
       });
     });
 
-    await user.paste('мій 1');
-    await user.click(cellOf('A2'));
-    await user.paste('мій 2');
-    await waitFor(() =>
-      expect(screen.getAllByRole('button', { name: 'Відновити моє значення' })).toHaveLength(2),
-    );
+    await user.paste('перше');
+    await screen.findByText('Не збережено вашу зміну в A1, бо її щойно змінили: Тарас.');
+    await user.paste('друге');
+    await waitFor(() => expect(server.count(operationsRoute)).toBe(2));
+    await user.click(await screen.findByRole('button', { name: 'Відновити моє значення' }));
 
-    for (const restore of screen.getAllByRole('button', { name: 'Відновити моє значення' })) {
-      await user.click(restore);
-      expect(document.activeElement).toBe(cellOf('A2'));
-    }
-
-    await waitFor(() => expect(server.count(operationsRoute)).toBe(4));
-    const restored = server.requests
-      .filter(({ route }) => route === operationsRoute)
-      .slice(2)
-      .flatMap((request) => (request.body as { change: { cells: unknown[] } }).change.cells);
-    expect(restored).toEqual(
-      expect.arrayContaining([
-        { row: 0, column: 0, content: 'мій 1' },
-        { row: 1, column: 0, content: 'мій 2' },
-      ]),
-    );
+    await waitFor(() => expect(server.count(operationsRoute)).toBe(3));
+    expect(server.last(operationsRoute)?.body).toMatchObject({
+      change: { cells: [{ row: 0, column: 0, content: 'друге' }] },
+    });
   });
 
   it('refuses a paste of 150,000 lines with a notice', async () => {

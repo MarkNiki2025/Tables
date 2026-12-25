@@ -24,7 +24,7 @@ test('the second edit of one cell is refused and can be restored', async ({ shar
   await expect(editor).toHaveValue('7');
   await editor.press('Enter');
 
-  await expect(taras.notice('Цю комірку щойно змінив Olena.')).toBeVisible();
+  await expect(taras.notice('бо її щойно змінили: Olena.')).toBeVisible();
   await taras.sees('A1', '5');
   await taras.button('Відновити моє значення').click();
   await olena.sees('A1', '7');
