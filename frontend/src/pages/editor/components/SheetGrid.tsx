@@ -6,14 +6,22 @@ import {
   type Range,
   type Virtualizer,
 } from '@tanstack/react-virtual';
-import { useCallback, useRef, useState, type FocusEvent, type ReactNode } from 'react';
-import type { OpenSheet } from '@/sheet/openSheet';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
+import type { Grid } from '@pages/editor/hooks/useGrid';
+import { useGridKeyboard } from '@pages/editor/hooks/useGridKeyboard';
+import { cellPositionOf, useRangeDrag } from '@pages/editor/hooks/useRangeDrag';
 import { SheetCell } from './SheetCell';
 
 interface SheetGridProps {
-  sheet: OpenSheet;
+  grid: Grid;
   rowCount: number;
-  editable: boolean;
   label: string;
 }
 
@@ -21,12 +29,6 @@ const ROW_HEIGHT = 36;
 const OVERSCAN_ROWS = 10;
 const ROWS_LEFT_BEFORE_GROWING = 50;
 const columns = Array.from({ length: COLUMN_COUNT }, (_, column) => column);
-
-function rowOf(target: EventTarget): number | null {
-  if (!(target instanceof Element)) return null;
-  const row = target.closest<HTMLElement>('[data-row]')?.dataset.row;
-  return row === undefined ? null : Number(row);
-}
 
 function Spacer({ height }: { height: number }) {
   return (
@@ -36,19 +38,23 @@ function Spacer({ height }: { height: number }) {
   );
 }
 
-export function SheetGrid({ sheet, rowCount, editable, label }: SheetGridProps) {
+export function SheetGrid({ grid, rowCount, label }: SheetGridProps) {
+  const { selection, editor } = grid;
   const viewport = useRef<HTMLDivElement>(null);
-  const [activeRow, setActiveRow] = useState<number | null>(null);
+  const activeRow = useSyncExternalStore(selection.subscribe, () => selection.active().row);
+  const editedRow = useSyncExternalStore(editor.subscribe, () => editor.current()?.row ?? null);
   const [scrolledRowCount, setScrolledRowCount] = useState(0);
   const shownRowCount = Math.max(rowCount, scrolledRowCount);
 
   const keepActiveRow = useCallback(
     (range: Range) => {
-      const rows = defaultRangeExtractor(range);
-      if (activeRow === null || activeRow >= range.count || rows.includes(activeRow)) return rows;
-      return [...rows, activeRow].sort((first, second) => first - second);
+      const kept = [activeRow, editedRow].filter(
+        (row): row is number => row !== null && row < range.count,
+      );
+      const rows = new Set([...defaultRangeExtractor(range), ...kept]);
+      return [...rows].sort((first, second) => first - second);
     },
-    [activeRow],
+    [activeRow, editedRow],
   );
 
   const growNearBottom = (instance: Virtualizer<HTMLDivElement, Element>) => {
@@ -62,10 +68,24 @@ export function SheetGrid({ sheet, rowCount, editable, label }: SheetGridProps) 
     count: shownRowCount,
     getScrollElement: () => viewport.current,
     estimateSize: () => ROW_HEIGHT,
+    scrollPaddingStart: ROW_HEIGHT,
     overscan: OVERSCAN_ROWS,
     rangeExtractor: keepActiveRow,
     onChange: growNearBottom,
   });
+
+  useEffect(() => {
+    grid.setShownRowCount(shownRowCount);
+  }, [grid, shownRowCount]);
+
+  useEffect(() => {
+    if (selection.wantsFocus()) virtualizer.scrollToIndex(activeRow);
+  }, [activeRow, selection, virtualizer]);
+
+  const rowsPerPage = () =>
+    Math.max(1, Math.floor((viewport.current?.clientHeight ?? 0) / ROW_HEIGHT) - 1);
+  const handleKey = useGridKeyboard(grid, rowsPerPage);
+  const startDrag = useRangeDrag(grid, viewport);
 
   const rows: ReactNode[] = [];
   let renderedEnd = 0;
@@ -87,13 +107,7 @@ export function SheetGrid({ sheet, rowCount, editable, label }: SheetGridProps) 
           {item.index + 1}
         </th>
         {columns.map((column) => (
-          <SheetCell
-            key={column}
-            sheet={sheet}
-            row={item.index}
-            column={column}
-            editable={editable}
-          />
+          <SheetCell key={column} grid={grid} row={item.index} column={column} />
         ))}
       </tr>,
     );
@@ -102,11 +116,6 @@ export function SheetGrid({ sheet, rowCount, editable, label }: SheetGridProps) 
   const totalSize = virtualizer.getTotalSize();
   if (totalSize > renderedEnd) rows.push(<Spacer key="gap-end" height={totalSize - renderedEnd} />);
 
-  const rememberRow = (event: FocusEvent) => {
-    const row = rowOf(event.target);
-    if (row !== null) setActiveRow(row);
-  };
-
   return (
     <div
       ref={viewport}
@@ -114,7 +123,10 @@ export function SheetGrid({ sheet, rowCount, editable, label }: SheetGridProps) 
       className="max-h-[calc(100dvh-20rem)] min-h-64 overflow-auto rounded-lg border border-line bg-surface"
     >
       <table
+        role="grid"
         aria-label={label}
+        aria-multiselectable="true"
+        aria-readonly={!grid.canEdit()}
         aria-rowcount={shownRowCount + 1}
         className="border-separate border-spacing-0 text-sm"
       >
@@ -132,7 +144,15 @@ export function SheetGrid({ sheet, rowCount, editable, label }: SheetGridProps) 
             ))}
           </tr>
         </thead>
-        <tbody onFocus={rememberRow}>{rows}</tbody>
+        <tbody
+          onKeyDown={handleKey}
+          onMouseDown={startDrag}
+          onDoubleClick={(event) => {
+            if (cellPositionOf(event.target)) grid.startEditing('changing');
+          }}
+        >
+          {rows}
+        </tbody>
       </table>
     </div>
   );

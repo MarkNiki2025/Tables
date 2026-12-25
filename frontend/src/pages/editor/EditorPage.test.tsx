@@ -5,12 +5,18 @@ import {
   type SheetContent,
 } from '@gridly/shared/contracts';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setSession } from '@entities/http';
 import { i18n } from '@i18n';
 import { openApp, signedIn } from '@/testApp';
+import { displayCell } from '@/sheet/displayValue';
 import { latestFakeLive } from '@/testLive';
 import { deferred, reply, stubServer, type RecordedRequest } from '@/testServer';
+
+vi.mock('@/sheet/displayValue', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/sheet/displayValue')>();
+  return { ...original, displayCell: vi.fn(original.displayCell) };
+});
 
 const sheetId = '0b7f3a52-1c1d-4f0e-9d55-7a1f0c2e4b01';
 const loadRoute = `GET /api/sheets/${sheetId}`;
@@ -55,24 +61,27 @@ function othersEdit(version: number, row: number, column: number, content: strin
 }
 
 function cellName(address: string) {
-  return new RegExp(`^Комірка ${address}(: |$)`);
-}
-
-function cellButton(address: string) {
-  return screen.getByRole('button', { name: cellName(address) });
-}
-
-async function editCell(user: ReturnType<typeof openApp>, address: string, text: string) {
-  await user.click(await screen.findByRole('button', { name: cellName(address) }));
-  const input = screen.getByRole('textbox', { name: `Комірка ${address}` });
-  await user.clear(input);
-  await user.type(input, text);
+  return new RegExp(`^Комірка ${address}(:|$)`);
 }
 
 function cellOf(address: string) {
-  const cell = screen.getByRole('button', { name: cellName(address) }).closest('td');
-  if (!cell) throw new Error(`no cell ${address}`);
-  return cell;
+  return screen.getByRole('gridcell', { name: cellName(address) });
+}
+
+function shownIn(address: string) {
+  return cellOf(address).querySelector('[data-cell-content]')?.textContent ?? '';
+}
+
+async function openEditor(user: ReturnType<typeof openApp>, address: string) {
+  await user.click(await screen.findByRole('gridcell', { name: cellName(address) }));
+  await user.keyboard('{Enter}');
+  return screen.getByRole('textbox', { name: `Комірка ${address}` });
+}
+
+async function editCell(user: ReturnType<typeof openApp>, address: string, text: string) {
+  const input = await openEditor(user, address);
+  await user.clear(input);
+  await user.type(input, text);
 }
 
 function taras(position: { row: number; column: number }) {
@@ -84,8 +93,16 @@ function taras(position: { row: number; column: number }) {
   };
 }
 
+function nameBox() {
+  return document.querySelector('[data-cell-name]')?.textContent?.replace('Назва комірки: ', '');
+}
+
+function rows(count: number, column = 0) {
+  return Array.from({ length: count }, (_, row) => ({ row, column, content: `${row + 1}` }));
+}
+
 function scrollGridTo(row: number) {
-  const viewport = screen.getByRole('table').closest('[data-grid-viewport]');
+  const viewport = screen.getByRole('grid').closest('[data-grid-viewport]');
   if (!(viewport instanceof HTMLElement)) throw new Error('no grid viewport');
   viewport.scrollTop = row * 36;
   fireEvent.scroll(viewport);
@@ -102,7 +119,7 @@ describe('sheet editor', () => {
     openApp(editorPath);
 
     await screen.findByRole('heading', { level: 1, name: 'Бюджет' });
-    expect(cellButton('A1').getAttribute('aria-label')).toBe('Комірка A1: Дохід');
+    expect(screen.getByRole('gridcell', { name: 'Комірка A1: Дохід' })).toBeTruthy();
   });
 
   it('renders a window of the 1000 rows and reaches the last one by scrolling', async () => {
@@ -112,20 +129,22 @@ describe('sheet editor', () => {
     );
     openApp(editorPath);
 
-    const table = await screen.findByRole('table', { name: 'Бюджет' });
+    const table = await screen.findByRole('grid', { name: 'Бюджет' });
     expect(table.getAttribute('aria-rowcount')).toBe('1001');
     expect(screen.getAllByRole('rowheader').length).toBeLessThan(60);
-    expect(screen.queryByRole('button', { name: cellName('B1000') })).toBeNull();
+    expect(screen.queryByRole('gridcell', { name: cellName('B1000') })).toBeNull();
 
     const viewport = table.closest('[data-grid-viewport]');
     if (!(viewport instanceof HTMLElement)) throw new Error('no grid viewport');
     viewport.scrollTop = 999 * 36;
     fireEvent.scroll(viewport);
 
-    expect((await screen.findByRole('button', { name: cellName('B1000') })).textContent).toBe(
-      'Підсумок',
-    );
-    expect(screen.queryByRole('button', { name: cellName('A1') })).toBeNull();
+    expect(
+      (await screen.findByRole('gridcell', { name: cellName('B1000') })).querySelector(
+        '[data-cell-content]',
+      )?.textContent,
+    ).toBe('Підсумок');
+    expect(screen.queryByRole('gridcell', { name: cellName('A2') })).toBeNull();
   });
 
   it('keeps a cell being edited when its row scrolls out of view', async () => {
@@ -133,7 +152,7 @@ describe('sheet editor', () => {
     const user = openApp(editorPath);
 
     await editCell(user, 'A1', 'Чернетка');
-    const viewport = screen.getByRole('table').closest('[data-grid-viewport]');
+    const viewport = screen.getByRole('grid').closest('[data-grid-viewport]');
     if (!(viewport instanceof HTMLElement)) throw new Error('no grid viewport');
     viewport.scrollTop = 500 * 36;
     fireEvent.scroll(viewport);
@@ -148,7 +167,7 @@ describe('sheet editor', () => {
     );
     openApp(editorPath);
 
-    const table = await screen.findByRole('table', { name: 'Бюджет' });
+    const table = await screen.findByRole('grid', { name: 'Бюджет' });
     scrollGridTo(999);
 
     await waitFor(() => expect(table.getAttribute('aria-rowcount')).toBe('2001'));
@@ -163,11 +182,11 @@ describe('sheet editor', () => {
 
     await editCell(user, 'B1', '=A1500+1');
     await user.keyboard('{Enter}');
-    await waitFor(() => expect(cellButton('B1').textContent).toBe('1'));
+    await waitFor(() => expect(shownIn('B1')).toBe('1'));
 
     scrollGridTo(999);
     await waitFor(() =>
-      expect(screen.getByRole('table').getAttribute('aria-rowcount')).toBe('2001'),
+      expect(screen.getByRole('grid').getAttribute('aria-rowcount')).toBe('2001'),
     );
     scrollGridTo(1490);
     await editCell(user, 'A1500', '4');
@@ -178,7 +197,7 @@ describe('sheet editor', () => {
       change: { type: 'SET_CONTENT', cells: [{ row: 1499, column: 0, content: '4' }] },
     });
     scrollGridTo(0);
-    await waitFor(() => expect(cellButton('B1').textContent).toBe('5'));
+    await waitFor(() => expect(shownIn('B1')).toBe('5'));
   });
 
   it('opens a grown sheet with its rows and stops growing at 100,000 rows', async () => {
@@ -188,12 +207,14 @@ describe('sheet editor', () => {
     );
     openApp(editorPath);
 
-    const table = await screen.findByRole('table', { name: 'Бюджет' });
+    const table = await screen.findByRole('grid', { name: 'Бюджет' });
     scrollGridTo(99_999);
 
-    expect((await screen.findByRole('button', { name: cellName('A100000') })).textContent).toBe(
-      'Кінець',
-    );
+    expect(
+      (await screen.findByRole('gridcell', { name: cellName('A100000') })).querySelector(
+        '[data-cell-content]',
+      )?.textContent,
+    ).toBe('Кінець');
     expect(table.getAttribute('aria-rowcount')).toBe('100001');
   });
 
@@ -212,7 +233,7 @@ describe('sheet editor', () => {
       baseVersion: 3,
       change: { type: 'SET_CONTENT', cells: [{ row: 0, column: 0, content: 'Витрати' }] },
     });
-    await waitFor(() => expect(cellButton('A1').textContent).toBe('Витрати'));
+    await waitFor(() => expect(shownIn('A1')).toBe('Витрати'));
   });
 
   it('shows the saving notice only when a save is slow', async () => {
@@ -242,19 +263,27 @@ describe('sheet editor', () => {
     await editCell(user, 'A1', 'Зайве');
     await user.keyboard('{Escape}');
 
-    expect(cellButton('A1').textContent).toBe('Дохід');
+    expect(shownIn('A1')).toBe('Дохід');
     expect(server.count(operationsRoute)).toBe(0);
   });
 
-  it('shows a viewer the table without editing', async () => {
-    editorServer(
+  it('lets a viewer select cells but not edit or clear them', async () => {
+    const server = editorServer(
       () => sheet({ role: 'VIEWER' }),
       () => reply(operationResultSchema, { version: 4, rejected: [] }),
     );
-    openApp(editorPath);
-
+    const user = openApp(editorPath);
     await screen.findByText('Дохід');
-    expect(screen.queryByRole('button', { name: /^Комірка/ })).toBeNull();
+
+    await user.click(cellOf('A1'));
+    await user.keyboard('{Enter}x{F2}{Delete}');
+    await user.dblClick(cellOf('A1'));
+
+    expect(cellOf('A1').getAttribute('aria-selected')).toBe('true');
+    expect(screen.queryByRole('textbox', { name: /^Комірка/ })).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Вміст комірки' })).toHaveProperty('readOnly', true);
+    expect(shownIn('A1')).toBe('Дохід');
+    expect(server.count(operationsRoute)).toBe(0);
   });
 
   it('sends a lost operation again with the same id', async () => {
@@ -299,7 +328,7 @@ describe('sheet editor', () => {
 
     await editCell(user, 'A1', 'Мій дохід');
     await user.keyboard('{Enter}');
-    await waitFor(() => expect(cellButton('A1').textContent).toBe('Чужий дохід'));
+    await waitFor(() => expect(shownIn('A1')).toBe('Чужий дохід'));
     await user.click(await screen.findByRole('button', { name: 'Відновити моє значення' }));
 
     await waitFor(() => expect(server.count(operationsRoute)).toBe(2));
@@ -309,7 +338,7 @@ describe('sheet editor', () => {
       baseVersion: 4,
       change: { type: 'SET_CONTENT', cells: [{ row: 0, column: 0, content: 'Мій дохід' }] },
     });
-    await waitFor(() => expect(cellButton('A1').textContent).toBe('Мій дохід'));
+    await waitFor(() => expect(shownIn('A1')).toBe('Мій дохід'));
   });
 
   it('fetches the edits it missed and uses their version for the next edit', async () => {
@@ -331,7 +360,7 @@ describe('sheet editor', () => {
 
     await editCell(user, 'A1', 'Витрати');
     await user.keyboard('{Enter}');
-    await waitFor(() => expect(cellButton('B2').textContent).toBe('1200'));
+    await waitFor(() => expect(shownIn('B2')).toBe('1200'));
 
     await editCell(user, 'B1', 'Курс');
     await user.keyboard('{Enter}');
@@ -348,12 +377,12 @@ describe('sheet editor', () => {
   it('shows an edit by another user at once and recalculates formulas that use it', async () => {
     editorServer(() => sheet({ cells: [{ row: 0, column: 1, content: '=A1*2' }] }), nextVersions());
     openApp(editorPath);
-    await screen.findByRole('table', { name: 'Бюджет' });
+    await screen.findByRole('grid', { name: 'Бюджет' });
 
     latestFakeLive().push(othersEdit(4, 0, 0, '21'));
 
-    await waitFor(() => expect(cellButton('A1').textContent).toBe('21'));
-    await waitFor(() => expect(cellButton('B1').textContent).toBe('42'));
+    await waitFor(() => expect(shownIn('A1')).toBe('21'));
+    await waitFor(() => expect(shownIn('B1')).toBe('42'));
   });
 
   it('keeps the typed text when somebody changes the cell and reports the conflict on save', async () => {
@@ -373,25 +402,25 @@ describe('sheet editor', () => {
 
     await screen.findByText('Цю комірку щойно змінив Taras. Ваше значення не збережено.');
     expect(server.last(operationsRoute)?.body).toMatchObject({ baseVersion: 3 });
-    expect(cellButton('A1').textContent).toBe('Чуже');
+    expect(shownIn('A1')).toBe('Чуже');
   });
 
   it('sends nothing when Enter is pressed without typing', async () => {
     const server = editorServer(sheet, nextVersions());
     const user = openApp(editorPath);
 
-    await user.click(await screen.findByRole('button', { name: cellName('A1') }));
+    await openEditor(user, 'A1');
     latestFakeLive().push(othersEdit(4, 0, 0, 'Новий'));
     await user.keyboard('{Enter}');
 
-    await waitFor(() => expect(cellButton('A1').textContent).toBe('Новий'));
+    await waitFor(() => expect(shownIn('A1')).toBe('Новий'));
     expect(server.count(operationsRoute)).toBe(0);
   });
 
   it('lengthens the grid for an edit below its rows without moving the scroll position', async () => {
     const server = editorServer(sheet, nextVersions());
     openApp(editorPath);
-    const table = await screen.findByRole('table', { name: 'Бюджет' });
+    const table = await screen.findByRole('grid', { name: 'Бюджет' });
     scrollGridTo(400);
     await screen.findByRole('rowheader', { name: '401' });
     const viewport = table.closest('[data-grid-viewport]');
@@ -407,7 +436,7 @@ describe('sheet editor', () => {
   it('marks the cell of another person with their name and follows them', async () => {
     editorServer(sheet, nextVersions());
     openApp(editorPath);
-    await screen.findByRole('table', { name: 'Бюджет' });
+    await screen.findByRole('grid', { name: 'Бюджет' });
     const live = latestFakeLive();
     live.join(3);
 
@@ -432,7 +461,7 @@ describe('sheet editor', () => {
   it('shows a cursor in a row below the shown ones after scrolling there', async () => {
     editorServer(sheet, nextVersions());
     openApp(editorPath);
-    await screen.findByRole('table', { name: 'Бюджет' });
+    await screen.findByRole('grid', { name: 'Бюджет' });
     const live = latestFakeLive();
     live.join(3);
 
@@ -447,12 +476,11 @@ describe('sheet editor', () => {
   it('tells the others which cell is focused and that focus left the grid', async () => {
     editorServer(sheet, nextVersions());
     const user = openApp(editorPath);
-    await screen.findByRole('table', { name: 'Бюджет' });
+    await screen.findByRole('grid', { name: 'Бюджет' });
     const live = latestFakeLive();
     live.join(3);
 
-    await user.click(cellButton('B2'));
-    await user.keyboard('{Escape}');
+    await user.click(cellOf('B2'));
     await user.click(screen.getByRole('link', { name: 'До списку таблиць' }));
 
     expect(live.selections).toEqual([
@@ -464,7 +492,7 @@ describe('sheet editor', () => {
   it('tells that the sheet was deleted by someone else', async () => {
     editorServer(sheet, nextVersions());
     openApp(editorPath);
-    await screen.findByRole('table', { name: 'Бюджет' });
+    await screen.findByRole('grid', { name: 'Бюджет' });
 
     latestFakeLive().closeSheet();
 
@@ -490,12 +518,12 @@ describe('sheet editor', () => {
     );
     const user = openApp(editorPath);
 
-    await waitFor(() => expect(cellButton('B1').textContent).toBe('4'));
+    await waitFor(() => expect(shownIn('B1')).toBe('4'));
     await editCell(user, 'A1', '2,5');
     await user.keyboard('{Enter}');
 
-    await waitFor(() => expect(cellButton('B1').textContent).toBe('5'));
-    expect(cellButton('A1').textContent).toBe('2,5');
+    await waitFor(() => expect(shownIn('B1')).toBe('5'));
+    expect(shownIn('A1')).toBe('2,5');
     answer.resolve();
   });
 
@@ -512,12 +540,8 @@ describe('sheet editor', () => {
     expect(server.last(operationsRoute)?.body).toMatchObject({
       change: { cells: [{ row: 0, column: 1, content: '=SUM(1.5,A2)' }] },
     });
-    await waitFor(() => expect(cellButton('B1').textContent).toBe('1,5'));
-    await user.click(cellButton('B1'));
-    expect(screen.getByRole('textbox', { name: 'Комірка B1' })).toHaveProperty(
-      'value',
-      '=SUM(1,5;A2)',
-    );
+    await waitFor(() => expect(shownIn('B1')).toBe('1,5'));
+    expect(await openEditor(user, 'B1')).toHaveProperty('value', '=SUM(1,5;A2)');
   });
 
   it('keeps a broken formula open with the caret at the mistake', async () => {
@@ -536,7 +560,155 @@ describe('sheet editor', () => {
     expect(server.count(operationsRoute)).toBe(0);
 
     await user.keyboard('{Escape}');
-    expect(cellButton('B1').textContent).toBe('');
+    expect(shownIn('B1')).toBe('');
     expect(server.count(operationsRoute)).toBe(0);
+  });
+});
+
+describe('selection and keyboard', () => {
+  async function openGrid(cells = sheet().cells, rowCount = 1000) {
+    const server = editorServer(() => sheet({ cells, rowCount }), nextVersions());
+    const user = openApp(editorPath);
+    await screen.findByRole('grid', { name: 'Бюджет' });
+    await user.click(cellOf('A1'));
+    return { server, user };
+  }
+
+  it('selects with one click and moves and extends the selection with the keyboard', async () => {
+    const { user } = await openGrid();
+
+    expect(screen.queryByRole('textbox', { name: /^Комірка/ })).toBeNull();
+    await user.keyboard('{ArrowDown}{ArrowRight}');
+    expect(nameBox()).toBe('B2');
+    expect(document.activeElement).toBe(cellOf('B2'));
+
+    await user.keyboard('{Shift>}{ArrowDown}{ArrowRight}{/Shift}');
+    expect(nameBox()).toBe('B2:C3');
+    expect(cellOf('C3').getAttribute('aria-selected')).toBe('true');
+    expect(cellOf('A1').getAttribute('aria-selected')).toBe('false');
+
+    await user.keyboard('{Tab}{Tab}{Shift>}{Tab}{/Shift}');
+    expect(nameBox()).toBe('C2');
+    await user.keyboard('{Shift>}{Enter}{/Shift}');
+    expect(nameBox()).toBe('C1');
+    await user.keyboard('{End}');
+    expect(nameBox()).toBe('Z1');
+    await user.keyboard('{Home}');
+    expect(nameBox()).toBe('A1');
+    await user.keyboard('{Shift>}');
+    await user.click(cellOf('C3'));
+    await user.keyboard('{/Shift}');
+    expect(nameBox()).toBe('A1:C3');
+  });
+
+  it('jumps to rows that are not shown and focuses the cell once it is there', async () => {
+    const { user } = await openGrid(
+      [...rows(3), { row: 1499, column: 3, content: 'Кінець' }],
+      2000,
+    );
+
+    await user.keyboard('{Control>}{End}{/Control}');
+    expect(nameBox()).toBe('D1500');
+    await waitFor(() => expect(document.activeElement).toBe(cellOf('D1500')));
+
+    await user.keyboard('{Control>}{Home}{/Control}');
+    expect(nameBox()).toBe('A1');
+    await waitFor(() => expect(document.activeElement).toBe(cellOf('A1')));
+
+    await user.keyboard('{PageDown}{PageDown}');
+    expect(Number(nameBox()?.slice(1))).toBeGreaterThan(3);
+    await user.keyboard('{Control>}a{/Control}');
+    expect(nameBox()).toBe('A1:Z2000');
+  });
+
+  it('does not render the content of any cell when the selection moves', async () => {
+    const { user } = await openGrid(rows(30));
+    vi.mocked(displayCell).mockClear();
+
+    await user.keyboard('{ArrowDown}{ArrowDown}{Shift>}{ArrowRight}{ArrowDown}{/Shift}{ArrowUp}');
+    await user.click(cellOf('C5'));
+
+    expect(nameBox()).toBe('C5');
+    expect(displayCell).not.toHaveBeenCalled();
+  });
+
+  it('replaces the content by typing and saves and moves with an arrow', async () => {
+    const { server, user } = await openGrid();
+
+    await user.keyboard('Нове{ArrowRight}');
+
+    await waitFor(() => expect(server.count(operationsRoute)).toBe(1));
+    expect(server.last(operationsRoute)?.body).toMatchObject({
+      change: { cells: [{ row: 0, column: 0, content: 'Нове' }] },
+    });
+    expect(nameBox()).toBe('B1');
+  });
+
+  it('keeps arrows inside the text after F2 and opens the content with a double click', async () => {
+    const { server, user } = await openGrid();
+
+    await user.keyboard('{F2}{ArrowLeft}{ArrowLeft}Х');
+    const input = screen.getByRole('textbox', { name: 'Комірка A1' });
+    expect(input).toHaveProperty('value', 'ДохХід');
+    await user.keyboard('{Escape}');
+    expect(document.activeElement).toBe(cellOf('A1'));
+
+    await user.dblClick(cellOf('A1'));
+    expect(screen.getByRole('textbox', { name: 'Комірка A1' })).toHaveProperty('value', 'Дохід');
+    await user.keyboard('{Escape}');
+    expect(server.count(operationsRoute)).toBe(0);
+  });
+
+  it('edits the active cell in the formula bar, which shows content in the user language', async () => {
+    const { server, user } = await openGrid([{ row: 1, column: 0, content: '=SUM(1.5,A1)' }]);
+    const bar = screen.getByRole('textbox', { name: 'Вміст комірки' });
+
+    await user.keyboard('{ArrowDown}');
+    expect(bar).toHaveProperty('value', '=SUM(1,5;A1)');
+
+    await user.click(bar);
+    await user.clear(bar);
+    await user.type(bar, '=2,5*2{Enter}');
+
+    await waitFor(() => expect(server.count(operationsRoute)).toBe(1));
+    expect(server.last(operationsRoute)?.body).toMatchObject({
+      change: { cells: [{ row: 1, column: 0, content: '=2.5*2' }] },
+    });
+    expect(nameBox()).toBe('A3');
+    await waitFor(() => expect(shownIn('A2')).toBe('5'));
+  });
+
+  it('clears the filled cells of a range as one operation', async () => {
+    const { server, user } = await openGrid([
+      ...rows(3),
+      { row: 1, column: 1, content: 'b' },
+      { row: 5, column: 0, content: 'outside' },
+    ]);
+
+    await user.keyboard('{Shift>}{ArrowDown}{ArrowDown}{ArrowRight}{/Shift}{Delete}');
+
+    await waitFor(() => expect(server.count(operationsRoute)).toBe(1));
+    const body = server.last(operationsRoute)?.body as { change: { cells: unknown[] } };
+    expect(body.change.cells).toHaveLength(4);
+    expect(body.change.cells).toEqual(
+      expect.arrayContaining([
+        { row: 0, column: 0, content: '' },
+        { row: 1, column: 1, content: '' },
+      ]),
+    );
+    expect(shownIn('A2')).toBe('');
+    expect(shownIn('A6')).toBe('outside');
+  });
+
+  it('refuses to clear more than 10,000 cells with a notice', async () => {
+    const { server, user } = await openGrid(rows(10_001), 11_000);
+
+    await user.keyboard('{Control>}a{/Control}{Delete}');
+
+    expect(
+      await screen.findByText('Одна дія може змінити щонайбільше 10 000 комірок. Виділіть менше.'),
+    ).toBeTruthy();
+    expect(server.count(operationsRoute)).toBe(0);
+    expect(shownIn('A1')).toBe('1');
   });
 });

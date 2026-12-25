@@ -3,9 +3,13 @@ import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { Button } from '@components/Button';
 import { useToast } from '@components/Toast';
+import { CHANGED_CELLS_MAX } from '@gridly/shared/document';
+import type { Conflict } from '@/sheet/openSheet';
+import { FormulaBar } from './components/FormulaBar';
 import { PeopleInSheet } from './components/PeopleInSheet';
 import { SheetGrid } from './components/SheetGrid';
 import { useDelayedFlag } from './hooks/useDelayedFlag';
+import { useGrid } from './hooks/useGrid';
 import { useOpenSheet } from './hooks/useOpenSheet';
 
 const SAVING_NOTICE_DELAY_MS = 1000;
@@ -13,16 +17,29 @@ const LIVE_DOWN_NOTICE_DELAY_MS = 3000;
 
 export function EditorPage() {
   const { id = '' } = useParams();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const showToast = useToast();
+  const conflictText = ({ cells, changedBy }: Conflict) => {
+    const author = changedBy.join(', ');
+    return cells.length === 1
+      ? t('editor.conflict', { author })
+      : t('editor.conflictMany', { author, count: cells.length });
+  };
   const sheet = useOpenSheet(id, (conflict) =>
-    showToast(t('editor.conflict', { author: conflict.changedBy }), {
+    showToast(conflictText(conflict), {
       label: t('editor.restore'),
       onSelect: () => sheet.restore(conflict),
     }),
   );
   const view = useSyncExternalStore(sheet.subscribe, sheet.getView);
   const { header } = view;
+  const grid = useGrid(sheet, header !== null && header.role !== 'VIEWER', (refusal) =>
+    showToast(
+      t(`editor.refused.${refusal}`, {
+        max: new Intl.NumberFormat(i18n.language).format(CHANGED_CELLS_MAX),
+      }),
+    ),
+  );
   const slowSave = useDelayedFlag(view.pending > 0, SAVING_NOTICE_DELAY_MS);
   const liveDown = useDelayedFlag(view.liveDown, LIVE_DOWN_NOTICE_DELAY_MS);
 
@@ -74,12 +91,8 @@ export function EditorPage() {
       {liveDown && <p role="status">{t('editor.liveDown')}</p>}
       {view.error && <p role="alert">{t(`errors.${view.error}`)}</p>}
       {view.calculationStopped && <p role="alert">{t('editor.calculationStopped')}</p>}
-      <SheetGrid
-        sheet={sheet}
-        rowCount={header.rowCount}
-        editable={header.role !== 'VIEWER'}
-        label={header.name}
-      />
+      <FormulaBar grid={grid} />
+      <SheetGrid grid={grid} rowCount={header.rowCount} label={header.name} />
     </main>
   );
 }

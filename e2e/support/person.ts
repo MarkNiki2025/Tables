@@ -52,6 +52,7 @@ export class Person {
 
   async startTyping(address: string, text: string): Promise<Locator> {
     await this.cell(address).click();
+    await this.cell(address).press('Enter');
     const editor = this.page.getByRole('textbox', { name: `Комірка ${address}`, exact: true });
     await editor.fill(text);
     return editor;
@@ -63,7 +64,9 @@ export class Person {
   }
 
   async sees(address: string, text: string): Promise<void> {
-    await expect(this.cell(address)).toHaveText(text, { timeout: 15_000 });
+    await expect(this.cell(address).locator('[data-cell-content]')).toHaveText(text, {
+      timeout: 15_000,
+    });
   }
 
   async pointAt(address: string): Promise<void> {
@@ -71,10 +74,7 @@ export class Person {
   }
 
   cursorOf(name: string, address: string): Locator {
-    return this.page
-      .getByRole('cell')
-      .filter({ has: this.cell(address) })
-      .getByText(name, { exact: true });
+    return this.cell(address).getByText(name, { exact: true });
   }
 
   peopleHere(): Locator {
@@ -90,7 +90,7 @@ export class Person {
     const column = address.charCodeAt(0) - 'A'.charCodeAt(0);
     const rowNumber = this.page.getByRole('rowheader', { name: address.slice(1), exact: true });
     const row = this.page.getByRole('row').filter({ has: rowNumber });
-    const cell = await row.getByRole('cell').nth(column).boundingBox();
+    const cell = await row.getByRole('gridcell').nth(column).boundingBox();
     const header = await rowNumber.boundingBox();
     if (!cell || !header) return Number.NaN;
     return Math.max(0, header.x + header.width - cell.x);
@@ -117,6 +117,6 @@ export class Person {
   }
 
   private cell(address: string): Locator {
-    return this.page.getByRole('button', { name: new RegExp(`^Комірка ${address}(:|$)`) });
+    return this.page.getByRole('gridcell', { name: new RegExp(`^Комірка ${address}(:|$)`) });
   }
 }

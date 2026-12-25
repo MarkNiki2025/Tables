@@ -54,7 +54,21 @@ export const en: Texts = {
     saving: 'Saving…',
     offline: 'No connection. Saving again…',
     conflict: '{{author}} has just changed this cell. Your value was not saved.',
+    conflictMany_one:
+      '{{author}} has just changed {{count}} of these cells. Your values there were not saved.',
+    conflictMany_other:
+      '{{author}} has just changed {{count}} of these cells. Your values there were not saved.',
+    conflictMany_few:
+      '{{author}} has just changed {{count}} of these cells. Your values there were not saved.',
+    conflictMany_many:
+      '{{author}} has just changed {{count}} of these cells. Your values there were not saved.',
     restore: 'Restore my value',
+    cellName: 'Cell name',
+    formulaBar: 'Cell content',
+    refused: {
+      TOO_MANY_CELLS: 'One action can change at most {{max}} cells. Select fewer.',
+      REQUEST_TOO_LARGE: 'Too much text for one action. Select fewer cells.',
+    },
     liveDown: 'Changes from other people are not arriving. Reconnecting…',
     peopleHere: 'Also in this sheet',
     personAt: 'in {{address}}',
