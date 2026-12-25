@@ -1,12 +1,7 @@
 import { COLUMN_COUNT } from '../document/limits.js';
 import type { FormulaNode } from '../formula/ast.js';
-import type { CellAddress } from '../formula/references.js';
+import type { CellAddress, CellRange } from '../formula/references.js';
 import type { CellValue } from './values.js';
-
-export interface CellRange {
-  from: CellAddress;
-  to: CellAddress;
-}
 
 export interface SheetCell {
   address: CellAddress;

@@ -1,6 +1,5 @@
 import type { FormulaNode } from '../formula/ast.js';
-import type { CellAddress } from '../formula/references.js';
-import type { CellRange } from './sheet-cells.js';
+import type { CellAddress, CellRange } from '../formula/references.js';
 
 export interface FormulaReferences {
   cells: CellAddress[];

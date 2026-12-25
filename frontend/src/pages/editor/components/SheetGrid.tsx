@@ -1,4 +1,5 @@
 import { COLUMN_COUNT, nextRowCount } from '@gridly/shared/document';
+import { columnName } from '@gridly/shared/formula';
 import {
   defaultRangeExtractor,
   useVirtualizer,
@@ -6,7 +7,6 @@ import {
   type Virtualizer,
 } from '@tanstack/react-virtual';
 import { useCallback, useRef, useState, type FocusEvent, type ReactNode } from 'react';
-import { columnName } from '@/sheet/address';
 import type { OpenSheet } from '@/sheet/openSheet';
 import { SheetCell } from './SheetCell';
 

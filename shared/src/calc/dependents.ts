@@ -1,6 +1,6 @@
-import type { CellAddress } from '../formula/references.js';
+import type { CellAddress, CellRange } from '../formula/references.js';
 import type { FormulaReferences } from './references-of.js';
-import { keyOf, type CellKey, type CellRange, type SheetCell } from './sheet-cells.js';
+import { keyOf, type CellKey, type SheetCell } from './sheet-cells.js';
 
 interface RangeDependents {
   range: CellRange;
