@@ -57,3 +57,26 @@ test('the editor page fits the window without its own scroll bar', async ({ shar
     await expect.poll(() => olena.spaceBelowGrid()).toBeLessThanOrEqual(24);
   }
 });
+
+test('moving up past the top edge scrolls the row back into view', async ({ sharedSheet }) => {
+  const { olena } = sharedSheet;
+  await olena.pointAt('A1');
+
+  await olena.press('ArrowDown', 60);
+  await olena.press('ArrowUp', 40);
+  await expect(olena.cellName()).toHaveText(/A21$/);
+  await expect.poll(() => olena.hiddenPartOf('A21')).toBeLessThanOrEqual(1);
+
+  await olena.scrollGridTo(3000);
+  await olena.press('Control+Home');
+  await expect.poll(() => olena.hiddenPartOf('A1')).toBeLessThanOrEqual(1);
+});
+
+test('an opened sheet mounts only the rows in view', async ({ sharedSheet }) => {
+  const { olena } = sharedSheet;
+
+  await olena.reopenSheet();
+
+  expect(await olena.shownRowCount()).toBe('1001');
+  expect(await olena.mountedRows()).toBeLessThan(60);
+});

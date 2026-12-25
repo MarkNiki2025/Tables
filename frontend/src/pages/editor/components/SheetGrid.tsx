@@ -139,7 +139,7 @@ export function SheetGrid({ grid, rowCount, label }: SheetGridProps) {
     <div
       ref={viewport}
       data-grid-viewport
-      className="min-h-64 overflow-auto rounded-lg border border-line bg-surface"
+      className="max-h-[calc(100dvh-20rem)] min-h-64 overflow-auto rounded-lg border border-line bg-surface"
     >
       <table
         role="grid"

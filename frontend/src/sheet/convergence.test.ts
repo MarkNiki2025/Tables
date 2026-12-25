@@ -77,14 +77,9 @@ function connectClient(name: string, server: TestSheetServer, random: () => numb
     if (!client.online) return;
     const connection = client.connection;
     void delay().then(() => {
-      if (!client.online || client.connection !== connection) return;
-      if (random() > 0.05) {
+      if (client.online && client.connection === connection && random() > 0.05) {
         live.push(operation);
-        return;
       }
-      live.lose();
-      client.connection++;
-      live.join(server.version);
     });
   });
   return Object.assign(client, { sheet, live });
@@ -202,6 +197,13 @@ it(`brings three clients to the server's sheet (seed ${SEED})`, async () => {
   });
 
   for (const client of clients) if (!client.online) reconnect(client, server);
+  await vi.waitFor(
+    () => {
+      for (const client of clients) expect(client.sheet.getView().pending).toBe(0);
+    },
+    { timeout: 20_000 },
+  );
+  for (const client of clients) reconnect(client, server);
   await vi.waitFor(
     () => {
       for (const client of clients) {

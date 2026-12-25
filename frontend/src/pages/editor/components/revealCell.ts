@@ -1,6 +1,6 @@
 export function revealCell(cell: HTMLTableCellElement) {
   const viewport = cell.closest<HTMLElement>('[data-grid-viewport]');
-  const header = viewport?.querySelector('thead');
+  const header = viewport?.querySelector('thead th');
   const rowHeader = cell.parentElement?.firstElementChild;
   if (!viewport || !header || !(rowHeader instanceof HTMLElement)) return;
 

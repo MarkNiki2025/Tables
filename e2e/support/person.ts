@@ -7,7 +7,7 @@ import {
   type Page,
 } from '@playwright/test';
 
-const SIGN_UP_RETRIES = 3;
+const DEFAULT_WINDOW = { width: 1280, height: 720 };
 
 interface SignedIn {
   accessToken: string;
@@ -32,16 +32,9 @@ export class Person {
       locale: 'uk-UA',
       permissions: ['clipboard-read', 'clipboard-write'],
     });
-    const register = () =>
-      context.request.post('/api/auth/register', {
-        data: { name, email: `${randomUUID()}@example.com`, password: randomUUID(), locale: 'uk' },
-      });
-    let response = await register();
-    for (let attempt = 0; response.status() === 429 && attempt < SIGN_UP_RETRIES; attempt++) {
-      const waitSeconds = Number(response.headers()['retry-after'] ?? 60);
-      await new Promise((resolve) => setTimeout(resolve, (waitSeconds + 1) * 1000));
-      response = await register();
-    }
+    const response = await context.request.post('/api/auth/register', {
+      data: { name, email: `${randomUUID()}@example.com`, password: randomUUID(), locale: 'uk' },
+    });
     expect(response.status()).toBe(201);
     return new Person(context, await context.newPage(), (await response.json()) as SignedIn);
   }
@@ -53,6 +46,11 @@ export class Person {
     });
     expect(response.status()).toBe(201);
     return ((await response.json()) as { id: string }).id;
+  }
+
+  async reopenSheet(): Promise<void> {
+    await this.page.reload();
+    await expect(this.cell('A1')).toBeVisible();
   }
 
   async openSheet(sheetId: string): Promise<void> {
@@ -132,7 +130,7 @@ export class Person {
   async hiddenPartOf(address: string): Promise<number> {
     return this.cell(address).evaluate((cell) => {
       const viewport = cell.closest('[data-grid-viewport]');
-      const header = viewport?.querySelector('thead');
+      const header = viewport?.querySelector('thead th');
       const rowHeader = cell.parentElement?.firstElementChild;
       if (!viewport || !header || !rowHeader) return Number.NaN;
       const box = viewport.getBoundingClientRect();
@@ -170,6 +168,14 @@ export class Person {
     await this.page.setViewportSize({ width: 1280, height });
   }
 
+  async mountedRows(): Promise<number> {
+    return this.page.locator('tbody tr[data-row]').count();
+  }
+
+  shownRowCount(): Promise<string | null> {
+    return this.page.getByRole('grid').getAttribute('aria-rowcount');
+  }
+
   async pageOverflow(): Promise<number> {
     return this.page.locator('html').evaluate((root) => root.scrollHeight - root.clientHeight);
   }
@@ -194,6 +200,16 @@ export class Person {
 
   async goOnline(): Promise<void> {
     await this.context.setOffline(false);
+  }
+
+  async leaveSheet(): Promise<void> {
+    await this.page.goto('/');
+  }
+
+  async resetAfterTest(): Promise<void> {
+    await this.context.setOffline(false);
+    await this.page.setViewportSize(DEFAULT_WINDOW);
+    await this.page.goto('about:blank');
   }
 
   async leave(): Promise<void> {

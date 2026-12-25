@@ -64,7 +64,7 @@ test('each user sees where the other one is until they leave', async ({ sharedSh
   await expect(olena.cursorOf('Taras', 'A4')).toBeVisible();
   await expect(olena.cursorOf('Taras', 'C3')).toBeHidden();
 
-  await taras.leave();
+  await taras.leaveSheet();
   await expect(olena.cursorOf('Taras', 'A4')).toBeHidden();
   await expect(olena.peopleHere()).toBeHidden();
 });
