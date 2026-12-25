@@ -16,6 +16,7 @@ import {
 } from 'react';
 import type { Grid } from '@pages/editor/hooks/useGrid';
 import { useFitToWindow } from '@pages/editor/hooks/useFitToWindow';
+import { useClipboard } from '@pages/editor/hooks/useClipboard';
 import { useGridKeyboard } from '@pages/editor/hooks/useGridKeyboard';
 import { cellPositionOf, useRangeDrag } from '@pages/editor/hooks/useRangeDrag';
 import { revealCell } from './revealCell';
@@ -103,6 +104,7 @@ export function SheetGrid({ grid, rowCount, label }: SheetGridProps) {
     Math.max(1, Math.floor((viewport.current?.clientHeight ?? 0) / ROW_HEIGHT) - 1);
   const handleKey = useGridKeyboard(grid, rowsPerPage);
   const startDrag = useRangeDrag(grid, viewport);
+  const clipboard = useClipboard(grid);
 
   const rows: ReactNode[] = [];
   let renderedEnd = 0;
@@ -163,6 +165,7 @@ export function SheetGrid({ grid, rowCount, label }: SheetGridProps) {
         </thead>
         <tbody
           onKeyDown={handleKey}
+          {...clipboard}
           onMouseDown={startDrag}
           onDoubleClick={(event) => {
             if (!editor.current() && cellPositionOf(event.target)) grid.startEditing('changing');

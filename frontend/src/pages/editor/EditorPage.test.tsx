@@ -769,3 +769,141 @@ describe('selection and keyboard', () => {
     expect(shownIn('A1')).toBe('1');
   });
 });
+
+describe('copy, cut and paste', () => {
+  async function openGrid(cells: SheetContent['cells'], role: SheetContent['role'] = 'OWNER') {
+    const server = editorServer(() => sheet({ cells, role }), nextVersions());
+    const user = openApp(editorPath);
+    await screen.findByRole('grid', { name: 'Бюджет' });
+    await user.click(cellOf('A1'));
+    return { server, user };
+  }
+
+  function copyFromFocused(kind: 'copy' | 'cut'): string | undefined {
+    const data = new Map<string, string>();
+    const clipboardData = {
+      setData: (type: string, value: string) => data.set(type, value),
+      getData: (type: string) => data.get(type) ?? '',
+    };
+    const target = document.activeElement ?? document.body;
+    act(() => {
+      if (kind === 'copy') fireEvent.copy(target, { clipboardData });
+      else fireEvent.cut(target, { clipboardData });
+    });
+    return data.get('text/plain');
+  }
+
+  function sentCells(server: ReturnType<typeof editorServer>) {
+    return (server.last(operationsRoute)?.body as { change: { cells: unknown[] } }).change.cells;
+  }
+
+  it('copies shown values as TSV and pastes formulas with shifted references', async () => {
+    const { server, user } = await openGrid([
+      { row: 0, column: 0, content: '1.5' },
+      { row: 0, column: 1, content: '=A1*2' },
+      { row: 0, column: 2, content: 'say "hi"' },
+    ]);
+    await waitFor(() => expect(shownIn('B1')).toBe('3'));
+
+    await user.keyboard('{Shift>}{ArrowRight}{ArrowRight}{ArrowDown}{/Shift}');
+    const copied = copyFromFocused('copy');
+    expect(copied).toBe('1,5\t3\t"say ""hi"""');
+
+    await user.click(cellOf('A3'));
+    await user.paste(copied ?? '');
+
+    await waitFor(() => expect(server.count(operationsRoute)).toBe(1));
+    expect(sentCells(server)).toEqual([
+      { row: 2, column: 0, content: '1.5' },
+      { row: 2, column: 1, content: '=A3*2' },
+      { row: 2, column: 2, content: 'say "hi"' },
+    ]);
+    expect(nameBox()).toBe('A3:C3');
+  });
+
+  it('reads text from outside as typed, with Ukrainian decimals and line breaks as spaces', async () => {
+    const { server, user } = await openGrid([]);
+
+    await user.paste('1,5\t"two\nlines"\r\n=SUM(1,5;A1)\t');
+
+    await waitFor(() => expect(server.count(operationsRoute)).toBe(1));
+    expect(sentCells(server)).toEqual([
+      { row: 0, column: 0, content: '1.5' },
+      { row: 0, column: 1, content: 'two lines' },
+      { row: 1, column: 0, content: '=SUM(1.5,A1)' },
+    ]);
+  });
+
+  it('pastes nothing when a pasted formula is broken and names the cell', async () => {
+    const { server, user } = await openGrid([]);
+    await user.click(cellOf('B2'));
+
+    await user.paste('ok\t=1+*2');
+
+    expect(await screen.findByText('Нічого не вставлено: у формулі для C2 помилка.')).toBeTruthy();
+    expect(server.count(operationsRoute)).toBe(0);
+  });
+
+  it('refuses a paste that goes past column Z', async () => {
+    const { server, user } = await openGrid([]);
+    await user.keyboard('{End}');
+
+    await user.paste('a\tb');
+
+    expect(
+      await screen.findByText('Вставлене не вміщається: таблиця закінчується на стовпці Z.'),
+    ).toBeTruthy();
+    expect(server.count(operationsRoute)).toBe(0);
+  });
+
+  it('moves cut cells in one all-or-nothing operation and makes formulas follow them', async () => {
+    const { server, user } = await openGrid([
+      { row: 0, column: 0, content: '7' },
+      { row: 0, column: 5, content: '=A1+1' },
+    ]);
+
+    copyFromFocused('cut');
+    expect(cellOf('A1').querySelector('[data-cut]')).not.toBeNull();
+    expect(server.count(operationsRoute)).toBe(0);
+    await user.click(cellOf('C5'));
+    await user.paste('7');
+
+    await waitFor(() => expect(server.count(operationsRoute)).toBe(1));
+    expect(server.last(operationsRoute)?.body).toMatchObject({ allOrNothing: true });
+    expect(sentCells(server)).toEqual(
+      expect.arrayContaining([
+        { row: 4, column: 2, content: '7' },
+        { row: 0, column: 0, content: '' },
+        { row: 0, column: 5, content: '=C5+1' },
+      ]),
+    );
+    expect(sentCells(server)).toHaveLength(3);
+    expect(document.querySelector('[data-cut]')).toBeNull();
+    await waitFor(() => expect(shownIn('F1')).toBe('8'));
+  });
+
+  it('cancels a cut with Esc, and the next paste copies instead of moving', async () => {
+    const { server, user } = await openGrid([{ row: 0, column: 0, content: '7' }]);
+
+    const cut = copyFromFocused('cut');
+    await user.keyboard('{Escape}');
+    expect(document.querySelector('[data-cut]')).toBeNull();
+    await user.click(cellOf('B1'));
+    await user.paste(cut ?? '');
+
+    await waitFor(() => expect(server.count(operationsRoute)).toBe(1));
+    expect(sentCells(server)).toEqual([{ row: 0, column: 1, content: '7' }]);
+  });
+
+  it('lets a viewer copy but not cut or paste', async () => {
+    const { server, user } = await openGrid([{ row: 0, column: 0, content: '7' }], 'VIEWER');
+
+    expect(copyFromFocused('copy')).toBe('7');
+    copyFromFocused('cut');
+    expect(document.querySelector('[data-cut]')).toBeNull();
+    await user.paste('x');
+
+    expect(shownIn('A1')).toBe('7');
+    expect(server.count(operationsRoute)).toBe(0);
+  });
+});

@@ -19,24 +19,28 @@ export function EditorPage() {
   const { id = '' } = useParams();
   const { t, i18n } = useTranslation();
   const showToast = useToast();
-  const conflictText = ({ cells, changedBy }: Conflict) => {
+  const conflictText = ({ cells, changedBy, moved }: Conflict) => {
     const author = changedBy.join(', ');
+    if (moved) return t('editor.moveConflict', { author, count: cells.length });
     return cells.length === 1
       ? t('editor.conflict', { author })
       : t('editor.conflictMany', { author, count: cells.length });
   };
   const sheet = useOpenSheet(id, (conflict) =>
-    showToast(conflictText(conflict), {
-      label: t('editor.restore'),
-      onSelect: () => sheet.restore(conflict),
-    }),
+    showToast(
+      conflictText(conflict),
+      conflict.moved
+        ? { label: t('editor.moveAgain'), onSelect: () => grid.moveAgain() }
+        : { label: t('editor.restore'), onSelect: () => sheet.restore(conflict) },
+    ),
   );
   const view = useSyncExternalStore(sheet.subscribe, sheet.getView);
   const { header } = view;
   const grid = useGrid(sheet, header !== null && header.role !== 'VIEWER', (refusal) =>
     showToast(
-      t(`editor.refused.${refusal}`, {
+      t(`editor.refused.${refusal.code}`, {
         max: new Intl.NumberFormat(i18n.language).format(CHANGED_CELLS_MAX),
+        address: refusal.address,
       }),
     ),
   );

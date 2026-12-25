@@ -17,6 +17,9 @@ export const SheetCell = memo(function SheetCell({ grid, row, column }: SheetCel
   const { t } = useTranslation();
   const { sheet, selection, editor } = grid;
   const mark = useSyncExternalStore(selection.subscribe, () => selection.markAt(row, column));
+  const cutEdges = useSyncExternalStore(selection.subscribe, () =>
+    selection.cutEdgesAt(row, column),
+  );
   const editing = useSyncExternalStore(editor.subscribe, () => editor.isEditing(row, column));
   const cell = useRef<HTMLTableCellElement>(null);
   const active = mark.startsWith('active');
@@ -53,7 +56,7 @@ export const SheetCell = memo(function SheetCell({ grid, row, column }: SheetCel
       ) : (
         <CellContent sheet={sheet} row={row} column={column} id={`cell-content-${address}`} />
       )}
-      <CellSelection mark={mark} />
+      <CellSelection mark={mark} cutEdges={cutEdges} />
       <RemoteCursors presence={sheet.presence} row={row} column={column} />
     </td>
   );

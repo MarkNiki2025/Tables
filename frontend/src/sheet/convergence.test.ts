@@ -3,7 +3,9 @@ import { expect, it, vi } from 'vitest';
 import { createFakeLive, type FakeLive } from '@/testLive';
 import { createTestSheetServer, type TestSheetServer } from '@/testSheetServer';
 import { createCalculation } from './calculation';
+import { addressOf } from './cellKey';
 import { createOpenSheet, type OpenSheet } from './openSheet';
+import { movedCells, pastedCells, type FilledCell, type Pasted } from './pasteCells';
 
 const SEED = 20261225;
 const RANDOM_STEPS = 160;
@@ -54,9 +56,10 @@ function connectClient(name: string, server: TestSheetServer, random: () => numb
       await delay();
       if (!client.online) throw offlineError();
       const answer = server.apply(operation, name);
-      if (answer.rejected.length > 0) client.rejectedOperations.add(operation.operationId);
       await delay();
       if (random() < 0.1) throw offlineError();
+      if (answer.rejected.length > 0) client.rejectedOperations.add(operation.operationId);
+      else client.rejectedOperations.delete(operation.operationId);
       return answer;
     },
     fetchMissed: async (after) => {
@@ -74,9 +77,14 @@ function connectClient(name: string, server: TestSheetServer, random: () => numb
     if (!client.online) return;
     const connection = client.connection;
     void delay().then(() => {
-      if (client.online && client.connection === connection && random() > 0.05) {
+      if (!client.online || client.connection !== connection) return;
+      if (random() > 0.05) {
         live.push(operation);
+        return;
       }
+      live.lose();
+      client.connection++;
+      live.join(server.version);
     });
   });
   return Object.assign(client, { sheet, live });
@@ -102,10 +110,58 @@ function randomEdit(client: Client, random: () => number) {
   client.sheet.edit(row, column, content, client.sheet.versionSeenAt(row, column));
 }
 
+function randomContent(random: () => number) {
+  return random() < 0.3 ? `=A1+${Math.floor(random() * 10)}` : `${Math.floor(random() * 100)}`;
+}
+
+function randomRange(random: () => number) {
+  const top = Math.floor(random() * 5);
+  const left = Math.floor(random() * 3);
+  return {
+    top,
+    left,
+    bottom: top + Math.floor(random() * 2),
+    right: left + Math.floor(random() * 2),
+  };
+}
+
+function filledCells(server: TestSheetServer) {
+  return server.cells().filter(({ content }) => content !== '');
+}
+
+function filledCellsOf(sheet: OpenSheet): FilledCell[] {
+  const cells = new Map<string, FilledCell>();
+  for (const key of sheet.contentKeys()) {
+    const { row, column } = addressOf(key);
+    const content = sheet.getCell(row, column);
+    if (content !== '') cells.set(key, { row, column, content });
+  }
+  return [...cells.values()];
+}
+
+function write(client: Client, result: Pasted | string, allOrNothing: boolean) {
+  if (typeof result === 'string') return;
+  client.sheet.editCells(result.cells, allOrNothing);
+}
+
+function randomRangeEdit(client: Client, random: () => number) {
+  const block = [
+    [randomContent(random), randomContent(random)],
+    ['', randomContent(random)],
+  ];
+  write(client, pastedCells(block, null, randomRange(random), client.sheet.getCell), false);
+}
+
+function randomMove(client: Client, random: () => number) {
+  const source = randomRange(random);
+  const to = { row: Math.floor(random() * 5), column: Math.floor(random() * 3) };
+  write(client, movedCells(source, to, filledCellsOf(client.sheet)), true);
+}
+
 function expectedValues(server: TestSheetServer) {
   const calculator = new SheetCalculator();
   calculator.update(server.cells());
-  return server.cells().map(({ row, column }) => calculator.valueAt({ row, column }));
+  return filledCells(server).map(({ row, column }) => calculator.valueAt({ row, column }));
 }
 
 it(`brings three clients to the server's sheet (seed ${SEED})`, async () => {
@@ -123,6 +179,8 @@ it(`brings three clients to the server's sheet (seed ${SEED})`, async () => {
     const choice = random();
     if (choice < 0.08 && client.online) disconnect(client);
     else if (choice < 0.16 && !client.online) reconnect(client, server);
+    else if (choice < 0.28) randomRangeEdit(client, random);
+    else if (choice < 0.4) randomMove(client, random);
     else randomEdit(client, random);
     await pause(Math.floor(random() * 3));
   }
@@ -144,15 +202,15 @@ it(`brings three clients to the server's sheet (seed ${SEED})`, async () => {
   });
 
   for (const client of clients) if (!client.online) reconnect(client, server);
-  for (const client of clients) {
-    await vi.waitFor(
-      () => {
+  await vi.waitFor(
+    () => {
+      for (const client of clients) {
         expect(client.sheet.getView().pending).toBe(0);
         expect(client.sheet.getVersion()).toBe(server.version);
-      },
-      { timeout: 20_000 },
-    );
-  }
+      }
+    },
+    { timeout: 20_000 },
+  );
 
   const expected = expectedValues(server);
   for (const client of clients) {
@@ -166,7 +224,7 @@ it(`brings three clients to the server's sheet (seed ${SEED})`, async () => {
       }
     }
     await vi.waitFor(() =>
-      expect(server.cells().map(({ row, column }) => sheet.getValue(row, column))).toEqual(
+      expect(filledCells(server).map(({ row, column }) => sheet.getValue(row, column))).toEqual(
         expected,
       ),
     );

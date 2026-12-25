@@ -28,7 +28,10 @@ export class Person {
   }
 
   static async signUp(browser: Browser, name: string): Promise<Person> {
-    const context = await browser.newContext({ locale: 'uk-UA' });
+    const context = await browser.newContext({
+      locale: 'uk-UA',
+      permissions: ['clipboard-read', 'clipboard-write'],
+    });
     const register = () =>
       context.request.post('/api/auth/register', {
         data: { name, email: `${randomUUID()}@example.com`, password: randomUUID(), locale: 'uk' },
@@ -177,7 +180,7 @@ export class Person {
       .evaluate((grid) => window.innerHeight - grid.getBoundingClientRect().bottom);
   }
 
-  notice(text: string): Locator {
+  notice(text: string | RegExp): Locator {
     return this.page.getByText(text);
   }
 

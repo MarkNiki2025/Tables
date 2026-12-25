@@ -31,6 +31,9 @@ export interface SheetSelection {
   reveal: (position: CellPosition) => void;
   wantsFocus: () => boolean;
   setWantsFocus: (wanted: boolean) => void;
+  cutRange: () => CellRange | null;
+  setCut: (range: CellRange | null) => void;
+  cutEdgesAt: (row: number, column: number) => string;
 }
 
 export function clampPosition({ row, column }: CellPosition, rowCount: number): CellPosition {
@@ -69,6 +72,7 @@ export function createSelection(): SheetSelection {
   let range = rangeOf(anchor, corner);
   let focusWanted = false;
   let revealed: RevealRequest = { position: anchor };
+  let cut: CellRange | null = null;
 
   function notify() {
     for (const listener of listeners) listener();
@@ -115,5 +119,12 @@ export function createSelection(): SheetSelection {
     setWantsFocus(wanted) {
       focusWanted = wanted;
     },
+    cutRange: () => cut,
+    setCut(next) {
+      cut = next;
+      notify();
+    },
+    cutEdgesAt: (row, column) =>
+      cut !== null && contains(cut, row, column) ? edgesAt(cut, row, column) : '',
   };
 }

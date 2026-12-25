@@ -104,7 +104,11 @@ describe('conflicts', () => {
     expect(server.contentOf(0, 0)).toBe('mine A1');
     expect(server.contentOf(0, 1)).toBe('his B1');
     expect(conflicts).toEqual([
-      { cells: [{ row: 0, column: 1, yourContent: 'mine B1' }], changedBy: ['Taras'] },
+      {
+        cells: [{ row: 0, column: 1, yourContent: 'mine B1' }],
+        changedBy: ['Taras'],
+        moved: false,
+      },
     ]);
     await vi.waitFor(() => expect(sheet.getCell(0, 1)).toBe('his B1'));
   });
@@ -164,7 +168,11 @@ describe('conflicts', () => {
 
     expect(server.contentOf(0, 0)).toBe('his');
     expect(conflicts).toEqual([
-      { cells: [{ row: 0, column: 0, yourContent: 'typed meanwhile' }], changedBy: ['Taras'] },
+      {
+        cells: [{ row: 0, column: 0, yourContent: 'typed meanwhile' }],
+        changedBy: ['Taras'],
+        moved: false,
+      },
     ]);
   });
 
@@ -235,6 +243,7 @@ describe('conflicts', () => {
     expect(conflicts.at(-1)).toEqual({
       cells: [{ row: 0, column: 0, yourContent: 'mine' }],
       changedBy: ['Iryna'],
+      moved: false,
     });
   });
 });
@@ -623,7 +632,7 @@ describe('edits of many cells', () => {
     expect(server.cells()).toEqual([row0(0, 'a'), row0(1, 'his'), row0(2, 'c')]);
     expect(server.version).toBe(2);
     expect(conflicts).toEqual([
-      { cells: [{ row: 0, column: 1, yourContent: 'b' }], changedBy: ['Taras'] },
+      { cells: [{ row: 0, column: 1, yourContent: 'b' }], changedBy: ['Taras'], moved: false },
     ]);
     await vi.waitFor(() => expect(sheet.getCell(0, 1)).toBe('his'));
     expect(sheet.getCell(0, 0)).toBe('a');
@@ -632,6 +641,40 @@ describe('edits of many cells', () => {
     await sendAll();
 
     expect(server.contentOf(0, 1)).toBe('b');
+  });
+
+  it('changes nothing when a cell of a move was changed by someone else', async () => {
+    const { server, sheet, conflicts, sendAll } = await openSheet();
+    sheet.editCells([row0(0, '7'), row0(5, '=A1')]);
+    await sendAll();
+    const seen = server.version;
+    server.editBy('Taras', { row: 4, column: 2, content: 'his C5' });
+
+    sheet.editCells(
+      [
+        { row: 4, column: 2, content: '7', openedAt: seen },
+        { ...row0(0, ''), openedAt: seen },
+        { ...row0(5, '=C5'), openedAt: seen },
+      ],
+      true,
+    );
+    expect(sheet.getCell(0, 5)).toBe('=C5');
+    await sendAll();
+
+    expect(server.cells()).toEqual(
+      expect.arrayContaining([
+        row0(0, '7'),
+        row0(5, '=A1'),
+        { row: 4, column: 2, content: 'his C5' },
+      ]),
+    );
+    expect(server.version).toBe(seen + 1);
+    expect(conflicts).toEqual([
+      { cells: [{ row: 4, column: 2, yourContent: '7' }], changedBy: ['Taras'], moved: true },
+    ]);
+    await vi.waitFor(() => expect(sheet.getCell(4, 2)).toBe('his C5'));
+    expect(sheet.getCell(0, 0)).toBe('7');
+    expect(sheet.getCell(0, 5)).toBe('=A1');
   });
 
   it('gives no conflict with an own waiting edit of a cell in the range', async () => {

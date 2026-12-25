@@ -69,6 +69,7 @@ export function useGridKeyboard(grid: Grid, rowsPerPage: () => number) {
       handled();
       grid.clearSelected();
     } else if (event.key === 'Escape') {
+      grid.cancelCut();
       tabLeavesGrid.current = true;
     } else if (isCharacter(event) && grid.canEdit()) {
       tabLeavesGrid.current = false;

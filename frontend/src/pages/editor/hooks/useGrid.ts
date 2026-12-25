@@ -8,7 +8,19 @@ import {
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DEFAULT_LOCALE } from '@i18n/guestLocale';
+import { cellAddress } from '@/sheet/address';
 import { addressOf } from '@/sheet/cellKey';
+import { parseTsv, toTsv } from '@/sheet/clipboard';
+import { displayCell } from '@/sheet/displayValue';
+import {
+  copiedRange,
+  movedCells,
+  pastedCells,
+  readBlock,
+  type FilledCell,
+  type PasteRefusal,
+  type Pasted,
+} from '@/sheet/pasteCells';
 import { createCellEditor, type CellEditor, type EditorMode } from '@/sheet/cellEditor';
 import type { EditRefusal, OpenSheet } from '@/sheet/openSheet';
 import {
@@ -16,8 +28,23 @@ import {
   contains,
   createSelection,
   type CellPosition,
+  type CellRange,
   type SheetSelection,
 } from '@/sheet/selection';
+
+export interface GridRefusal {
+  code: EditRefusal | PasteRefusal | 'BROKEN_FORMULA';
+  address?: string;
+}
+
+interface RememberedCopy {
+  text: string;
+  block: string[][];
+  origin: CellPosition;
+  cut: CellRange | null;
+}
+
+const LINE_BREAK = /\r\n|\r|\n/g;
 
 export interface Grid {
   sheet: OpenSheet;
@@ -36,6 +63,11 @@ export interface Grid {
   moveBy: (rows: number, columns: number, extend?: boolean) => void;
   clearSelected: () => void;
   lastFilledCell: () => CellPosition;
+  copy: () => string;
+  cut: () => string;
+  paste: (text: string) => void;
+  cancelCut: () => boolean;
+  moveAgain: () => void;
 }
 
 export function localeOf(language: string): Locale {
@@ -49,19 +81,25 @@ function problemOf(content: string): FormulaProblem | null {
   return parsed.ok ? null : parsed.problem;
 }
 
-function filledKeys(sheet: OpenSheet): Set<string> {
-  const keys = new Set<string>();
+function filledCells(sheet: OpenSheet): FilledCell[] {
+  const cells = new Map<string, FilledCell>();
   for (const key of sheet.contentKeys()) {
     const { row, column } = addressOf(key);
-    if (sheet.getCell(row, column) !== '') keys.add(key);
+    const content = sheet.getCell(row, column);
+    if (content !== '') cells.set(key, { row, column, content });
   }
-  return keys;
+  return [...cells.values()];
+}
+
+function brokenFormulaIn(cells: Pasted['cells']): string | null {
+  const broken = cells.find(({ content }) => problemOf(content) !== null);
+  return broken ? cellAddress(broken.row, broken.column) : null;
 }
 
 export function useGrid(
   sheet: OpenSheet,
   editable: boolean,
-  onRefused: (refusal: EditRefusal) => void,
+  onRefused: (refusal: GridRefusal) => void,
 ): Grid {
   const { i18n } = useTranslation();
   const latest = useRef({ onRefused, editable, language: i18n.language });
@@ -69,13 +107,15 @@ export function useGrid(
     latest.current = { onRefused, editable, language: i18n.language };
   });
   const canEdit = () => latest.current.editable;
-  const refuse = (refusal: EditRefusal) => latest.current.onRefused(refusal);
+  const refuse = (refusal: GridRefusal) => latest.current.onRefused(refusal);
   const currentLocale = () => localeOf(latest.current.language);
 
   const [grid] = useState((): Grid => {
     const selection = createSelection();
     const editor = createCellEditor();
     let rowCount = 1;
+    let remembered: RememberedCopy | null = null;
+    let lastMove: { source: CellRange; to: CellPosition } | null = null;
 
     const localContentAt = (row: number, column: number) =>
       toLocalContent(sheet.getCell(row, column), currentLocale());
@@ -119,6 +159,75 @@ export function useGrid(
       selection.select(clampPosition(position, rowCount), extend);
     }
 
+    function copy(): string {
+      const range = selection.range();
+      const copied = copiedRange(range, filledCells(sheet));
+      const locale = currentLocale();
+      const shown = readBlock(copied, (row, column) =>
+        displayCell(sheet.getCell(row, column), sheet.getValue(row, column), locale),
+      );
+      const text = toTsv(shown);
+      remembered = {
+        text,
+        block: readBlock(copied, sheet.getCell),
+        origin: { row: copied.top, column: copied.left },
+        cut: null,
+      };
+      selection.setCut(null);
+      return text;
+    }
+
+    function write(result: Pasted | PasteRefusal, allOrNothing: boolean): boolean {
+      if (typeof result === 'string') {
+        refuse({ code: result });
+        return false;
+      }
+      const address = brokenFormulaIn(result.cells);
+      if (address) {
+        refuse({ code: 'BROKEN_FORMULA', address });
+        return false;
+      }
+      const refusal = sheet.editCells(result.cells, allOrNothing);
+      if (refusal) {
+        refuse({ code: refusal });
+        return false;
+      }
+      selection.setWantsFocus(true);
+      selection.selectRange(
+        { row: result.area.top, column: result.area.left },
+        { row: result.area.bottom, column: result.area.right },
+      );
+      return true;
+    }
+
+    function move(source: CellRange, to: CellPosition) {
+      lastMove = { source, to };
+      return write(movedCells(source, to, filledCells(sheet)), true);
+    }
+
+    function textToBlock(text: string): string[][] {
+      const locale = currentLocale();
+      return parseTsv(text).map((row) =>
+        row.map((cell) => toCanonicalContent(cell.replace(LINE_BREAK, ' '), locale)),
+      );
+    }
+
+    function paste(text: string) {
+      if (!canEdit()) return;
+      const target = selection.range();
+      const own = remembered?.text === text ? remembered : null;
+      if (own?.cut) {
+        if (move(own.cut, { row: target.top, column: target.left })) {
+          remembered = null;
+          selection.setCut(null);
+        }
+        return;
+      }
+      const block = own ? own.block : textToBlock(text);
+      if (block.length === 0) return;
+      write(pastedCells(block, own ? own.origin : null, target, sheet.getCell), false);
+    }
+
     return {
       sheet,
       selection,
@@ -152,20 +261,37 @@ export function useGrid(
       clearSelected() {
         if (!canEdit()) return;
         const range = selection.range();
-        const cells = [...filledKeys(sheet)]
-          .map(addressOf)
+        const cells = filledCells(sheet)
           .filter(({ row, column }) => contains(range, row, column))
           .map(({ row, column }) => ({ row, column, content: '' }));
         const refusal = sheet.editCells(cells);
-        if (refusal) refuse(refusal);
+        if (refusal) refuse({ code: refusal });
       },
       lastFilledCell() {
         let last = { row: 0, column: 0 };
-        for (const key of filledKeys(sheet)) {
-          const { row, column } = addressOf(key);
+        for (const { row, column } of filledCells(sheet)) {
           last = { row: Math.max(last.row, row), column: Math.max(last.column, column) };
         }
         return last;
+      },
+      copy,
+      cut() {
+        const text = copy();
+        if (canEdit() && remembered) {
+          remembered.cut = selection.range();
+          selection.setCut(remembered.cut);
+        }
+        return text;
+      },
+      paste,
+      cancelCut() {
+        if (!selection.cutRange()) return false;
+        remembered = null;
+        selection.setCut(null);
+        return true;
+      },
+      moveAgain() {
+        if (lastMove) move(lastMove.source, lastMove.to);
       },
     };
   });

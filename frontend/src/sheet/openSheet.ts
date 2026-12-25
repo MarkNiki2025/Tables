@@ -41,6 +41,7 @@ export interface SheetView {
 export interface Conflict {
   cells: { row: number; column: number; yourContent: string }[];
   changedBy: string[];
+  moved: boolean;
 }
 
 export interface CellEdit {
@@ -72,7 +73,7 @@ export interface OpenSheet {
   getValue: (row: number, column: number) => CellValue | undefined;
   start: () => Promise<void>;
   edit: (row: number, column: number, content: string, openedAt?: number) => void;
-  editCells: (cells: CellEdit[]) => EditRefusal | null;
+  editCells: (cells: CellEdit[], allOrNothing?: boolean) => EditRefusal | null;
   contentKeys: () => Iterable<string>;
   restore: (conflict: Conflict) => void;
   select: (position: CellPosition | null) => void;
@@ -102,8 +103,9 @@ function acceptedPart(
     .map(({ row, column, content }) => ({ row, column, content }));
 }
 
-function conflictOf(lost: LostCell[]): Conflict {
+function conflictOf(lost: LostCell[], moved: boolean): Conflict {
   return {
+    moved,
     cells: lost.map(({ row, column, yourContent }) => ({ row, column, yourContent })),
     changedBy: [...new Set(lost.map(({ changedBy }) => changedBy))],
   };
@@ -257,7 +259,7 @@ export function createOpenSheet({
     }
     showChanges(changed);
     if (result.version > server.version) void catchUp();
-    if (lost.length > 0) onConflict(conflictOf(lost));
+    if (lost.length > 0) onConflict(conflictOf(lost, edit.allOrNothing));
   }
 
   async function sendFirst(edit: QueuedEdit) {
@@ -389,7 +391,7 @@ export function createOpenSheet({
       void drain();
     },
     edit,
-    editCells: (cells) => editCells(cells),
+    editCells,
     contentKeys: allKeys,
     restore: ({ cells }) => {
       editCells(
