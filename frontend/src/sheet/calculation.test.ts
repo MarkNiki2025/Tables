@@ -2,7 +2,7 @@ import type { CalculatedCell } from '@gridly/shared/calc';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createCalculation, type CalculationWorker } from './calculation';
 
-const request = { rowCount: 1000, contents: [{ row: 0, column: 0, content: '=1+1' }] };
+const request = { contents: [{ row: 0, column: 0, content: '=1+1' }] };
 
 afterEach(() => {
   vi.useRealTimers();

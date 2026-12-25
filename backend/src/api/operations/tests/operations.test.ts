@@ -279,7 +279,7 @@ describe('POST /api/sheets/:id/operations', () => {
   });
 
   it.each([
-    ['a row below the sheet', 0, { row: 1000, column: 0, content: 'x' }],
+    ['a row past the 100,000 limit', 0, { row: 100_000, column: 0, content: 'x' }],
     ['a column outside the sheet', 0, { row: 0, column: 26, content: 'x' }],
     ['a base version that does not exist yet', 1, a1('x')],
   ])('rejects %s', async (_case, baseVersion, cell) => {
@@ -288,6 +288,22 @@ describe('POST /api/sheets/:id/operations', () => {
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ code: 'VALIDATION_FAILED' });
     expect(await loggedVersions()).toEqual([]);
+  });
+
+  it('grows the sheet to the next thousand rows when an edit lands below it', async () => {
+    const below = { row: 1499, column: 1, content: '=A1' };
+
+    expect(await edit(owner, 0, [a1('5'), below])).toEqual({ version: 1, rejected: [] });
+
+    expect(await open()).toMatchObject({ version: 1, rowCount: 2000, cells: [a1('5'), below] });
+  });
+
+  it('grows the sheet up to the last of the 100,000 rows', async () => {
+    const last = { row: 99_999, column: 25, content: 'end' };
+
+    await edit(owner, 0, [last]);
+
+    expect(await open()).toMatchObject({ rowCount: 100_000, cells: [last] });
   });
 
   it.each([

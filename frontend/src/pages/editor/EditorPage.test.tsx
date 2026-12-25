@@ -53,6 +53,13 @@ async function editCell(user: ReturnType<typeof openApp>, address: string, text:
   await user.type(input, text);
 }
 
+function scrollGridTo(row: number) {
+  const viewport = screen.getByRole('table').closest('[data-grid-viewport]');
+  if (!(viewport instanceof HTMLElement)) throw new Error('no grid viewport');
+  viewport.scrollTop = row * 36;
+  fireEvent.scroll(viewport);
+}
+
 afterEach(async () => {
   setSession(null);
   await i18n.changeLanguage('uk');
@@ -102,6 +109,63 @@ describe('sheet editor', () => {
 
     await screen.findByRole('rowheader', { name: '501' });
     expect(screen.getByRole('textbox', { name: 'Комірка A1' })).toHaveProperty('value', 'Чернетка');
+  });
+
+  it('adds the next 1000 rows near the bottom without saving anything', async () => {
+    const server = editorServer(sheet, () =>
+      reply(operationResultSchema, { version: 4, rejected: [] }),
+    );
+    openApp(editorPath);
+
+    const table = await screen.findByRole('table', { name: 'Бюджет' });
+    scrollGridTo(999);
+
+    await waitFor(() => expect(table.getAttribute('aria-rowcount')).toBe('2001'));
+    scrollGridTo(1499);
+    await screen.findByRole('rowheader', { name: '1500' });
+    expect(server.count(operationsRoute)).toBe(0);
+  });
+
+  it('saves an edit below the first 1000 rows and lets formulas read it', async () => {
+    const server = editorServer(sheet, () =>
+      reply(operationResultSchema, { version: 4, rejected: [] }),
+    );
+    const user = openApp(editorPath);
+
+    await editCell(user, 'B1', '=A1500+1');
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(cellButton('B1').textContent).toBe('1'));
+
+    scrollGridTo(999);
+    await waitFor(() =>
+      expect(screen.getByRole('table').getAttribute('aria-rowcount')).toBe('2001'),
+    );
+    scrollGridTo(1490);
+    await editCell(user, 'A1500', '4');
+    await user.keyboard('{Enter}');
+
+    await waitFor(() => expect(server.count(operationsRoute)).toBe(2));
+    expect(server.last(operationsRoute)?.body).toMatchObject({
+      change: { type: 'SET_CONTENT', cells: [{ row: 1499, column: 0, content: '4' }] },
+    });
+    scrollGridTo(0);
+    await waitFor(() => expect(cellButton('B1').textContent).toBe('5'));
+  });
+
+  it('opens a grown sheet with its rows and stops growing at 100,000 rows', async () => {
+    editorServer(
+      () => sheet({ rowCount: 100_000, cells: [{ row: 99_999, column: 0, content: 'Кінець' }] }),
+      () => reply(operationResultSchema, { version: 4, rejected: [] }),
+    );
+    openApp(editorPath);
+
+    const table = await screen.findByRole('table', { name: 'Бюджет' });
+    scrollGridTo(99_999);
+
+    expect((await screen.findByRole('button', { name: cellName('A100000') })).textContent).toBe(
+      'Кінець',
+    );
+    expect(table.getAttribute('aria-rowcount')).toBe('100001');
   });
 
   it('saves an edited cell as one operation', async () => {
