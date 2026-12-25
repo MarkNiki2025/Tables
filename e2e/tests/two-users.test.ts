@@ -24,7 +24,7 @@ test('the second edit of one cell is refused and can be restored', async ({ shar
   await expect(editor).toHaveValue('7');
   await editor.press('Enter');
 
-  await expect(taras.notice('Цю комірку щойно змінив Olena.')).toBeVisible();
+  await expect(taras.notice('бо її щойно змінили: Olena.')).toBeVisible();
   await taras.sees('A1', '5');
   await taras.button('Відновити моє значення').click();
   await olena.sees('A1', '7');
@@ -76,4 +76,21 @@ test('a clicked cell in column A is not hidden behind the row numbers', async ({
   await olena.pointAt('A3');
 
   await expect.poll(() => olena.widthHiddenByRowNumbers('A3')).toBeLessThanOrEqual(1);
+});
+
+test('another person sees a selected range change and go away', async ({ sharedSheet }) => {
+  const { olena, taras } = sharedSheet;
+
+  await expect(olena.peopleHere()).toContainText('Taras');
+  await olena.dragBetween('B2', 'D5');
+  await expect.poll(() => taras.othersSelectedCells()).toBe(12);
+  await expect(taras.cursorOf('Olena', 'B2')).toBeVisible();
+  await expect(taras.cursorOf('Olena', 'D5')).toBeHidden();
+
+  await olena.press('Shift+ArrowUp');
+  await olena.press('Shift+ArrowLeft');
+  await expect.poll(() => taras.othersSelectedCells()).toBe(6);
+
+  await olena.leaveSheet();
+  await expect.poll(() => taras.othersSelectedCells()).toBe(0);
 });

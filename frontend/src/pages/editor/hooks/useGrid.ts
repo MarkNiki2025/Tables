@@ -1,3 +1,4 @@
+import { CONTENT_MAX_LENGTH } from '@gridly/shared/document';
 import { localeSchema, type Locale } from '@gridly/shared/contracts';
 import {
   parseFormula,
@@ -33,7 +34,7 @@ import {
 } from '@/sheet/selection';
 
 export interface GridRefusal {
-  code: EditRefusal | PasteRefusal | 'BROKEN_FORMULA';
+  code: EditRefusal | PasteRefusal | 'BROKEN_FORMULA' | 'CONTENT_TOO_LONG' | 'MOVE_SOURCE_CHANGED';
   address?: string;
 }
 
@@ -45,6 +46,17 @@ interface RememberedCopy {
 }
 
 const LINE_BREAK = /\r\n|\r|\n/g;
+
+function sameText(copied: string, pasted: string): boolean {
+  const normalized = pasted.replace(LINE_BREAK, '\n');
+  return normalized === copied || normalized === `${copied}\n`;
+}
+
+interface RefusableMove {
+  source: CellRange;
+  to: CellPosition;
+  contents: string[][];
+}
 
 export interface Grid {
   sheet: OpenSheet;
@@ -67,7 +79,9 @@ export interface Grid {
   cut: () => string;
   paste: (text: string) => void;
   cancelCut: () => boolean;
-  moveAgain: () => void;
+  moveAgain: (operationId: string) => void;
+  keepRefusedMove: (operationId: string) => void;
+  shareSelection: (shared: boolean) => void;
 }
 
 export function localeOf(language: string): Locale {
@@ -115,7 +129,22 @@ export function useGrid(
     const editor = createCellEditor();
     let rowCount = 1;
     let remembered: RememberedCopy | null = null;
-    let lastMove: { source: CellRange; to: CellPosition } | null = null;
+    const waitingMoves = new Map<string, RefusableMove>();
+    const refusedMoves = new Map<string, RefusableMove>();
+
+    function forgetAnsweredMoves() {
+      for (const operationId of waitingMoves.keys()) {
+        if (!sheet.isWaiting(operationId)) waitingMoves.delete(operationId);
+      }
+    }
+    let sharing = false;
+
+    function sendSelection() {
+      if (!sharing) return;
+      const { top, left, bottom, right } = selection.range();
+      sheet.select({ from: { row: top, column: left }, to: { row: bottom, column: right } });
+    }
+    selection.subscribe(sendSelection);
 
     const localContentAt = (row: number, column: number) =>
       toLocalContent(sheet.getCell(row, column), currentLocale());
@@ -177,7 +206,11 @@ export function useGrid(
       return text;
     }
 
-    function write(result: Pasted | PasteRefusal, allOrNothing: boolean): boolean {
+    function write(
+      result: Pasted | PasteRefusal,
+      allOrNothing: boolean,
+      operationId?: string,
+    ): boolean {
       if (typeof result === 'string') {
         refuse({ code: result });
         return false;
@@ -187,7 +220,12 @@ export function useGrid(
         refuse({ code: 'BROKEN_FORMULA', address });
         return false;
       }
-      const refusal = sheet.editCells(result.cells, allOrNothing);
+      const tooLong = result.cells.find(({ content }) => content.length > CONTENT_MAX_LENGTH);
+      if (tooLong) {
+        refuse({ code: 'CONTENT_TOO_LONG', address: cellAddress(tooLong.row, tooLong.column) });
+        return false;
+      }
+      const refusal = sheet.editCells(result.cells, allOrNothing, operationId);
       if (refusal) {
         refuse({ code: refusal });
         return false;
@@ -201,8 +239,12 @@ export function useGrid(
     }
 
     function move(source: CellRange, to: CellPosition) {
-      lastMove = { source, to };
-      return write(movedCells(source, to, filledCells(sheet)), true);
+      const operationId = crypto.randomUUID();
+      const contents = readBlock(source, sheet.getCell);
+      const moved = write(movedCells(source, to, filledCells(sheet)), true, operationId);
+      forgetAnsweredMoves();
+      if (moved) waitingMoves.set(operationId, { source, to, contents });
+      return moved;
     }
 
     function textToBlock(text: string): string[][] {
@@ -215,7 +257,7 @@ export function useGrid(
     function paste(text: string) {
       if (!canEdit()) return;
       const target = selection.range();
-      const own = remembered?.text === text ? remembered : null;
+      const own = remembered && sameText(remembered.text, text) ? remembered : null;
       if (own?.cut) {
         if (move(own.cut, { row: target.top, column: target.left })) {
           remembered = null;
@@ -290,8 +332,26 @@ export function useGrid(
         selection.setCut(null);
         return true;
       },
-      moveAgain() {
-        if (lastMove) move(lastMove.source, lastMove.to);
+      shareSelection(shared) {
+        sharing = shared;
+        if (shared) sendSelection();
+        else sheet.select(null);
+      },
+      keepRefusedMove(operationId) {
+        const refused = waitingMoves.get(operationId);
+        if (refused) refusedMoves.set(operationId, refused);
+        forgetAnsweredMoves();
+      },
+      moveAgain(operationId) {
+        const refused = refusedMoves.get(operationId);
+        refusedMoves.delete(operationId);
+        if (!refused || !canEdit()) return;
+        const now = readBlock(refused.source, sheet.getCell);
+        if (JSON.stringify(now) !== JSON.stringify(refused.contents)) {
+          refuse({ code: 'MOVE_SOURCE_CHANGED' });
+          return;
+        }
+        move(refused.source, refused.to);
       },
     };
   });

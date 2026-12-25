@@ -19,6 +19,7 @@ import { useFitToWindow } from '@pages/editor/hooks/useFitToWindow';
 import { useClipboard } from '@pages/editor/hooks/useClipboard';
 import { useGridKeyboard } from '@pages/editor/hooks/useGridKeyboard';
 import { cellPositionOf, useRangeDrag } from '@pages/editor/hooks/useRangeDrag';
+import { isFormulaBar } from './CellInput';
 import { revealCell } from './revealCell';
 import { SheetCell } from './SheetCell';
 
@@ -139,6 +140,12 @@ export function SheetGrid({ grid, rowCount, label }: SheetGridProps) {
     <div
       ref={viewport}
       data-grid-viewport
+      onFocus={() => grid.shareSelection(true)}
+      onBlur={(event) => {
+        const next = event.relatedTarget;
+        const stays = next instanceof Node && event.currentTarget.contains(next);
+        if (!stays && !isFormulaBar(next)) grid.shareSelection(false);
+      }}
       className="max-h-[calc(100dvh-20rem)] min-h-64 overflow-auto rounded-lg border border-line bg-surface"
     >
       <table

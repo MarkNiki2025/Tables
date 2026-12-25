@@ -29,8 +29,9 @@ export interface LostCell {
 
 export interface EditQueue {
   readonly size: number;
-  add: (cells: EditedCell[], allOrNothing: boolean) => void;
+  add: (cells: EditedCell[], allOrNothing: boolean, operationId?: string) => void;
   first: () => QueuedEdit | undefined;
+  isWaiting: (operationId: string) => boolean;
   requestOf: (edit: QueuedEdit) => OperationRequest;
   settleFirst: (result: OperationResult) => LostCell[];
   failFirst: () => number;
@@ -76,13 +77,11 @@ export function createEditQueue(): EditQueue {
     get size() {
       return waiting.length;
     },
-    add(cells, allOrNothing) {
-      rememberWaiting([
-        ...waiting,
-        { operationId: crypto.randomUUID(), cells, allOrNothing, failures: 0 },
-      ]);
+    add(cells, allOrNothing, operationId = crypto.randomUUID()) {
+      rememberWaiting([...waiting, { operationId, cells, allOrNothing, failures: 0 }]);
     },
     first: () => waiting[0],
+    isWaiting: (operationId) => waiting.some((edit) => edit.operationId === operationId),
     requestOf(edit) {
       const bases = edit.cells.map(baseVersionOf);
       const baseVersion = mostCommon(bases);

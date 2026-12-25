@@ -42,6 +42,7 @@ export interface Conflict {
   cells: { row: number; column: number; yourContent: string }[];
   changedBy: string[];
   moved: boolean;
+  operationId: string;
 }
 
 export interface CellEdit {
@@ -73,14 +74,28 @@ export interface OpenSheet {
   getValue: (row: number, column: number) => CellValue | undefined;
   start: () => Promise<void>;
   edit: (row: number, column: number, content: string, openedAt?: number) => void;
-  editCells: (cells: CellEdit[], allOrNothing?: boolean) => EditRefusal | null;
+  editCells: (
+    cells: CellEdit[],
+    allOrNothing?: boolean,
+    operationId?: string,
+  ) => EditRefusal | null;
   contentKeys: () => Iterable<string>;
   restore: (conflict: Conflict) => void;
-  select: (position: CellPosition | null) => void;
+  isWaiting: (operationId: string) => boolean;
+  select: (selection: Selection | null) => void;
   dispose: () => void;
 }
 
 type CellPosition = Selection['from'];
+
+function samePosition(left: CellPosition, right: CellPosition): boolean {
+  return left.row === right.row && left.column === right.column;
+}
+
+function sameSelection(left: Selection | null, right: Selection | null): boolean {
+  if (left === null || right === null) return left === right;
+  return samePosition(left.from, right.from) && samePosition(left.to, right.to);
+}
 
 export const INTERNAL_ERROR_RETRIES = 5;
 export const REQUEST_BYTES_MAX = 900_000;
@@ -103,9 +118,10 @@ function acceptedPart(
     .map(({ row, column, content }) => ({ row, column, content }));
 }
 
-function conflictOf(lost: LostCell[], moved: boolean): Conflict {
+function conflictOf(lost: LostCell[], { allOrNothing, operationId }: QueuedEdit): Conflict {
   return {
-    moved,
+    moved: allOrNothing,
+    operationId,
     cells: lost.map(({ row, column, yourContent }) => ({ row, column, yourContent })),
     changedBy: [...new Set(lost.map(({ changedBy }) => changedBy))],
   };
@@ -138,7 +154,7 @@ export function createOpenSheet({
   const server = createServerCopy();
   const edits = createEditQueue();
   const presence = createPresence();
-  let selected: CellPosition | null = null;
+  let selected: Selection | null = null;
   let meta: SheetMeta | null = null;
   let view: SheetView = {
     header: null,
@@ -259,7 +275,7 @@ export function createOpenSheet({
     }
     showChanges(changed);
     if (result.version > server.version) void catchUp();
-    if (lost.length > 0) onConflict(conflictOf(lost, edit.allOrNothing));
+    if (lost.length > 0) onConflict(conflictOf(lost, edit));
   }
 
   async function sendFirst(edit: QueuedEdit) {
@@ -306,7 +322,11 @@ export function createOpenSheet({
     return edits.waitingOpenedAt(key) ?? Math.max(server.version, edits.answeredVersionAt(key));
   }
 
-  function editCells(cells: CellEdit[], allOrNothing = false): EditRefusal | null {
+  function editCells(
+    cells: CellEdit[],
+    allOrNothing = false,
+    operationId?: string,
+  ): EditRefusal | null {
     if (meta === null || meta.role === 'VIEWER' || view.deleted || cells.length === 0) return null;
     if (cells.length > CHANGED_CELLS_MAX) return 'TOO_MANY_CELLS';
     const edited = cells.map(({ row, column, content, openedAt }) => ({
@@ -317,7 +337,7 @@ export function createOpenSheet({
     }));
     if (requestBytes(edited) > REQUEST_BYTES_MAX) return 'REQUEST_TOO_LARGE';
     values.resume();
-    edits.add(edited, allOrNothing);
+    edits.add(edited, allOrNothing, operationId);
     values.markChanged(keysOf(cells));
     publish({ calculationStopped: false });
     void drain();
@@ -357,11 +377,11 @@ export function createOpenSheet({
     });
   }
 
-  function select(position: CellPosition | null) {
+  function select(selection: Selection | null) {
     if (meta === null || meta.role === 'VIEWER') return;
-    if (selected?.row === position?.row && selected?.column === position?.column) return;
-    selected = position;
-    live.select(position && { from: position, to: position });
+    if (sameSelection(selected, selection)) return;
+    selected = selection;
+    live.select(selection);
   }
 
   return {
@@ -393,6 +413,7 @@ export function createOpenSheet({
     edit,
     editCells,
     contentKeys: allKeys,
+    isWaiting: (operationId) => edits.isWaiting(operationId),
     restore: ({ cells }) => {
       editCells(
         cells.map(({ row, column, yourContent }) => ({ row, column, content: yourContent })),
