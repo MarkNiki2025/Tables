@@ -82,7 +82,7 @@ export class Person {
   }
 
   async scrollGridSideways(pixels: number): Promise<void> {
-    await this.page.getByRole('table').hover();
+    await this.page.getByRole('columnheader', { name: 'C', exact: true }).hover();
     await this.page.mouse.wheel(pixels, 0);
   }
 
