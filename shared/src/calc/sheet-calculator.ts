@@ -19,10 +19,10 @@ export class SheetCalculator {
   private readonly dependents = new Dependents();
   private readonly reader: CellReader;
 
-  constructor(private readonly rowCount: number) {
+  constructor() {
     this.reader = {
-      valueAt: (address) => this.readCell(address),
-      filledValues: (from, to) => this.readRange(from, to),
+      valueAt: (address) => this.valueAt(address),
+      filledValues: (from, to) => this.cells.valuesIn({ from, to }),
     };
   }
 
@@ -82,14 +82,6 @@ export class SheetCalculator {
     for (const range of ranges) {
       for (const source of this.cells.formulasIn(range)) if (affected.has(source)) yield source;
     }
-  }
-
-  private readCell(address: CellAddress): CellValue {
-    return address.row < this.rowCount ? this.valueAt(address) : { error: '#REF!' };
-  }
-
-  private readRange(from: CellAddress, to: CellAddress): CellValue[] {
-    return to.row < this.rowCount ? this.cells.valuesIn({ from, to }) : [{ error: '#REF!' }];
   }
 }
 

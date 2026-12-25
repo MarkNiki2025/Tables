@@ -5,6 +5,7 @@ import type {
   SheetRole,
 } from '@gridly/shared/contracts';
 import type { CalculatedCell, CellValue } from '@gridly/shared/calc';
+import { grownRowCount } from '@gridly/shared/document';
 import { errorCodeOf } from '@entities/http';
 import type { Calculation, CalculationRequest } from './calculation';
 
@@ -106,7 +107,6 @@ export function createOpenSheet({
   let stopped = false;
   let values = new Map<string, CellValue>();
   let calculatedContents = new Map<string, string>();
-  let calculatedRowCount = 0;
   let calculating = false;
   let calculateAgain = false;
   let editCount = 0;
@@ -128,18 +128,14 @@ export function createOpenSheet({
     calculatedContents = new Map();
   }
 
-  function changedContents(rowCount: number): CalculationRequest {
-    if (rowCount !== calculatedRowCount) {
-      forgetCalculation();
-      calculatedRowCount = rowCount;
-    }
+  function changedContents(): CalculationRequest {
     const contents = [...cells]
       .filter(([key, content]) => calculatedContents.get(key) !== content)
       .map(([key, content]) => ({ ...addressOf(key), content }));
     for (const key of calculatedContents.keys()) {
       if (!cells.has(key)) contents.push({ ...addressOf(key), content: '' });
     }
-    return { rowCount, contents };
+    return { contents };
   }
 
   function rememberCalculation({ contents }: CalculationRequest, changed: CalculatedCell[]) {
@@ -159,9 +155,8 @@ export function createOpenSheet({
   }
 
   async function calculateOnce() {
-    const rowCount = view.header?.rowCount;
-    if (rowCount === undefined || view.calculationStopped) return;
-    const request = changedContents(rowCount);
+    if (view.header === null || view.calculationStopped) return;
+    const request = changedContents();
     if (request.contents.length === 0) return;
     const editsBefore = editCount;
     const openedBefore = openCount;
@@ -203,7 +198,15 @@ export function createOpenSheet({
     answeredVersions.clear();
     showQueuedEdits();
     publish({
-      header: { id: sheet.id, name: sheet.name, role: sheet.role, rowCount: sheet.rowCount },
+      header: {
+        id: sheet.id,
+        name: sheet.name,
+        role: sheet.role,
+        rowCount: grownRowCount(
+          sheet.rowCount,
+          queue.map(({ row }) => row),
+        ),
+      },
       loadError: null,
     });
     void calculateChanges();
@@ -285,9 +288,13 @@ export function createOpenSheet({
   }
 
   function edit(row: number, column: number, content: string) {
-    if (view.header === null || view.header.role === 'VIEWER') return;
+    const { header } = view;
+    if (header === null || header.role === 'VIEWER') return;
     editCount++;
     if (view.calculationStopped) view = { ...view, calculationStopped: false };
+    if (row >= header.rowCount) {
+      view = { ...view, header: { ...header, rowCount: grownRowCount(header.rowCount, [row]) } };
+    }
     const seenVersion = Math.max(baseVersion, answeredVersions.get(keyOf(row, column)) ?? 0);
     queue = [
       ...queue,
