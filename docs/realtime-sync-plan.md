@@ -1,6 +1,6 @@
 # Implementation Plan: Milestone 5, Real-time Synchronisation
 
-Status: **approved by Mark on 2026-12-25**: the packages from section 5 and cursors on the focused cell. Implementation starts after `feat/infinite-rows` is tested and merged. Base: `feat/realtime-sync` from local `main` at `8637db2`.
+Status: **approved by Mark on 2026-12-25**: the packages from section 5 and cursors on the focused cell. Base: `feat/realtime-sync`, updated from local `main` at `0c4384c`.
 Read `CLAUDE.md` first. If this plan and `CLAUDE.md` disagree, stop and ask Mark.
 
 ## 1. Goals
@@ -20,8 +20,8 @@ Out of scope: inserting and deleting rows and columns, range selection, undo, hi
 - `openSheet.ts` has no separate place for applying one operation. This is the main change in the frontend.
 - **The grid has no cell selection.** One click opens the editor, arrows do not move, there are no ranges. Only focus exists, and a viewer's cells cannot be focused. The grid does have virtualization and keeps the focused row.
 - A role cannot change yet: the only place that writes `SheetMember` is the creation of a sheet. Access is lost only when the sheet is deleted.
-- `nginx.conf` does not pass WebSocket upgrades, and the Vite proxy has no `ws: true`.
-- There is no `e2e/` folder and no Playwright package.
+- There is no `e2e/` folder.
+- An accepted edit below the last row grows `rowCount` in its transaction through `grownRowCount` from `shared/src/document`. The calculator no longer knows `rowCount`: every row up to 100,000 exists, and an empty one is blank.
 
 ### Problems that live updates would expose
 
@@ -59,25 +59,22 @@ The rule does not change: the edit accepted first wins, and the second author ge
 
 ### A sheet that grows
 
-`feat/infinite-rows` lets the grid grow by 1,000 rows on scroll, up to 100,000. Two numbers must not be mixed:
+The grid grows by 1,000 rows on scroll, up to 100,000. Two numbers must not be mixed:
 
 - **Sheet rows**, `rowCount`: the same for everyone, stored on the server.
-- **Shown rows**: how far this user has scrolled. Local, never sent. The grid shows the larger of the two.
+- **Shown rows**, `scrolledRowCount` in `SheetGrid`: how far this user has scrolled. Local, never sent. The grid shows the larger of the two.
 
 How `rowCount` stays the same for everyone:
 
-- Scrolling does not change it. An accepted edit below the last row does: `rowCount` becomes the row's number rounded up to the next 1,000, never above 100,000 and never smaller than before.
-- One pure function in `shared/src/document` computes it from the old `rowCount` and the accepted cells. The server calls it in the transaction that saves the operation, and every client calls it when applying that operation. The result depends only on the operations, so clients at the same version have the same `rowCount`, and it needs no message of its own.
-- The user's own waiting edits are counted the same way on top, so a new row does not wait for the server. If the edit is rejected, only the shown rows remain.
+- `grownRowCount` computes it from the old value and the accepted cells. The server already calls it in the transaction that saves the operation. In stage 2 every client calls it when applying an operation. The result depends only on the operations, so clients at the same version have the same `rowCount`, and it needs no message of its own.
+- The user's waiting edits are counted the same way on top. Today `edit` writes the grown number into the header and it stays there when the server rejects the edit, until the next reload. Stage 2 computes it from the server's number and the queue instead.
 
 What follows from it:
 
 - **An edit in a row this client has not shown:** it is applied like any other, formulas that use it are recalculated, and the grid gets longer at the bottom. The scroll position does not move, because rows are only added at the end.
-- **A cursor in such a row:** the position may be any row up to 100,000, whatever `rowCount` is. It does not make the grid or the sheet longer. The list of people shows the address, such as `C2500`, and the border appears when that row is shown.
+- **A cursor in such a row:** the selection may be in any row up to 100,000, whatever `rowCount` is. It does not make the grid or the sheet longer. The list of people shows the address, such as `C2500`, and the border appears when that row is shown.
 - **Catching up:** missed operations grow `rowCount` one by one in the same way. A full reload brings the final number. Neither resets the shown rows or the scroll position.
-- **Formulas:** `#REF!` for a missing row must depend on `rowCount`, never on the shown rows, otherwise two people would see different results. Today a new `rowCount` makes the calculator start again with the whole sheet; stage 2 measures this together with the first risk in section 7.
-
-This branch starts from `main` before that feature. Today the server refuses an edit with `row >= rowCount`, and no code changes `rowCount`. After `feat/infinite-rows` is merged, update this branch from local `main` before stage 0 and check this section against the real code: who changes `rowCount`, where the function lives, and what formulas do with a missing row.
+- **Formulas** do not depend on `rowCount` or on the shown rows, so a growing sheet recalculates only the changed cells.
 
 ### Connection and rights
 
@@ -85,34 +82,39 @@ This branch starts from `main` before that feature. Today the server refuses an 
 - The socket lives no longer than its token. The server closes it at expiry, and the client refreshes the token, reconnects and catches up. This happens every 15 minutes, takes a moment, and needs no second mechanism for renewing. Signing out closes the socket at once.
 - Joining needs at least the Viewer role. One socket is in one sheet. A viewer receives everything and has no way to send an edit through the socket.
 - Deleting a sheet sends `closed` to its room and removes everyone. Later, removing a member, changing a role and revoking a link must do the same for that person; the sharing step adds this.
-- Global HTTP guards must not be relied on for the gateway, so it checks the token itself. Incoming messages are parsed by Zod and limited to 10 KB.
+- The global `AccessTokenGuard` also runs for gateway messages in NestJS 12 and expects an HTTP request, so the gateway is marked `@Public()` and checks the token itself when a socket connects. Incoming messages are parsed by Zod and limited to 10 KB.
 
 ### Presence
 
 - Kept in memory of the single server process, never in the database, and removed on disconnect.
 - Everyone in the sheet is listed by name, without email. A colour is one of 8 from the theme, the first free one in the room, and the same for all tabs of one user.
 - The client sends its cell at most 10 times a second. The server sends the room's list at most 10 times a second, whatever the clients do.
-- The position is a range `{ from, to }`. Until range selection exists, both corners are the focused cell. Viewers have no position yet.
+- A selection is a range `{ from, to }`, where `from` is the top left corner. Until range selection exists, both corners are the focused cell. Viewers have no selection yet.
 - Presence has its own subscription in the frontend, so a moving cursor does not recheck the content of every cell.
 
 ## 4. Contracts in `shared/src/contracts`
 
+Done in stage 0.
+
 `operation.ts`:
 
-- `acceptedOperationSchema`: `{ version, operationId, change }`. The `operationId` tells a client that the operation is its own.
-- `missedOperationsSchema`: `{ version, operations }`.
+- `acceptedOperationSchema`: `{ version, operationId, change }`. The `operationId` tells a client that the operation is its own. `change` holds only the accepted cells.
+- `missedOperationsQuerySchema`: `?after=N`.
+- `missedOperationsSchema`: `{ version, operations }`, at most `MISSED_OPERATIONS_MAX` (200). An empty list with a higher `version` means: load the whole sheet.
 
-`realtime.ts`:
+`realtime.ts`, with the types `ClientToServerEvents` and `ServerToClientEvents` for both sides and the path `REALTIME_PATH`, `/api/socket.io`:
 
-| Event       | Direction | Payload                                                                        |
-| ----------- | --------- | ------------------------------------------------------------------------------ |
-| `join`      | to server | `{ sheetId }`; answer `{ ok: true, version }` or `{ ok: false, code }`         |
-| `position`  | to server | `{ from, to }` or `null`                                                       |
-| `operation` | to client | `AcceptedOperation`                                                            |
-| `presence`  | to client | list of `{ id, name, color, position }`, where `id` is made for the connection |
-| `closed`    | to client | `{ code: 'NOT_FOUND' }`                                                        |
+| Event       | Direction | Payload                                                                                                |
+| ----------- | --------- | ------------------------------------------------------------------------------------------------------ |
+| `join`      | to server | `{ sheetId }`; the acknowledgement is `{ ok: true, version, participantId }` or `{ ok: false, error }` |
+| `selection` | to server | `{ from, to }` or `null`                                                                               |
+| `operation` | to client | `AcceptedOperation`                                                                                    |
+| `presence`  | to client | the whole list of `{ id, name, color, selection }`                                                     |
+| `closed`    | to client | `{ code: 'NOT_FOUND' }`                                                                                |
 
-A refused connection carries the existing code `UNAUTHENTICATED`.
+- `participantId` is random and made for one connection. The client uses it to leave its own cursor out.
+- The client sends the access token as `auth: { token }`. A refused connection fires `connect_error` with `{ code: 'UNAUTHENTICATED' }` in `error.data`.
+- `error` in the acknowledgement has the same shape as an HTTP error response.
 
 ## 5. Packages
 
@@ -125,7 +127,7 @@ Versions read from npm on 2026-12-25. The Nest packages accept `@nestjs/common` 
 | `socket.io-client`           | 4.8.4   | frontend, backend tests | MIT        |
 | `@playwright/test`           | 1.66.1  | root, dev               | Apache-2.0 |
 
-`platform-socket.io` brings `socket.io` 4.8.4, the same version as the client. If the backend imports types from `socket.io`, it is listed as a direct dependency with that version. Playwright also downloads a Chromium browser.
+`platform-socket.io` brings `socket.io` 4.8.4, the same version as the client. The backend lists `socket.io` directly, because it imports its types. Playwright also downloads a Chromium browser.
 
 ## 6. Stages
 
@@ -133,12 +135,12 @@ Each stage ends with type check, lint, formatting and tests, and with a report. 
 
 ### Stage 0: Contract
 
-Update the branch from local `main` after `feat/infinite-rows` is merged. Then: `shared/src/contracts/operation.ts`, `realtime.ts`, `index.ts` and their tests; the `rowCount` function in `shared/src/document`, if that feature did not add it; the packages above except Playwright; `ws: true` in `frontend/vite.config.ts`; the upgrade headers in `docker/nginx.conf`.
+Done: the contracts from section 4 with their tests, the packages, `ws: true` in `frontend/vite.config.ts`, the upgrade headers in `docker/nginx.conf`. The Chromium for Playwright is downloaded in stage 4.
 
 ### Stage 1: Backend
 
 - `api/realtime/realtime.module.ts`, `realtime.gateway.ts`, `realtime.service.ts`: connection, joining, rooms, sending. The gateway takes the place of a controller.
-- `api/realtime/utils/presence.ts`: who is in a sheet, colours, positions.
+- `api/realtime/utils/presence.ts`: who is in a sheet, colours, selections.
 - `common/guards/`: reading an access token moves out of `AccessTokenGuard` into a function used by both, which also returns the expiry time. `AuthModule` makes `JwtModule` global.
 - `api/operations/`: `GET` with `@RequireRole('VIEWER')`, and sending after the transaction has committed. A repeated operation and one where everything was rejected are not sent.
 - `api/sheets/sheets.service.ts`: `delete` closes the room.
@@ -187,7 +189,7 @@ Then a check through Docker on port 8081, because nginx is not covered by the ot
 ## 7. Risks
 
 - **Large sheets.** Every change copies all cells and compares them to find what to calculate. With live updates this happens for other people's edits too. Stage 2 measures it on 26,000 and 260,000 cells and applies only changed cells if it is slow.
-- **Rows and columns.** Waiting edits, open editors and positions keep an address. When inserting rows arrives, they must be shifted by each applied operation. Keeping this in `serverCopy` and `editQueue` leaves one place for it.
+- **Rows and columns.** Waiting edits, open editors and selections keep an address. When inserting rows arrives, they must be shifted by each applied operation. Keeping this in `serverCopy` and `editQueue` leaves one place for it.
 - **One process.** Rooms and presence live in memory, so a second server process would not see them. This is already an accepted trade-off.
 - **A crash between commit and sending.** The operation is saved but not sent. Clients lose the connection at the same moment and fetch it when they reconnect.
 

@@ -53,7 +53,7 @@ The parser reads only the canonical form: English names, `,` between arguments, 
 | References                   | 26 columns, 100,000 rows        | while parsing; outside becomes `#REF!` |
 | Computation                  | 5 seconds                       | step 5, by stopping the worker         |
 
-`SUM(A1:ZZ999999)` becomes `SUM(#REF!)` and never expands into cells. The parser knows the largest possible sheet, not the current one, so step 3 checks `rowCount`. Evaluation reads only filled cells of a range.
+`SUM(A1:ZZ999999)` becomes `SUM(#REF!)` and never expands into cells. The parser knows only the largest possible sheet, and the current `rowCount` does not matter. Evaluation reads only filled cells of a range.
 
 Long chains without parentheses, such as `1+1+1…`, are not nesting. The length limit keeps their tree below 2,000 levels, which is safe for recursion inside one formula. Chains between cells are longer, so step 3 uses no recursion there.
 
@@ -84,7 +84,7 @@ Kahn's algorithm was considered. It also gives the order, but what it leaves ove
 
 - References count even in the branch that `IF` does not choose, so `=IF(TRUE,1,A1)` in `A1` is a cycle.
 - A range is stored once with the formulas that use it, never as separate cells.
-- A row the sheet does not have gives `#REF!`. A new calculator is created when the number of rows changes.
+- Every row up to 100,000 exists for formulas, also when the sheet is still shorter. An empty one is blank; a row above that is `#REF!`.
 
 Measured in Node on the development machine: a chain of 10,000 formulas opens in 0.2 s, 100,000 row sums in 1.6 s, and 10,000 running totals `=SUM(A$1:A5)` in 1.4 s. The last case reads 50 million cells, so range functions use plain loops and arrays instead of generators.
 
@@ -131,7 +131,7 @@ Accepted when:
 
 - `frontend/src/sheet/calculation.worker.ts`: owns one `SheetCalculator` and answers each batch of changed contents with the changed values.
 - `frontend/src/sheet/calculation.ts`: starts the worker, sends batches, and stops it when an answer takes longer than 5 seconds. The open sheet receives it as a dependency, like `load` and `send`, because jsdom has no Web Worker.
-- `frontend/src/sheet/openSheet.ts`: adds `getValue` beside `getCell`. After every change of the shown contents, including a rejected edit and a reload, it sends only the cells that differ. A new `rowCount` starts a new calculator.
+- `frontend/src/sheet/openSheet.ts`: adds `getValue` beside `getCell`. After every change of the shown contents, including a rejected edit and a reload, it sends only the cells that differ.
 - `frontend/src/sheet/displayValue.ts`: turns a value into text for the current language with `toText` and, for numbers, `toLocalContent`.
 - `frontend/src/pages/editor/components/SheetCell.tsx`: shows the value, opens the entered content through `toLocalContent`, and saves through `toCanonicalContent` after `parseFormula` accepts it.
 - `frontend/src/pages/editor/hooks/useOpenSheet.ts`, `EditorPage.tsx` and `i18n/`: the wiring, the conflict notice in the user's form, and the notice about a stopped computation.
