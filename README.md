@@ -14,7 +14,7 @@ Collaborative spreadsheets, a small analogue of Google Sheets: formulas, several
 - **Grid:** 26 columns and 1,000 rows, growing up to 100,000 rows as you scroll or paste. Selecting ranges with the mouse and keyboard, a formula bar, clearing a range.
 - **Clipboard:** copy, cut and paste. The clipboard holds tab-separated text, so text in that form can be pasted in and out; this was tested with a plain text field, not with other spreadsheet programs. Copied formulas shift their references, and formulas follow cells that were cut and pasted.
 - **Formulas:** `SUM`, `AVG`, `MIN`, `MAX`, `COUNT`, `IF`, `ROUND`, `CONCAT`, ranges, `$` references, and the errors `#DIV/0!`, `#REF!`, `#NAME?`, `#VALUE!`, `#CYCLE!`.
-- **Working together:** accepted edits appear for everyone at once, each person sees who else is in the sheet and where, and conflicts are reported. After a lost connection the browser fetches what it missed and sends the edits that were waiting.
+- **Working together:** accepted edits appear for everyone at once, each person sees who else is in the sheet and which cells they have selected, and conflicts are reported. After a lost connection the browser fetches what it missed and sends the edits that were waiting.
 - **Roles:** the server checks Owner, Editor and Viewer on every request.
 
 ## Not built yet
@@ -136,7 +136,7 @@ The server runs with `NODE_ENV=production` there, so the sign-in cookie is `Secu
 
 **One path for every edit.** The browser sends an edit over HTTP as an operation: a unique id, the sheet version the author saw, and the new contents. The server locks the sheet, checks the role again, applies the operation, gives it the next version number and stores it, all in one transaction. After the commit it sends the operation to everyone in the sheet over Socket.IO. An operation sent twice is applied once.
 
-**The conflict rule.** The edit the server accepted first wins. A cell is in conflict when somebody changed it after the version the author saw. In a change of many cells only the conflicting ones are refused, except when cells are moved: a move is saved whole or not at all, so nothing can be lost. The author gets a notice with the name of the other person and can restore their value with one button, which is offered for 15 seconds. This is simpler to explain than merging, and nobody's value disappears silently.
+**The conflict rule.** The edit the server accepted first wins. A cell is in conflict when somebody changed it after the version the author saw. In a change of many cells only the conflicting ones are refused, except when cells are moved: a move is saved whole or not at all, so nothing can be lost. The author gets a notice with the name of the other person and can restore their value with one button. Conflicts that arrive while the notice is shown join it, and the button restores them all. The offer stays for 15 seconds after the last conflict that joined it, and longer while the notice has focus or the pointer is on it. This is simpler to explain than merging, and nobody's value disappears silently.
 
 **Languages in formulas.** The database keeps one form: English function names, `,` between arguments and `.` in numbers. It is translated only when shown or typed. In Ukrainian `=SUM(1,5;A2)` is stored as `=SUM(1.5,A2)`, and an English user sees it that way. So people with different languages share one sheet, and the engine knows one syntax. Function names are English in both languages.
 
@@ -154,7 +154,7 @@ The engine remembers which formulas use each cell and each range. After a change
 Only what was typed: text, numbers and formulas. Results are never sent or stored. Each browser calculates in a Web Worker, so the page stays responsive, and a calculation longer than 5 seconds is stopped with a notice. The server only checks that a formula is written correctly. All browsers use the same engine, so they get the same results.
 
 **Two people change `C4` at the same moment. Who wins, and how does the other one learn about it?**
-The one whose edit reached the server first. The other gets a notice with that person's name, sees the winning value and has 15 seconds to restore their own with a button. While someone is typing in a cell, another person's change does not replace the text.
+The one whose edit reached the server first. The other gets a notice with that person's name, sees the winning value and can restore their own with a button. The button stays for 15 seconds after the last conflict in the notice, and longer while the notice has focus or the pointer is on it. While someone is typing in a cell, another person's change does not replace the text.
 
 **A row is inserted above row 3. What happens to formulas, history and undo?**
 This is not built yet. The intention: inserting is an operation like any other, with its own version. It shifts references in the formulas, and references to deleted cells become `#REF!`. Edits that were waiting and undo steps must be shifted by the same rule, because they keep cell addresses.
