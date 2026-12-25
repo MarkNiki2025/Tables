@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { Button } from '@components/Button';
 import { useToast } from '@components/Toast';
+import { PeopleInSheet } from './components/PeopleInSheet';
 import { SheetGrid } from './components/SheetGrid';
 import { useDelayedFlag } from './hooks/useDelayedFlag';
 import { useOpenSheet } from './hooks/useOpenSheet';
@@ -69,6 +70,7 @@ export function EditorPage() {
       <p role="status" className="min-h-6 text-sm text-quiet">
         {saving}
       </p>
+      <PeopleInSheet presence={sheet.presence} />
       {liveDown && <p role="status">{t('editor.liveDown')}</p>}
       {view.error && <p role="alert">{t(`errors.${view.error}`)}</p>}
       {view.calculationStopped && <p role="alert">{t('editor.calculationStopped')}</p>}

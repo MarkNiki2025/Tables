@@ -1,11 +1,13 @@
 import type {
   AcceptedOperation,
+  MissedOperations,
+  SheetContent,
   OperationRequest,
   OperationResult,
 } from '@gridly/shared/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@entities/http';
-import { createFakeLive } from '@/testLive';
+import { createFakeLive, OWN_PARTICIPANT_ID } from '@/testLive';
 import { createTestSheetServer, type TestSheetServer } from '@/testSheetServer';
 import { createCalculation, type Calculation } from './calculation';
 import { createOpenSheet, INTERNAL_ERROR_RETRIES, type Conflict } from './openSheet';
@@ -16,6 +18,8 @@ interface OpenOptions {
   calculation?: Calculation;
   server?: TestSheetServer;
   send?: (server: TestSheetServer) => Send;
+  fetchMissed?: (server: TestSheetServer) => (after: number) => Promise<MissedOperations>;
+  role?: SheetContent['role'];
 }
 
 function holdable() {
@@ -38,6 +42,8 @@ async function openSheet({
   calculation = createCalculation(),
   server = createTestSheetServer(),
   send,
+  fetchMissed,
+  role,
 }: OpenOptions = {}) {
   const live = createFakeLive();
   const answers = holdable();
@@ -45,14 +51,14 @@ async function openSheet({
   const pushed: AcceptedOperation[] = [];
   server.onAccepted((operation) => pushed.push(operation));
   const sheet = createOpenSheet({
-    load: () => Promise.resolve(server.load()),
+    load: () => Promise.resolve(server.load(role)),
     send:
       send?.(server) ??
       (async (operation) => {
         await answers.wait();
         return server.apply(operation, 'Olena');
       }),
-    fetchMissed: (after) => Promise.resolve(server.fetchMissed(after)),
+    fetchMissed: fetchMissed?.(server) ?? ((after) => Promise.resolve(server.fetchMissed(after))),
     live,
     onConflict: (conflict) => conflicts.push(conflict),
     calculation,
@@ -316,6 +322,46 @@ describe('live changes', () => {
     expect(sheet.getView()).toMatchObject({ offline: false, liveDown: false });
   });
 
+  it('keeps fetching missed operations after server errors without another event', async () => {
+    let failures = 3;
+    const server = createTestSheetServer();
+    const { sheet, live } = await openSheet({
+      server,
+      fetchMissed: (sheetServer) => (after) => {
+        if (failures-- > 0) return Promise.reject(new ApiError({ code: 'INTERNAL_ERROR' }));
+        return Promise.resolve(sheetServer.fetchMissed(after));
+      },
+    });
+    server.editBy('Taras', { row: 0, column: 0, content: 'his' });
+
+    live.join(server.version);
+
+    await vi.waitFor(() => expect(sheet.getVersion()).toBe(1));
+    expect(sheet.getCell(0, 0)).toBe('his');
+    expect(sheet.getView().error).toBeNull();
+  });
+
+  it('opens a cell that lost a conflict at the version of the winner it shows', async () => {
+    const missed = holdable();
+    const { server, sheet, conflicts, sendAll } = await openSheet({
+      fetchMissed: (sheetServer) => async (after) => {
+        await missed.wait();
+        return sheetServer.fetchMissed(after);
+      },
+    });
+    sheet.edit(0, 0, 'mine', 0);
+    server.editBy('Taras', { row: 0, column: 0, content: 'his' });
+    await sendAll();
+    expect(sheet.getCell(0, 0)).toBe('his');
+    expect(sheet.getVersion()).toBe(0);
+
+    sheet.edit(0, 0, 'after seeing his', sheet.versionSeenAt(0, 0));
+    await sendAll();
+
+    expect(server.contentOf(0, 0)).toBe('after seeing his');
+    expect(conflicts).toHaveLength(1);
+  });
+
   it('marks the sheet as deleted when the server closes it', async () => {
     const { sheet, live } = await openSheet();
 
@@ -416,5 +462,86 @@ describe('calculation', () => {
     await vi.waitFor(() => expect(sheet.getValue(0, 1)).toBe(6));
     expect(sheet.getValue(0, 0)).toBe(2);
     expect(sheet.getView().calculationStopped).toBe(false);
+  });
+
+  describe('presence', () => {
+    const taras = {
+      id: '3c1d2e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f',
+      name: 'Taras',
+      color: 2,
+      selection: { from: { row: 2499, column: 2 }, to: { row: 2499, column: 2 } },
+    };
+    const me = { id: OWN_PARTICIPANT_ID, name: 'Olena', color: 0, selection: null };
+
+    it('shows the other people with their cursors and leaves out its own connection', async () => {
+      const { sheet, live } = await openSheet();
+
+      live.showPresence([me, taras]);
+
+      expect(sheet.presence.getOthers()).toEqual([taras]);
+      expect(sheet.presence.cursorsAt(2499, 2)).toEqual([taras]);
+      expect(sheet.presence.cursorsAt(0, 0)).toEqual([]);
+    });
+
+    it('keeps a list that arrived before the join answer', async () => {
+      const server = createTestSheetServer();
+      const live = createFakeLive();
+      const sheet = createOpenSheet({
+        load: () => Promise.resolve(server.load()),
+        send: (operation) => Promise.resolve(server.apply(operation, 'Olena')),
+        fetchMissed: (after) => Promise.resolve(server.fetchMissed(after)),
+        live,
+        onConflict: () => {},
+        calculation: createCalculation(),
+        retryDelayMs: 0,
+      });
+      await sheet.start();
+
+      live.showPresence([me, taras]);
+      live.join(0);
+
+      expect(sheet.presence.getOthers()).toEqual([taras]);
+    });
+
+    it('forgets everyone when the connection is lost', async () => {
+      const { sheet, live } = await openSheet();
+      live.showPresence([me, taras]);
+
+      live.lose();
+
+      expect(sheet.presence.getOthers()).toEqual([]);
+      expect(sheet.presence.cursorsAt(2499, 2)).toEqual([]);
+    });
+
+    it('does not notify cells about content when a cursor moves', async () => {
+      const { sheet, live } = await openSheet();
+      const contentListener = vi.fn();
+      sheet.subscribe(contentListener);
+
+      live.showPresence([me, taras]);
+
+      expect(contentListener).not.toHaveBeenCalled();
+    });
+
+    it('sends the focused cell once and nothing when focus leaves the grid', async () => {
+      const { sheet, live } = await openSheet();
+
+      sheet.select({ row: 4, column: 1 });
+      sheet.select({ row: 4, column: 1 });
+      sheet.select(null);
+
+      expect(live.selections).toEqual([
+        { from: { row: 4, column: 1 }, to: { row: 4, column: 1 } },
+        null,
+      ]);
+    });
+
+    it('sends no cursor for a viewer', async () => {
+      const { sheet, live } = await openSheet({ role: 'VIEWER' });
+
+      sheet.select({ row: 4, column: 1 });
+
+      expect(live.selections).toEqual([]);
+    });
   });
 });

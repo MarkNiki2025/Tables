@@ -2,16 +2,21 @@ import {
   acceptedOperationSchema,
   errorResponseSchema,
   joinAnswerSchema,
+  presenceSchema,
   REALTIME_PATH,
   sheetClosedSchema,
   type AcceptedOperation,
   type ClientToServerEvents,
+  type Participant,
+  type Selection,
   type ServerToClientEvents,
 } from '@gridly/shared/contracts';
 import { io, type Socket } from 'socket.io-client';
+import { createPacedSelection } from './pacedSelection';
 
 export interface LiveEvents {
-  joined: (version: number) => void;
+  joined: (version: number, participantId: string) => void;
+  presence: (participants: Participant[]) => void;
   operation: (operation: AcceptedOperation) => void;
   lost: () => void;
   closed: () => void;
@@ -20,6 +25,7 @@ export interface LiveEvents {
 export interface LiveConnection {
   open: (events: LiveEvents) => void;
   close: () => void;
+  select: (selection: Selection | null) => void;
 }
 
 export interface LiveConnectionOptions {
@@ -30,6 +36,8 @@ export interface LiveConnectionOptions {
 }
 
 type SheetSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
+
+export const SELECTION_INTERVAL_MS = 100;
 
 function isTokenRefusal(data: unknown): boolean {
   const parsed = errorResponseSchema.safeParse(data);
@@ -49,9 +57,17 @@ export function createLiveConnection({
   let socket: SheetSocket | null = null;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
+  let joined = false;
+  const selection = createPacedSelection(
+    (latest) => socket?.emit('selection', latest),
+    () => joined,
+    SELECTION_INTERVAL_MS,
+  );
 
   function close() {
     closed = true;
+    joined = false;
+    selection.stop();
     clearTimeout(retry);
     socket?.disconnect();
     socket = null;
@@ -69,19 +85,22 @@ export function createLiveConnection({
   }
 
   function join(events: LiveEvents, opened: SheetSocket) {
-    opened.emit('join', { sheetId }, (answer) => {
-      const parsed = joinAnswerSchema.safeParse(answer);
-      const joined = parsed.success ? parsed.data : null;
-      if (joined?.ok) {
-        events.joined(joined.version);
+    opened.emit('join', { sheetId }, (reply) => {
+      const parsed = joinAnswerSchema.safeParse(reply);
+      const answer = parsed.success ? parsed.data : null;
+      if (answer?.ok) {
+        joined = true;
+        events.joined(answer.version, answer.participantId);
+        selection.sendLatest();
         return;
       }
-      const refusal = joined?.error.code;
+      const refusal = answer?.error.code;
       if (refusal === 'NOT_FOUND') {
         events.closed();
         close();
         return;
       }
+      joined = false;
       opened.disconnect();
       events.lost();
       connectLater(refusal === 'UNAUTHENTICATED');
@@ -102,12 +121,17 @@ export function createLiveConnection({
       const parsed = acceptedOperationSchema.safeParse(operation);
       if (parsed.success) events.operation(parsed.data);
     });
+    opened.on('presence', (participants) => {
+      const parsed = presenceSchema.safeParse(participants);
+      if (parsed.success) events.presence(parsed.data);
+    });
     opened.on('closed', (reason) => {
       if (!sheetClosedSchema.safeParse(reason).success) return;
       events.closed();
       close();
     });
     opened.on('disconnect', (reason) => {
+      joined = false;
       if (closed) return;
       events.lost();
       if (reason === 'io server disconnect') connectLater(true);
@@ -120,5 +144,5 @@ export function createLiveConnection({
     opened.connect();
   }
 
-  return { open, close };
+  return { open, close, select: (latest) => selection.set(latest) };
 }

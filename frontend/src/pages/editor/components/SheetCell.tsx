@@ -12,6 +12,7 @@ import { DEFAULT_LOCALE } from '@i18n/guestLocale';
 import { cellAddress } from '@/sheet/address';
 import { displayCell } from '@/sheet/displayValue';
 import type { OpenSheet } from '@/sheet/openSheet';
+import { RemoteCursors } from './RemoteCursors';
 
 function revealCell(cell: HTMLTableCellElement) {
   const viewport = cell.closest<HTMLElement>('[data-grid-viewport]');
@@ -85,7 +86,7 @@ export function SheetCell({ sheet, row, column, editable }: SheetCellProps) {
 
   function startEditing() {
     editing.current = true;
-    openedAt.current = sheet.getVersion();
+    openedAt.current = sheet.versionSeenAt(row, column);
     openedDraft.current = toLocalContent(content, locale);
     setProblem(null);
     setDraft(openedDraft.current);
@@ -135,12 +136,15 @@ export function SheetCell({ sheet, row, column, editable }: SheetCellProps) {
     else returnFocus.current = true;
   }
 
-  const cellClasses = 'h-9 min-w-28 scroll-mt-9 max-w-60 border-r border-b border-line p-0';
+  const cellClasses =
+    'relative h-9 min-w-28 scroll-mt-9 max-w-60 border-r border-b border-line p-0';
+  const cursors = <RemoteCursors presence={sheet.presence} row={row} column={column} />;
 
   if (!editable) {
     return (
       <td className={cellClasses}>
         <span className="block truncate px-2">{shown}</span>
+        {cursors}
       </td>
     );
   }
@@ -150,7 +154,12 @@ export function SheetCell({ sheet, row, column, editable }: SheetCellProps) {
       className={cellClasses}
       onFocus={(event) => {
         const cell = event.currentTarget;
+        sheet.select({ row, column });
         requestAnimationFrame(() => revealCell(cell));
+      }}
+      onBlur={(event) => {
+        const next = event.relatedTarget;
+        if (!(next instanceof Element) || !next.closest('[data-grid-viewport]')) sheet.select(null);
       }}
     >
       {draft === null ? (
@@ -192,6 +201,7 @@ export function SheetCell({ sheet, row, column, editable }: SheetCellProps) {
           )}
         </div>
       )}
+      {cursors}
     </td>
   );
 }
