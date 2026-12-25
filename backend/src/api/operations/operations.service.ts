@@ -20,6 +20,9 @@ import type { MissedOperationsQueryDto } from './dto/missed-operations-query.dto
 import type { OperationRequestDto } from './dto/operation-request.dto.js';
 import type { OperationResultDto } from './dto/operation-result.dto.js';
 
+const MISSED_CELLS_MAX = 20_000;
+const MISSED_OPERATIONS_PAGE = 10;
+
 type Change = OperationRequestDto['change'];
 
 interface LockedSheet {
@@ -59,18 +62,16 @@ export class OperationsService {
     if (after > version) throw invalid('after');
     if (version - after > MISSED_OPERATIONS_MAX) return { version, operations: [] };
 
-    const operations = await this.prisma.operation.findMany({
-      where: { sheetId, version: { gt: after, lte: version } },
-      select: { version: true, operationId: true, change: true },
-      orderBy: { version: 'asc' },
-    });
-    return {
-      version,
-      operations: operations.map((operation) => ({
-        ...operation,
-        change: sheetChangeSchema.parse(operation.change),
-      })),
-    };
+    const operations: AcceptedOperation[] = [];
+    let cellCount = 0;
+    for (let from = after; from < version; from += MISSED_OPERATIONS_PAGE) {
+      const to = Math.min(from + MISSED_OPERATIONS_PAGE, version);
+      const page = await this.readOperations(sheetId, from, to);
+      cellCount += page.reduce((count, { change }) => count + change.cells.length, 0);
+      if (cellCount > MISSED_CELLS_MAX) return { version, operations: [] };
+      operations.push(...page);
+    }
+    return { version, operations };
   }
 
   async apply(
@@ -97,6 +98,22 @@ export class OperationsService {
     );
     if (accepted) this.realtime.sendOperation(sheetId, accepted);
     return result;
+  }
+
+  private async readOperations(
+    sheetId: string,
+    after: number,
+    last: number,
+  ): Promise<AcceptedOperation[]> {
+    const operations = await this.prisma.operation.findMany({
+      where: { sheetId, version: { gt: after, lte: last } },
+      select: { version: true, operationId: true, change: true },
+      orderBy: { version: 'asc' },
+    });
+    return operations.map((operation) => ({
+      ...operation,
+      change: sheetChangeSchema.parse(operation.change),
+    }));
   }
 }
 
@@ -130,7 +147,7 @@ async function repeatOutcome(
   transaction: Prisma.TransactionClient,
   sheetId: string,
   userId: string,
-  { operationId, baseVersion, change }: OperationRequestDto,
+  { operationId, baseVersion, allOrNothing, change }: OperationRequestDto,
   logged: LoggedOperation,
 ): Promise<Outcome> {
   if (logged.authorId !== userId) throw invalid('operationId');
@@ -149,7 +166,9 @@ async function repeatOutcome(
     version: logged.version,
   });
   const isSameRequest =
-    accepted.length === 0 && change.cells.length - unsaved.cells.length === saved.size;
+    accepted.length === 0 &&
+    change.cells.length - unsaved.cells.length === saved.size &&
+    !(allOrNothing && rejected.length > 0);
   if (!isSameRequest) throw invalid('operationId');
 
   const { version } = logged;
@@ -163,14 +182,14 @@ async function saveOperation(
   transaction: Prisma.TransactionClient,
   sheetId: string,
   authorId: string,
-  { operationId, baseVersion, change }: OperationRequestDto,
+  { operationId, baseVersion, allOrNothing, change }: OperationRequestDto,
   sheet: LockedSheet,
 ): Promise<Outcome> {
-  if (baseVersion > sheet.version) throw invalid('baseVersion');
+  refuseUnknownVersions(baseVersion, change, sheet.version);
 
   const version = sheet.version + 1;
   const rows = await readRows(transaction, sheetId, change);
-  const applied = applyChange(rows, change, { baseVersion, version });
+  const applied = applyChange(rows, change, { baseVersion, version, allOrNothing });
   const rejected = await nameAuthors(transaction, sheetId, applied.rejected);
   if (applied.accepted.length === 0) return { result: { version: sheet.version, rejected } };
 
@@ -195,6 +214,12 @@ async function saveOperation(
     result: { version, rejected },
     accepted: { version, operationId, change: acceptedChange },
   };
+}
+
+function refuseUnknownVersions(baseVersion: number, { cells }: Change, latest: number): void {
+  if (baseVersion > latest) throw invalid('baseVersion');
+  const unknown = cells.findIndex((cell) => (cell.baseVersion ?? 0) > latest);
+  if (unknown !== -1) throw invalid(`change.cells.${unknown}.baseVersion`);
 }
 
 async function readRows(
