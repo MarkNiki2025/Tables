@@ -201,7 +201,7 @@ export class Person {
   }
 
   notice(text: string | RegExp): Locator {
-    return this.page.getByText(text);
+    return this.page.getByText(text).and(this.page.locator(':not([data-toast-announcer])'));
   }
 
   button(name: string): Locator {
