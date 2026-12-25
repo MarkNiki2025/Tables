@@ -178,19 +178,55 @@ describe('conflicts', () => {
     expect(server.contentOf(0, 1)).toBe('mine B1');
   });
 
-  it('refuses to restore more cells than one action may change', async () => {
-    const { sheet, conflicts, server, sendAll } = await openSheet();
+  async function refusedCopies(content: (row: number, column: number) => string, rows: number) {
+    const opened = await openSheet();
+    const { sheet, conflicts, server, sendAll } = opened;
     sheet.edit(0, 0, 'mine', 0);
     server.editBy('Taras', { row: 0, column: 0, content: 'his' });
     await sendAll();
     const conflict = conflicts[0]!;
     const cell = conflict.cells[0]!;
-    const tooMany = Array.from({ length: CHANGED_CELLS_MAX + 1 }, (_, index) => ({
-      ...cell,
-      row: index,
-    }));
+    const cells = Array.from({ length: rows }, (_, row) =>
+      Array.from({ length: 26 }, (_, column) => ({
+        ...cell,
+        row,
+        column,
+        yourContent: content(row, column),
+      })),
+    ).flat();
+    const sizes: number[] = [];
+    server.onAccepted((operation) => {
+      if (operation.change.type === 'SET_CONTENT') sizes.push(operation.change.cells.length);
+    });
+    return { ...opened, refused: { ...conflict, cells }, sizes };
+  }
 
-    expect(sheet.restore({ ...conflict, cells: tooMany })).toBe('TOO_MANY_CELLS');
+  it('restores more cells than one action may change in parts', async () => {
+    const { sheet, server, sendAll, refused, sizes } = await refusedCopies(
+      (row, column) => `${row}:${column}`,
+      462,
+    );
+
+    expect(sheet.restore(refused)).toBeNull();
+    await sendAll();
+
+    expect(sizes.every((size) => size <= CHANGED_CELLS_MAX)).toBe(true);
+    expect(sizes.reduce((sum, size) => sum + size, 0)).toBe(462 * 26);
+    expect(server.contentOf(0, 0)).toBe('0:0');
+    expect(server.contentOf(461, 25)).toBe('461:25');
+  });
+
+  it('restores long values in parts that fit one request', async () => {
+    const { sheet, server, sendAll, refused, sizes } = await refusedCopies(
+      (row, column) => `${row}:${column}:`.padEnd(2000, 'ї'),
+      24,
+    );
+
+    expect(sheet.restore(refused)).toBeNull();
+    await sendAll();
+
+    expect(sizes.length).toBeGreaterThan(1);
+    expect(server.contentOf(23, 25)?.startsWith('23:25:')).toBe(true);
   });
 
   it('reports a conflict when somebody changed the cell after its editor was opened', async () => {
