@@ -7,6 +7,7 @@ import {
   sheetSummarySchema,
   type CellContent,
   type MissedOperations,
+  type OperationRequest,
   type OperationResult,
   type SheetContent,
   type SheetRole,
@@ -53,12 +54,13 @@ async function join(role: SheetRole, name = 'Taras'): Promise<SignedIn> {
 function post(
   { accessToken }: SignedIn,
   baseVersion: number,
-  cells: CellContent[],
+  cells: OperationRequest['change']['cells'],
   operationId: string = randomUUID(),
+  options: Pick<OperationRequest, 'allOrNothing'> = {},
 ): Promise<Response> {
   return send(`${url}/sheets/${sheetId}/operations`, 'POST', {
     accessToken,
-    body: { operationId, baseVersion, change: { type: 'SET_CONTENT', cells } },
+    body: { operationId, baseVersion, ...options, change: { type: 'SET_CONTENT', cells } },
   });
 }
 
@@ -365,7 +367,7 @@ describe('POST /api/sheets/:id/operations', () => {
     expect((await open()).cells).toEqual([a1('=1+1')]);
   });
 
-  it('takes the largest allowed operation', async () => {
+  it('takes 100 cells of the largest allowed content', async () => {
     const cells = Array.from({ length: 100 }, (_, row) => ({
       row,
       column: 25,
@@ -390,6 +392,129 @@ describe('POST /api/sheets/:id/operations', () => {
     await expectError(await post(owner, 0, [a1('Rent')]), 500, 'INTERNAL_ERROR');
 
     expect(await open()).toMatchObject({ version: 0, cells: [] });
+  });
+});
+
+describe('changing many cells at once', () => {
+  const WHOLE = { allOrNothing: true };
+  const b1 = (content: string): CellContent => ({ row: 0, column: 1, content });
+
+  const cellsInRows = (count: number): CellContent[] =>
+    Array.from({ length: count }, (_, index) => ({
+      row: Math.floor(index / 26),
+      column: index % 26,
+      content: String(index),
+    }));
+
+  async function loggedChange(version: number): Promise<unknown> {
+    const where = { sheetId_version: { sheetId, version } };
+    return (await prisma.operation.findUniqueOrThrow({ where })).change;
+  }
+
+  it('saves 10,000 cells as one version and refuses 10,001', async () => {
+    const response = await post(owner, 0, cellsInRows(10_001));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: 'VALIDATION_FAILED' });
+    expect(await open()).toMatchObject({ version: 0, cells: [] });
+
+    expect(await edit(owner, 0, cellsInRows(10_000))).toEqual({ version: 1, rejected: [] });
+
+    const { version, cells } = await open();
+    expect(version).toBe(1);
+    expect(cells).toHaveLength(10_000);
+    expect(await loggedVersions()).toEqual([1]);
+  });
+
+  it('checks each cell against its own base version', async () => {
+    const taras = await join('EDITOR');
+    const id = randomUUID();
+    await edit(taras, 0, [a1('own')]);
+    await edit(owner, 1, [b1('foreign')]);
+    const cells = [{ ...a1('A'), baseVersion: 1 }, b1('B')];
+
+    const first = await edit(taras, 0, cells, id);
+
+    expect(first).toEqual({ version: 3, rejected: [{ ...b1('foreign'), changedBy: 'Olena' }] });
+    expect(await loggedChange(3)).toEqual({ type: 'SET_CONTENT', cells: [a1('A')] });
+
+    await edit(owner, 3, [{ row: 5, column: 5, content: 'later' }]);
+    expect(await edit(taras, 0, cells, id)).toEqual(first);
+    expect(await loggedVersions()).toEqual([1, 2, 3, 4]);
+  });
+
+  it('rejects a base version of a cell that does not exist yet', async () => {
+    const response = await post(owner, 0, [a1('A'), { ...b1('B'), baseVersion: 1 }]);
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      code: 'VALIDATION_FAILED',
+      params: { fields: [{ path: 'change.cells.1.baseVersion', code: 'INVALID_VALUE' }] },
+    });
+    expect(await loggedVersions()).toEqual([]);
+  });
+
+  it('refuses a whole move when its target was changed, and keeps the source', async () => {
+    const taras = await join('EDITOR');
+    const id = randomUUID();
+    await edit(owner, 0, [a1('Rent')]);
+    await edit(owner, 1, [b1('taken')]);
+    const move = [a1(''), b1('Rent')];
+    const refused = { version: 2, rejected: [{ ...b1('taken'), changedBy: 'Olena' }] };
+
+    expect(await edit(taras, 1, move, id, WHOLE)).toEqual(refused);
+    expect(await edit(taras, 1, move, id, WHOLE)).toEqual(refused);
+
+    expect(await open()).toMatchObject({ version: 2, cells: [a1('Rent'), b1('taken')] });
+    expect(await loggedVersions()).toEqual([1, 2]);
+  });
+
+  it('saves a whole move once when it is repeated', async () => {
+    const id = randomUUID();
+    await edit(owner, 0, [a1('Rent')]);
+    const move = [a1(''), { ...b1('Rent'), baseVersion: 0 }];
+
+    expect(await edit(owner, 1, move, id, WHOLE)).toEqual({ version: 2, rejected: [] });
+    await edit(await join('EDITOR'), 2, [b1('later')]);
+
+    expect(await edit(owner, 1, move, id, WHOLE)).toEqual({ version: 2, rejected: [] });
+    expect(await loggedChange(2)).toEqual({ type: 'SET_CONTENT', cells: [a1(''), b1('Rent')] });
+    expect(await open()).toMatchObject({ version: 3, cells: [b1('later')] });
+  });
+
+  it('refuses the id of a partly saved operation for a whole one', async () => {
+    const taras = await join('EDITOR');
+    const id = randomUUID();
+    const c1 = { row: 0, column: 2, content: 'C' };
+    await edit(owner, 0, [b1('taken')]);
+    await edit(taras, 0, [a1('A'), b1('B')], id);
+
+    for (const cells of [
+      [a1('A'), b1('B')],
+      [a1('A'), b1('B'), c1],
+    ]) {
+      const response = await post(taras, 0, cells, id, WHOLE);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ code: 'VALIDATION_FAILED' });
+    }
+    expect(await loggedVersions()).toEqual([1, 2]);
+  });
+
+  it.each(['OWNER', 'EDITOR'] as const)('lets %s use both conditions', async (role) => {
+    const member = role === 'OWNER' ? owner : await join(role);
+    const cells = [{ ...a1('A'), baseVersion: 0 }, b1('B')];
+
+    const result = await edit(member, 0, cells, randomUUID(), WHOLE);
+
+    expect(result).toEqual({ version: 1, rejected: [] });
+  });
+
+  it('refuses both conditions from a viewer and a non-member', async () => {
+    const cells = [{ ...a1('A'), baseVersion: 0 }];
+    const attempt = (member: SignedIn) => post(member, 0, cells, randomUUID(), WHOLE);
+
+    await expectError(await attempt(await join('VIEWER')), 403, 'FORBIDDEN');
+    await expectError(await attempt(await register('Ivan')), 404, 'NOT_FOUND');
+    expect(await loggedVersions()).toEqual([]);
   });
 });
 
@@ -419,14 +544,17 @@ describe('GET /api/sheets/:id/operations', () => {
     return missedOperationsSchema.parse(await response.json());
   }
 
-  async function logOperations(count: number): Promise<void> {
+  async function logOperations(
+    count: number,
+    cellsOf = (index: number): CellContent[] => [a1(String(index))],
+  ): Promise<void> {
     await prisma.operation.createMany({
       data: Array.from({ length: count }, (_, index) => ({
         sheetId,
         version: index + 1,
         operationId: randomUUID(),
         authorId: owner.user.id,
-        change: { type: 'SET_CONTENT', cells: [a1(String(index))] },
+        change: { type: 'SET_CONTENT', cells: cellsOf(index) },
         previous: [],
       })),
     });
@@ -462,6 +590,17 @@ describe('GET /api/sheets/:id/operations', () => {
       Array.from({ length: 200 }, (_, index) => index + 2),
     );
     expect(await listMissed(0)).toEqual({ version: 201, operations: [] });
+  });
+
+  it('lists up to 20,000 changed cells and none when more were missed', async () => {
+    const cellsInColumn = (count: number) =>
+      Array.from({ length: count }, (_, row) => ({ row, column: 0, content: 'x' }));
+    await logOperations(21, (index) => cellsInColumn(index === 0 ? 1 : 1000));
+
+    expect((await listMissed(1)).operations.map(({ version }) => version)).toEqual(
+      Array.from({ length: 20 }, (_, index) => index + 2),
+    );
+    expect(await listMissed(0)).toEqual({ version: 21, operations: [] });
   });
 
   it.each([1, -1, 'x', ''])('rejects after=%s in an empty sheet', async (after) => {
