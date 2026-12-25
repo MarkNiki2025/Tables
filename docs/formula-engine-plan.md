@@ -19,7 +19,7 @@ Each step ends with checks, a report and Mark's review before the commit.
 - [x] **2. Evaluation** in `shared/src/calc`: operators, the eight functions, ranges, errors as values.
 - [x] **3. Dependencies** in `shared/src/calc`: the graph, recomputing in the right order, cycles, a chain of 10,000 cells without recursion.
 - [x] **4. Languages** in `shared/src/formula`: `=SUM(1,5;A2)` typed in Ukrainian is stored as `=SUM(1.5,A2)` and shown back in the user's form.
-- [ ] **5. Connection**: a Web Worker in the browser, the server accepts formulas and checks them with the same parser. `FORMULA_NOT_SUPPORTED` is removed.
+- [x] **5. Connection**: a Web Worker in the browser, the server accepts formulas and checks them with the same parser. `FORMULA_NOT_SUPPORTED` is removed.
 
 Step 5 is split between the backend and the frontend in section 8.
 

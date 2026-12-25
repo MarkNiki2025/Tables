@@ -92,7 +92,6 @@ export const en: Texts = {
     FORBIDDEN: 'You do not have permission to do this',
     NOT_FOUND: 'Nothing was found',
     EMAIL_TAKEN: 'This email is already registered',
-    FORMULA_NOT_SUPPORTED: 'Formulas are not supported yet',
     FORMULA_SYNTAX: 'The formula has a mistake. Check how it is written',
     FORMULA_TOO_LONG: 'The formula is too long',
     FORMULA_TOO_DEEP: 'The formula has too many nested parentheses',

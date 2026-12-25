@@ -90,7 +90,6 @@ export const uk = {
     FORBIDDEN: 'У вас немає прав на цю дію',
     NOT_FOUND: 'Нічого не знайдено',
     EMAIL_TAKEN: 'Ця пошта вже зареєстрована',
-    FORMULA_NOT_SUPPORTED: 'Формули ще не підтримуються',
     FORMULA_SYNTAX: 'У формулі помилка. Перевірте її запис',
     FORMULA_TOO_LONG: 'Формула задовга',
     FORMULA_TOO_DEEP: 'У формулі забагато вкладених дужок',
