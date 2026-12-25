@@ -66,6 +66,21 @@ export class Person {
     await expect(this.cell(address)).toHaveText(text, { timeout: 15_000 });
   }
 
+  async pointAt(address: string): Promise<void> {
+    await this.cell(address).click();
+  }
+
+  cursorOf(name: string, address: string): Locator {
+    return this.page
+      .getByRole('cell')
+      .filter({ has: this.cell(address) })
+      .getByText(name, { exact: true });
+  }
+
+  peopleHere(): Locator {
+    return this.page.getByRole('region', { name: 'Також у таблиці' });
+  }
+
   notice(text: string): Locator {
     return this.page.getByText(text);
   }

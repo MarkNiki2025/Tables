@@ -50,3 +50,21 @@ test('edits made on both sides of a lost connection meet after it returns', asyn
   await olena.sees('A1', 'offline');
   await expect(taras.notice('Зміни інших людей зараз не надходять.')).toBeHidden();
 });
+
+test('each user sees where the other one is until they leave', async ({ sharedSheet }) => {
+  const { olena, taras } = sharedSheet;
+
+  await olena.pointAt('B2');
+  await taras.pointAt('C3');
+  await expect(taras.cursorOf('Olena', 'B2')).toBeVisible();
+  await expect(olena.cursorOf('Taras', 'C3')).toBeVisible();
+  await expect(olena.peopleHere()).toContainText('Taras');
+
+  await taras.pointAt('A4');
+  await expect(olena.cursorOf('Taras', 'A4')).toBeVisible();
+  await expect(olena.cursorOf('Taras', 'C3')).toBeHidden();
+
+  await taras.leave();
+  await expect(olena.cursorOf('Taras', 'A4')).toBeHidden();
+  await expect(olena.peopleHere()).toBeHidden();
+});
