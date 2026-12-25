@@ -26,6 +26,11 @@ export interface VersionRange {
   upTo: number;
 }
 
+export interface Author {
+  id: string;
+  name: string;
+}
+
 interface NewOperation extends LoggedOperation {
   authorId: string;
   rowCount: number;
@@ -111,20 +116,20 @@ export async function logOperation(
   return { version, operationId, change };
 }
 
-export async function readAuthorNames(
+export async function readAuthors(
   transaction: Prisma.TransactionClient,
   sheetId: string,
   versions: number[],
-): Promise<(version: number) => string> {
+): Promise<(version: number) => Author> {
   const operations = await transaction.operation.findMany({
     where: { sheetId, version: { in: [...new Set(versions)] } },
-    select: { version: true, author: { select: { name: true } } },
+    select: { version: true, author: { select: { id: true, name: true } } },
   });
-  const names = new Map(operations.map(({ version, author }) => [version, author.name]));
+  const authors = new Map(operations.map(({ version, author }) => [version, author]));
   return (version) => {
-    const name = names.get(version);
-    if (name === undefined) throw new Error(`No operation for version ${version}`);
-    return name;
+    const author = authors.get(version);
+    if (!author) throw new Error(`No operation for version ${version}`);
+    return author;
   };
 }
 

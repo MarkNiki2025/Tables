@@ -20,8 +20,9 @@ import { followFormulas } from './follow-formulas.js';
 import {
   invalid,
   logOperation,
-  readAuthorNames,
+  readAuthors,
   readChangesToCarry,
+  type Author,
   type LockedSheet,
   type Outcome,
 } from './operation-log.js';
@@ -51,14 +52,16 @@ export async function saveStructure(
   const unchanged = { version: sheet.version, rejected: [] };
   if (change === 'ALREADY_DELETED') return { result: unchanged };
   if (change === 'CHANGED_INSIDE') {
-    const versions = [versionThatSplit(requested, later)];
-    const refusal = await changedMeanwhile(transaction, sheet.id, versions);
-    return { result: { ...unchanged, refusal } };
+    const splitAt = versionThatSplit(requested, later);
+    const authorAt = await readAuthors(transaction, sheet.id, [splitAt]);
+    return { result: { ...unchanged, refusal: changedMeanwhile([authorAt(splitAt)]) } };
   }
 
   const shift = shiftOf(change);
   const removed = await readCellsIn(transaction, sheet.id, removedArea(change, shift));
-  const refusal = await findRefusal(transaction, sheet.id, change, baseVersion, removed);
+  const refusal = isInsert(change)
+    ? findFilledEdge(removed)
+    : await findUnseenEdits(transaction, sheet.id, authorId, baseVersion, removed);
   if (refusal) return { result: { ...unchanged, refusal } };
 
   const notRestorable = await followFormulas(transaction, sheet.id, change);
@@ -126,30 +129,28 @@ function removedArea(change: StructureChange, { removedFirst, removedLast }: Lin
       };
 }
 
-async function findRefusal(
+function findFilledEdge(removed: StoredCell[]): StructureRefusal | null {
+  return removed.some(({ content }) => content !== '') ? { code: 'LAST_LINE_NOT_EMPTY' } : null;
+}
+
+async function findUnseenEdits(
   transaction: Prisma.TransactionClient,
   sheetId: string,
-  change: StructureChange,
+  userId: string,
   baseVersion: number,
   removed: StoredCell[],
 ): Promise<StructureRefusal | null> {
-  if (isInsert(change)) {
-    const isEdgeFilled = removed.some(({ content }) => content !== '');
-    return isEdgeFilled ? { code: 'LAST_LINE_NOT_EMPTY' } : null;
-  }
   const unseen = removed
     .map(({ contentVersion }) => contentVersion)
     .filter((version) => version > baseVersion);
-  return unseen.length > 0 ? changedMeanwhile(transaction, sheetId, unseen) : null;
+  if (unseen.length === 0) return null;
+  const authorAt = await readAuthors(transaction, sheetId, unseen);
+  const others = unseen.map(authorAt).filter(({ id }) => id !== userId);
+  return others.length > 0 ? changedMeanwhile(others) : null;
 }
 
-async function changedMeanwhile(
-  transaction: Prisma.TransactionClient,
-  sheetId: string,
-  versions: number[],
-): Promise<StructureRefusal> {
-  const nameAt = await readAuthorNames(transaction, sheetId, versions);
-  return { code: 'CHANGED_MEANWHILE', changedBy: [...new Set(versions.map(nameAt))] };
+function changedMeanwhile(authors: Author[]): StructureRefusal {
+  return { code: 'CHANGED_MEANWHILE', changedBy: [...new Set(authors.map(({ name }) => name))] };
 }
 
 function versionThatSplit(change: StructureChange, later: SavedStructureChange[]): number {

@@ -17,7 +17,7 @@ import {
 import {
   invalid,
   logOperation,
-  readAuthorNames,
+  readAuthors,
   readChangesToCarry,
   readStructureChanges,
   type LockedSheet,
@@ -139,14 +139,14 @@ async function describeRejected(
   { rejected }: AppliedChange,
 ): Promise<Rejection[]> {
   if (lost.length === 0 && rejected.length === 0) return [];
-  const nameAt = await readAuthorNames(transaction, sheetId, [
+  const authorAt = await readAuthors(transaction, sheetId, [
     ...lost.map(({ lostAt }) => lostAt),
     ...rejected.map(({ contentVersion }) => contentVersion),
   ]);
   const sentAs = new Map(kept.map(({ sent, cell }) => [addressOf(cell), sent]));
 
   const describeLost = ({ sent, cell, reason, lostAt }: LostCell): Rejection => {
-    const changedBy = nameAt(lostAt);
+    const changedBy = authorAt(lostAt).name;
     const { row, column } = sent;
     if (reason === 'DELETED') return { row, column, content: '', changedBy, reason };
     const content = rows.get(cell.row)?.[cell.column]?.content ?? '';
@@ -154,7 +154,12 @@ async function describeRejected(
   };
   const describeConflict = (conflict: RejectedCell): Rejection => {
     const { row, column } = sentAs.get(addressOf(conflict)) ?? conflict;
-    return { row, column, content: conflict.content, changedBy: nameAt(conflict.contentVersion) };
+    return {
+      row,
+      column,
+      content: conflict.content,
+      changedBy: authorAt(conflict.contentVersion).name,
+    };
   };
   return [...lost.map(describeLost), ...rejected.map(describeConflict)];
 }
