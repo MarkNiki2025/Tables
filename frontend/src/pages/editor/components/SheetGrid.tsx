@@ -148,7 +148,7 @@ export function SheetGrid({ grid, rowCount, label }: SheetGridProps) {
           onKeyDown={handleKey}
           onMouseDown={startDrag}
           onDoubleClick={(event) => {
-            if (cellPositionOf(event.target)) grid.startEditing('changing');
+            if (!editor.current() && cellPositionOf(event.target)) grid.startEditing('changing');
           }}
         >
           {rows}

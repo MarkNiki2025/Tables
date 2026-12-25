@@ -659,6 +659,33 @@ describe('selection and keyboard', () => {
     expect(server.count(operationsRoute)).toBe(0);
   });
 
+  it('keeps the typed text when a word inside the open editor is double-clicked', async () => {
+    const { server, user } = await openGrid();
+
+    await user.keyboard('{F2} нове слово');
+    const input = screen.getByRole('textbox', { name: 'Комірка A1' });
+    await user.dblClick(input);
+
+    expect(screen.getByRole('textbox', { name: 'Комірка A1' })).toHaveProperty(
+      'value',
+      'Дохід нове слово',
+    );
+    expect(server.count(operationsRoute)).toBe(0);
+  });
+
+  it('keeps an unfinished formula open when another cell is double-clicked', async () => {
+    const { server, user } = await openGrid();
+
+    await user.keyboard('=SUM(');
+    await user.dblClick(cellOf('C3'));
+
+    const input = screen.getByRole('textbox', { name: 'Комірка A1' });
+    expect(input).toHaveProperty('value', '=SUM(');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(nameBox()).toBe('A1');
+    expect(server.count(operationsRoute)).toBe(0);
+  });
+
   it('edits the active cell in the formula bar, which shows content in the user language', async () => {
     const { server, user } = await openGrid([{ row: 1, column: 0, content: '=SUM(1.5,A1)' }]);
     const bar = screen.getByRole('textbox', { name: 'Вміст комірки' });
