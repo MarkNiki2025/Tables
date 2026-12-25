@@ -165,6 +165,7 @@ Create a folder when there is code for it. Do not add empty placeholders.
 
 ## Tests
 
+- Write tests only where bugs are likely or have already occurred; avoid redundant tests.
 - Test where behavior is complex, edge cases matter or a break would be serious, and put critical user flows first. Do not write a test for every function, hook or component, component or snapshot tests, or tests only for coverage. The rules below still apply.
 - A new sheet rule needs a test in `shared`. A new server action needs a permission test for every role.
 - Start a bug fix with a test that reproduces the bug.
