@@ -99,7 +99,7 @@ function randomEdit(client: Client, random: () => number) {
   const column = Math.floor(random() * 4);
   const content =
     random() < 0.3 ? `=A1+${Math.floor(random() * 10)}` : `${Math.floor(random() * 100)}`;
-  client.sheet.edit(row, column, content, client.sheet.getVersion());
+  client.sheet.edit(row, column, content, client.sheet.versionSeenAt(row, column));
 }
 
 function expectedValues(server: TestSheetServer) {
@@ -131,7 +131,12 @@ it(`brings three clients to the server's sheet (seed ${SEED})`, async () => {
   for (let edit = 0; edit < EDITS_WHILE_ONE_IS_AWAY; edit++) {
     const editor = edit % 2 === 0 ? olena : taras;
     if (!editor.online) reconnect(editor, server);
-    editor.sheet.edit(10 + edit, edit % 26, `${edit}`, editor.sheet.getVersion());
+    editor.sheet.edit(
+      10 + edit,
+      edit % 26,
+      `${edit}`,
+      editor.sheet.versionSeenAt(10 + edit, edit % 26),
+    );
     if (edit % 20 === 0) await pause(1);
   }
   await vi.waitFor(() => expect(server.version - iryna.sheet.getVersion()).toBeGreaterThan(200), {

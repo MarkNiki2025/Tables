@@ -81,6 +81,21 @@ export class Person {
     return this.page.getByRole('region', { name: 'Також у таблиці' });
   }
 
+  async scrollGridSideways(pixels: number): Promise<void> {
+    await this.page.getByRole('table').hover();
+    await this.page.mouse.wheel(pixels, 0);
+  }
+
+  async widthHiddenByRowNumbers(address: string): Promise<number> {
+    const column = address.charCodeAt(0) - 'A'.charCodeAt(0);
+    const rowNumber = this.page.getByRole('rowheader', { name: address.slice(1), exact: true });
+    const row = this.page.getByRole('row').filter({ has: rowNumber });
+    const cell = await row.getByRole('cell').nth(column).boundingBox();
+    const header = await rowNumber.boundingBox();
+    if (!cell || !header) return Number.NaN;
+    return Math.max(0, header.x + header.width - cell.x);
+  }
+
   notice(text: string): Locator {
     return this.page.getByText(text);
   }

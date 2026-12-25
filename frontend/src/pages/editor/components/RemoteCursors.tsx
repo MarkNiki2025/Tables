@@ -16,7 +16,7 @@ export function RemoteCursors({ presence, row, column }: RemoteCursorsProps) {
   return (
     <span
       aria-hidden="true"
-      className={`pointer-events-none absolute inset-0 z-10 border-2 ${PRESENCE_BORDERS[first.color]}`}
+      className={`pointer-events-none absolute inset-0 z-5 border-2 ${PRESENCE_BORDERS[first.color]}`}
     >
       <span className="absolute -top-2 right-0 flex -translate-y-1/2 gap-0.5">
         {here.map((participant) => (
