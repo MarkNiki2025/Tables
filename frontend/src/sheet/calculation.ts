@@ -4,7 +4,6 @@ import type { CellContent } from '@gridly/shared/contracts';
 export const CALCULATION_TIME_LIMIT_MS = 5000;
 
 export interface CalculationRequest {
-  rowCount: number;
   contents: CellContent[];
 }
 

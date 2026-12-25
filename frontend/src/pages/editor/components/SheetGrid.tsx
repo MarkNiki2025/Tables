@@ -1,5 +1,10 @@
-import { COLUMN_COUNT } from '@gridly/shared/document';
-import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual';
+import { COLUMN_COUNT, nextRowCount } from '@gridly/shared/document';
+import {
+  defaultRangeExtractor,
+  useVirtualizer,
+  type Range,
+  type Virtualizer,
+} from '@tanstack/react-virtual';
 import { useCallback, useRef, useState, type FocusEvent, type ReactNode } from 'react';
 import { columnName } from '@/sheet/address';
 import type { OpenSheet } from '@/sheet/openSheet';
@@ -14,6 +19,7 @@ interface SheetGridProps {
 
 const ROW_HEIGHT = 36;
 const OVERSCAN_ROWS = 10;
+const ROWS_LEFT_BEFORE_GROWING = 50;
 const columns = Array.from({ length: COLUMN_COUNT }, (_, column) => column);
 
 function rowOf(target: EventTarget): number | null {
@@ -33,6 +39,8 @@ function Spacer({ height }: { height: number }) {
 export function SheetGrid({ sheet, rowCount, editable, label }: SheetGridProps) {
   const viewport = useRef<HTMLDivElement>(null);
   const [activeRow, setActiveRow] = useState<number | null>(null);
+  const [scrolledRowCount, setScrolledRowCount] = useState(0);
+  const shownRowCount = Math.max(rowCount, scrolledRowCount);
 
   const keepActiveRow = useCallback(
     (range: Range) => {
@@ -43,12 +51,20 @@ export function SheetGrid({ sheet, rowCount, editable, label }: SheetGridProps) 
     [activeRow],
   );
 
+  const growNearBottom = (instance: Virtualizer<HTMLDivElement, Element>) => {
+    const lastRow = instance.range?.endIndex;
+    const { count } = instance.options;
+    if (lastRow === undefined || lastRow < count - ROWS_LEFT_BEFORE_GROWING) return;
+    setScrolledRowCount((scrolled) => Math.max(scrolled, nextRowCount(count)));
+  };
+
   const virtualizer = useVirtualizer({
-    count: rowCount,
+    count: shownRowCount,
     getScrollElement: () => viewport.current,
     estimateSize: () => ROW_HEIGHT,
     overscan: OVERSCAN_ROWS,
     rangeExtractor: keepActiveRow,
+    onChange: growNearBottom,
   });
 
   const rows: ReactNode[] = [];
@@ -99,7 +115,7 @@ export function SheetGrid({ sheet, rowCount, editable, label }: SheetGridProps) 
     >
       <table
         aria-label={label}
-        aria-rowcount={rowCount + 1}
+        aria-rowcount={shownRowCount + 1}
         className="border-separate border-spacing-0 text-sm"
       >
         <thead>

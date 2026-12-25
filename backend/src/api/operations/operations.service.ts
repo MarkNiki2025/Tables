@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { sheetChangeSchema } from '@gridly/shared/contracts';
 import {
   applyChange,
+  grownRowCount,
   rowCellsSchema,
   type RejectedCell,
   type RowCells,
@@ -125,8 +126,6 @@ async function saveOperation(
   sheet: LockedSheet,
 ): Promise<OperationResultDto> {
   if (baseVersion > sheet.version) throw invalid('baseVersion');
-  const outside = change.cells.findIndex(({ row }) => row >= sheet.rowCount);
-  if (outside !== -1) throw invalid(`change.cells.${outside}.row`);
 
   const version = sheet.version + 1;
   const rows = await readRows(transaction, sheetId, change);
@@ -135,7 +134,11 @@ async function saveOperation(
   if (applied.accepted.length === 0) return { version: sheet.version, rejected };
 
   await writeRows(transaction, sheetId, applied.changedRows);
-  await transaction.sheet.update({ where: { id: sheetId }, data: { version } });
+  const rowCount = grownRowCount(
+    sheet.rowCount,
+    applied.accepted.map(({ row }) => row),
+  );
+  await transaction.sheet.update({ where: { id: sheetId }, data: { version, rowCount } });
   await transaction.operation.create({
     data: {
       sheetId,

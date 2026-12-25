@@ -4,7 +4,6 @@ import { parseReference } from '../../formula/references.js';
 import { SheetCalculator, type CalculatedCell } from '../sheet-calculator.js';
 import type { CellValue } from '../values.js';
 
-const ROW_COUNT = 1000;
 const CYCLE = { error: '#CYCLE!' };
 
 function addressOf(name: string) {
@@ -17,8 +16,8 @@ function contentsOf(cells: Record<string, string>): CellContent[] {
   return Object.entries(cells).map(([name, content]) => ({ ...addressOf(name), content }));
 }
 
-function open(cells: Record<string, string>, rowCount = ROW_COUNT) {
-  const calculator = new SheetCalculator(rowCount);
+function open(cells: Record<string, string>) {
+  const calculator = new SheetCalculator();
   calculator.update(contentsOf(cells));
 
   return {
@@ -61,7 +60,7 @@ describe('recalculation', () => {
   });
 
   it('keeps the last content when one update names a cell twice', () => {
-    const calculator = new SheetCalculator(ROW_COUNT);
+    const calculator = new SheetCalculator();
     const twice = [...contentsOf({ A1: '=B1' }), ...contentsOf({ A1: '7', C1: '=A1' })];
 
     expect(namesOf(calculator.update(twice))).toEqual({ A1: 7, C1: 7 });
@@ -84,12 +83,19 @@ describe('recalculation', () => {
     expect(sheet.change({ D1: '3' })).toEqual({ D1: 3, B1: 3 });
   });
 
-  it('gives #REF! for a row the sheet does not have', () => {
-    const sheet = open({ A1: '=B11', A2: '=SUM(B1:B11)', A3: '=B10' }, 10);
+  it('reads any row up to the 100,000 limit as an empty cell and gives #REF! past it', () => {
+    const sheet = open({
+      A1: '=B1500',
+      A2: '=SUM(B1:B100000)',
+      A3: '=B100001',
+      A4: '=SUM(B1:B100001)',
+    });
 
-    expect(sheet.value('A1')).toEqual({ error: '#REF!' });
-    expect(sheet.value('A2')).toEqual({ error: '#REF!' });
-    expect(sheet.value('A3')).toBeNull();
+    expect(sheet.value('A1')).toBeNull();
+    expect(sheet.value('A2')).toBe(0);
+    expect(sheet.value('A3')).toEqual({ error: '#REF!' });
+    expect(sheet.value('A4')).toEqual({ error: '#REF!' });
+    expect(sheet.change({ B1500: '7' })).toEqual({ B1500: 7, A1: 7, A2: 7 });
   });
 });
 
@@ -139,7 +145,7 @@ describe('large sheets', () => {
     ['down', (row: number) => (row === 0 ? '1' : `=A${row}+1`), 0, LENGTH - 1],
     ['up', (row: number) => (row === LENGTH - 1 ? '1' : `=A${row + 2}+1`), LENGTH - 1, 0],
   ])('computes a chain of 10,000 formulas going %s', (_, contentAt, first, last) => {
-    const calculator = new SheetCalculator(LENGTH);
+    const calculator = new SheetCalculator();
     calculator.update(
       Array.from({ length: LENGTH }, (_, row) => ({ row, column: 0, content: contentAt(row) })),
     );
@@ -168,7 +174,7 @@ describe('any sequence of edits', () => {
     ];
 
     for (let round = 0; round < 40; round += 1) {
-      const edited = new SheetCalculator(ROW_COUNT);
+      const edited = new SheetCalculator();
       const final = new Map<string, CellContent>();
       for (let edit = 0; edit < 40; edit += 1) {
         const address = addressOf(cell());
@@ -177,7 +183,7 @@ describe('any sequence of edits', () => {
         edited.update([{ ...address, content }]);
       }
 
-      const opened = new SheetCalculator(ROW_COUNT);
+      const opened = new SheetCalculator();
       opened.update([...final.values()]);
       for (const address of final.values()) {
         expect(edited.valueAt(address)).toEqual(opened.valueAt(address));
