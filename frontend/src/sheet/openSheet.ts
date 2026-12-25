@@ -457,6 +457,21 @@ export function createOpenSheet({
     return true;
   }
 
+  function editInParts(cells: CellEdit[]): EditRefusal | null {
+    for (let start = 0; start < cells.length; start += CHANGED_CELLS_MAX) {
+      const refusal = editFitting(cells.slice(start, start + CHANGED_CELLS_MAX));
+      if (refusal) return refusal;
+    }
+    return null;
+  }
+
+  function editFitting(cells: CellEdit[]): EditRefusal | null {
+    const refusal = editCells(cells);
+    if (refusal !== 'REQUEST_TOO_LARGE' || cells.length === 1) return refusal;
+    const middle = Math.ceil(cells.length / 2);
+    return editFitting(cells.slice(0, middle)) ?? editFitting(cells.slice(middle));
+  }
+
   function edit(row: number, column: number, content: string, openedAt?: number) {
     editCells([{ row, column, content, openedAt }]);
   }
@@ -533,8 +548,7 @@ export function createOpenSheet({
       const unchanged = cells.filter(
         ({ row, column, refusedAt, deleted }) => !deleted && !editedSince(row, column, refusedAt),
       );
-      if (unchanged.length === 0) return null;
-      return editCells(
+      return editInParts(
         unchanged.map(({ row, column, yourContent }) => ({ row, column, content: yourContent })),
       );
     },

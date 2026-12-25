@@ -181,5 +181,6 @@ The engine and the rules for applying changes are plain functions in `shared`, w
 ## Known limits
 
 - One action changes at most 10,000 cells. More is refused with a notice.
+- Restoring more than 10,000 refused cells at once is saved in parts, so it becomes several versions instead of one.
 - When more than about 10 very large pastes reach one sheet at the same moment, some can get a server error, and other requests may wait. Nothing is half-saved, and the browser tries again. A queue for each sheet would fix it.
 - The planned limit of 260,000 filled cells per sheet is not enforced yet.

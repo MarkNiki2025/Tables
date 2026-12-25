@@ -1205,6 +1205,44 @@ describe('paste safety', () => {
     expect(document.activeElement).toBe(cellOf('A1'));
   });
 
+  it('restores more than 10,000 joined cells in parts from one button', async () => {
+    let calls = 0;
+    const { server, user } = await openGrid([], (request) => {
+      calls++;
+      const body = request.body as { change: { cells: { row: number; column: number }[] } };
+      if (calls > 2) return reply(operationResultSchema, { version: 2 + calls, rejected: [] });
+      return reply(operationResultSchema, {
+        version: 2 + calls,
+        rejected: body.change.cells.map(({ row, column }) => ({
+          row,
+          column,
+          content: 'чуже',
+          changedBy: 'Тарас',
+        })),
+      });
+    });
+    const block = Array.from({ length: 462 }, (_, row) =>
+      Array.from({ length: 13 }, (_, column) => `${row}.${column}`).join('\t'),
+    ).join('\n');
+
+    await user.paste(block);
+    await waitFor(() => expect(server.count(operationsRoute)).toBe(1));
+    await user.click(cellOf('N1'));
+    await user.paste(block);
+    const restore = await screen.findByRole('button', { name: 'Відновити мої значення' });
+    expect(screen.getByText(/Не збережено 12012 ваших змін/, { selector: 'li p' })).toBeTruthy();
+
+    await user.click(restore);
+
+    await waitFor(() => expect(server.count(operationsRoute)).toBe(4));
+    const parts = server.requests
+      .filter(({ route }) => route === operationsRoute)
+      .slice(2)
+      .map((request) => (request.body as { change: { cells: unknown[] } }).change.cells.length);
+    expect(parts).toEqual([10_000, 2_012]);
+    expect(screen.queryByText(/Одна дія може змінити/)).toBeNull();
+  }, 30_000);
+
   it('keeps only the latest value of a cell refused twice', async () => {
     let calls = 0;
     const { server, user } = await openGrid([], (request) => {
