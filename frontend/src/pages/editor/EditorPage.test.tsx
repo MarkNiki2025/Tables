@@ -1139,6 +1139,67 @@ describe('paste safety', () => {
     expect(screen.queryByRole('button', { name: 'Відновити мої значення' })).toBeNull();
   });
 
+  it('does not restore a cell typed again after its conflict', async () => {
+    let calls = 0;
+    const { server, user } = await openGrid([], (request) => {
+      calls++;
+      const body = request.body as { change: { cells: { row: number; column: number }[] } };
+      if (calls !== 1 && calls !== 3) {
+        return reply(operationResultSchema, { version: 2 + calls, rejected: [] });
+      }
+      return reply(operationResultSchema, {
+        version: 2 + calls,
+        rejected: body.change.cells.map(({ row, column }) => ({
+          row,
+          column,
+          content: 'чуже',
+          changedBy: 'Тарас',
+        })),
+      });
+    });
+
+    await user.click(cellOf('A3'));
+    await user.paste('старе');
+    await screen.findByText('Не збережено вашу зміну в A3, бо її щойно змінили: Тарас.', {
+      selector: 'li p',
+    });
+    await user.paste('нове');
+    await waitFor(() => expect(server.count(operationsRoute)).toBe(2));
+    await waitFor(() =>
+      expect(
+        screen.queryByText('Не збережено вашу зміну в A3, бо її щойно змінили: Тарас.', {
+          selector: 'li p',
+        }),
+      ).toBeNull(),
+    );
+    await user.click(cellOf('A4'));
+    await user.paste('моє A4');
+    await screen.findByText('Не збережено вашу зміну в A4, бо її щойно змінили: Тарас.', {
+      selector: 'li p',
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Відновити моє значення' }));
+
+    await waitFor(() => expect(server.count(operationsRoute)).toBe(4));
+    expect(server.last(operationsRoute)?.body).toMatchObject({
+      change: { cells: [{ row: 3, column: 0, content: 'моє A4' }] },
+    });
+    expect(shownIn('A3')).toBe('нове');
+  });
+
+  it('returns focus to the active cell when a notice is closed', async () => {
+    const { user } = await openGrid([], () =>
+      reply(operationResultSchema, {
+        version: 3,
+        rejected: [{ row: 0, column: 0, content: 'чуже', changedBy: 'Тарас' }],
+      }),
+    );
+
+    await user.paste('моє');
+    await user.click(await screen.findByRole('button', { name: 'Закрити' }));
+    expect(document.activeElement).toBe(cellOf('A1'));
+  });
+
   it('keeps only the latest value of a cell refused twice', async () => {
     let calls = 0;
     const { server, user } = await openGrid([], (request) => {

@@ -39,7 +39,7 @@ export interface SheetView {
 }
 
 export interface Conflict {
-  cells: { row: number; column: number; yourContent: string }[];
+  cells: { row: number; column: number; yourContent: string; refusedAt: number }[];
   changedBy: string[];
   moved: boolean;
   operationId: string;
@@ -80,7 +80,8 @@ export interface OpenSheet {
     operationId?: string,
   ) => EditRefusal | null;
   contentKeys: () => Iterable<string>;
-  restore: (conflict: Conflict) => void;
+  restore: (conflict: Conflict) => EditRefusal | null;
+  editedSince: (row: number, column: number, ownEdit: number) => boolean;
   isWaiting: (operationId: string) => boolean;
   select: (selection: Selection | null) => void;
   dispose: () => void;
@@ -118,11 +119,15 @@ function acceptedPart(
     .map(({ row, column, content }) => ({ row, column, content }));
 }
 
-function conflictOf(lost: LostCell[], { allOrNothing, operationId }: QueuedEdit): Conflict {
+function conflictOf(
+  lost: LostCell[],
+  { allOrNothing, operationId }: QueuedEdit,
+  refusedAt: number,
+): Conflict {
   return {
     moved: allOrNothing,
     operationId,
-    cells: lost.map(({ row, column, yourContent }) => ({ row, column, yourContent })),
+    cells: lost.map(({ row, column, yourContent }) => ({ row, column, yourContent, refusedAt })),
     changedBy: [...new Set(lost.map(({ changedBy }) => changedBy))],
   };
 }
@@ -155,6 +160,12 @@ export function createOpenSheet({
   const edits = createEditQueue();
   const presence = createPresence();
   let selected: Selection | null = null;
+  let ownEdits = 0;
+  const ownEditAt = new Map<string, number>();
+
+  function editedSince(row: number, column: number, ownEdit: number): boolean {
+    return (ownEditAt.get(keyOf(row, column)) ?? 0) > ownEdit;
+  }
   let meta: SheetMeta | null = null;
   let view: SheetView = {
     header: null,
@@ -275,7 +286,7 @@ export function createOpenSheet({
     }
     showChanges(changed);
     if (result.version > server.version) void catchUp();
-    if (lost.length > 0) onConflict(conflictOf(lost, edit));
+    if (lost.length > 0) onConflict(conflictOf(lost, edit, ownEdits));
   }
 
   async function sendFirst(edit: QueuedEdit) {
@@ -338,6 +349,8 @@ export function createOpenSheet({
     if (requestBytes(edited) > REQUEST_BYTES_MAX) return 'REQUEST_TOO_LARGE';
     values.resume();
     edits.add(edited, allOrNothing, operationId);
+    ownEdits++;
+    for (const { row, column } of cells) ownEditAt.set(keyOf(row, column), ownEdits);
     values.markChanged(keysOf(cells));
     publish({ calculationStopped: false });
     void drain();
@@ -414,9 +427,14 @@ export function createOpenSheet({
     editCells,
     contentKeys: allKeys,
     isWaiting: (operationId) => edits.isWaiting(operationId),
+    editedSince,
     restore: ({ cells }) => {
-      editCells(
-        cells.map(({ row, column, yourContent }) => ({ row, column, content: yourContent })),
+      const unchanged = cells.filter(
+        ({ row, column, refusedAt }) => !editedSince(row, column, refusedAt),
+      );
+      if (unchanged.length === 0) return null;
+      return editCells(
+        unchanged.map(({ row, column, yourContent }) => ({ row, column, content: yourContent })),
       );
     },
     select,
