@@ -70,7 +70,12 @@ function post(
 ): Promise<Response> {
   return send(`${url}/sheets/${sheetId}/operations`, 'POST', {
     accessToken,
-    body: { operationId, baseVersion, change: { type: 'SET_CONTENT', cells } },
+    body: {
+      operationId,
+      baseVersion,
+      addressedAt: baseVersion,
+      change: { type: 'SET_CONTENT', cells },
+    },
   });
 }
 

@@ -87,7 +87,12 @@ function edit(
   cells: OperationRequest['change']['cells'],
   options: Partial<OperationRequest> = {},
 ): Promise<OperationResult> {
-  return request(user, { baseVersion, ...options, change: { type: 'SET_CONTENT', cells } });
+  return request(user, {
+    baseVersion,
+    addressedAt: baseVersion,
+    ...options,
+    change: { type: 'SET_CONTENT', cells },
+  });
 }
 
 function restructure(
@@ -324,7 +329,7 @@ describe('a request of a wrong shape', () => {
   it.each([
     [
       'a text baseVersion',
-      { baseVersion: '0', change: { type: 'SET_CONTENT', cells } },
+      { baseVersion: '0', addressedAt: 0, change: { type: 'SET_CONTENT', cells } },
       ['baseVersion'],
     ],
     ['no addressedAt', { baseVersion: 0, change: insert }, ['addressedAt']],
@@ -496,7 +501,7 @@ describe('repeated requests', () => {
     const reused = [
       { baseVersion: 0, addressedAt: 0, change: change('INSERT_ROWS', 3) },
       { baseVersion: 0, addressedAt: 0, change: change('DELETE_ROWS', 2) },
-      { baseVersion: 0, change: { type: 'SET_CONTENT', cells: [cell('A1', 'x')] } },
+      { baseVersion: 0, addressedAt: 0, change: { type: 'SET_CONTENT', cells: [cell('A1', 'x')] } },
     ];
 
     const body = { baseVersion: 0, addressedAt: 0, change: change('INSERT_ROWS', 2) };
@@ -550,7 +555,7 @@ describe('a request that missed many structure changes', () => {
     const started = performance.now();
 
     const [outdated, other] = await Promise.all([
-      post(olena, { baseVersion: 0, change: { type: 'SET_CONTENT', cells } }),
+      post(olena, { baseVersion: 0, addressedAt: 0, change: { type: 'SET_CONTENT', cells } }),
       edit(taras, 1_000, [cell('A1', 'x')]),
     ]);
 

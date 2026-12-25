@@ -38,7 +38,7 @@ export async function saveCells(
   authorId: string,
   request: OperationRequest,
 ): Promise<Outcome> {
-  const { operationId, baseVersion, addressedAt = baseVersion, allOrNothing } = request;
+  const { operationId, baseVersion, addressedAt, allOrNothing } = request;
   refuseUnknownVersions(request, sheet.version);
 
   const later = await readChangesToCarry(transaction, sheet.id, {
@@ -77,7 +77,7 @@ export async function repeatCells(
   request: OperationRequest,
   { version, change }: SavedCells,
 ): Promise<Outcome> {
-  const { operationId, baseVersion, addressedAt = baseVersion, allOrNothing } = request;
+  const { operationId, baseVersion, addressedAt, allOrNothing } = request;
   const beforeSave = await readChangesToCarry(transaction, sheet.id, {
     after: addressedAt,
     upTo: version - 1,
@@ -106,7 +106,7 @@ export async function repeatCells(
 }
 
 function refuseUnknownVersions(
-  { baseVersion, addressedAt = baseVersion, change }: OperationRequest,
+  { baseVersion, addressedAt, change }: OperationRequest,
   latest: number,
 ): void {
   if (baseVersion > latest) throw invalid('baseVersion');
