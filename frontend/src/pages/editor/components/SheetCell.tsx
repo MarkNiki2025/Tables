@@ -20,17 +20,18 @@ function revealCell(cell: HTMLTableCellElement) {
   const rowHeader = row?.firstElementChild;
   if (!viewport || !row || !(rowHeader instanceof HTMLElement)) return;
 
-  const frozenWidth = rowHeader.offsetWidth;
-  const left = cell.offsetLeft - frozenWidth;
-  const right = cell.offsetLeft + cell.offsetWidth - viewport.clientWidth;
-
   const current = viewport.scrollLeft;
+  const viewportLeft = viewport.getBoundingClientRect().left;
+  const frozenWidth = rowHeader.offsetWidth;
+  const startOf = (element: Element) =>
+    element.getBoundingClientRect().left - viewportLeft + current - frozenWidth;
+  const left = startOf(cell);
+  const right = left + frozenWidth + cell.offsetWidth - viewport.clientWidth;
+
   const needed = Math.max(right, current);
   const columnStarts = [...row.children]
-    .filter(
-      (sibling): sibling is HTMLElement => sibling !== rowHeader && sibling instanceof HTMLElement,
-    )
-    .map((sibling) => sibling.offsetLeft - frozenWidth)
+    .filter((sibling) => sibling !== rowHeader)
+    .map(startOf)
     .filter((start) => start >= needed - 1);
   const target = current > left ? left : Math.min(left, ...columnStarts);
   if (Math.abs(target - current) >= 1) viewport.scrollLeft = target;

@@ -3,7 +3,7 @@ import { keyOf } from './cellKey';
 
 export interface QueuedEdit {
   operationId: string;
-  openedAt: number | null;
+  openedAt: number;
   row: number;
   column: number;
   content: string;
@@ -24,12 +24,13 @@ export interface EditQueue {
   readonly size: number;
   add: (edit: Omit<QueuedEdit, 'operationId' | 'failures'>) => void;
   first: () => QueuedEdit | undefined;
-  baseVersionOf: (edit: QueuedEdit, serverVersion: number) => number;
+  baseVersionOf: (edit: QueuedEdit) => number;
   settleFirst: (result: OperationResult) => Rejection | null;
   failFirst: () => number;
   dropFirst: () => void;
   drawnContentAt: (key: string) => string | undefined;
   answeredVersionAt: (key: string) => number;
+  waitingOpenedAt: (key: string) => number | undefined;
   forgetAnsweredUpTo: (version: number, changed: Set<string>) => void;
   drawnKeys: () => Set<string>;
   waitingRows: () => number[];
@@ -38,6 +39,7 @@ export interface EditQueue {
 export function createEditQueue(): EditQueue {
   let waiting: QueuedEdit[] = [];
   let latestWaiting = new Map<string, string>();
+  let latestOpenedAt = new Map<string, number>();
   const answered = new Map<string, AnsweredEdit>();
   const ownAcceptedAt = new Map<string, number>();
 
@@ -45,6 +47,9 @@ export function createEditQueue(): EditQueue {
     waiting = edits;
     latestWaiting = new Map(
       waiting.map(({ row, column, content }) => [keyOf(row, column), content]),
+    );
+    latestOpenedAt = new Map(
+      waiting.map(({ row, column, openedAt }) => [keyOf(row, column), openedAt]),
     );
   }
 
@@ -56,9 +61,9 @@ export function createEditQueue(): EditQueue {
       rememberWaiting([...waiting, { ...edit, operationId: crypto.randomUUID(), failures: 0 }]);
     },
     first: () => waiting[0],
-    baseVersionOf(edit, serverVersion) {
+    baseVersionOf(edit) {
       const ownVersion = ownAcceptedAt.get(keyOf(edit.row, edit.column)) ?? 0;
-      return Math.max(edit.openedAt ?? serverVersion, ownVersion);
+      return Math.max(edit.openedAt, ownVersion);
     },
     settleFirst({ version, rejected }) {
       const [edit] = waiting;
@@ -86,6 +91,7 @@ export function createEditQueue(): EditQueue {
     },
     drawnContentAt: (key) => latestWaiting.get(key) ?? answered.get(key)?.content,
     answeredVersionAt: (key) => answered.get(key)?.version ?? 0,
+    waitingOpenedAt: (key) => latestOpenedAt.get(key),
     forgetAnsweredUpTo(version, changed) {
       for (const [key, edit] of answered) {
         if (edit.version > version) continue;

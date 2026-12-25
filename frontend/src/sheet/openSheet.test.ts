@@ -175,6 +175,62 @@ describe('conflicts', () => {
     expect(server.contentOf(0, 0)).toBe('second');
     expect(conflicts).toEqual([]);
   });
+
+  it('opens a cell showing an own waiting edit at the version that edit was based on', async () => {
+    const { server, sheet, conflicts, pushAll, sendAll } = await openSheet();
+    sheet.edit(0, 0, 'first', sheet.versionSeenAt(0, 0));
+    server.editBy('Taras', { row: 0, column: 0, content: 'his' });
+    pushAll();
+    await vi.waitFor(() => expect(sheet.getVersion()).toBe(1));
+    expect(sheet.getCell(0, 0)).toBe('first');
+
+    sheet.edit(0, 0, 'second', sheet.versionSeenAt(0, 0));
+    await sendAll();
+
+    expect(server.contentOf(0, 0)).toBe('his');
+    expect(conflicts.map(({ yourContent }) => yourContent)).toEqual(['first', 'second']);
+  });
+
+  it('saves an edit over an own waiting edit once that one is accepted', async () => {
+    const { server, sheet, conflicts, sendAll } = await openSheet();
+    sheet.edit(0, 0, 'first', sheet.versionSeenAt(0, 0));
+    server.editBy('Taras', { row: 5, column: 5, content: 'elsewhere' });
+
+    sheet.edit(0, 0, 'second', sheet.versionSeenAt(0, 0));
+    await sendAll();
+
+    expect(server.contentOf(0, 0)).toBe('second');
+    expect(conflicts).toEqual([]);
+  });
+
+  it('restores at the version shown when the button was pressed', async () => {
+    let online = true;
+    const { server, sheet, conflicts, pushAll } = await openSheet({
+      send: (sheetServer) => (operation) =>
+        online
+          ? Promise.resolve(sheetServer.apply(operation, 'Olena'))
+          : Promise.reject(new TypeError('Failed to fetch')),
+    });
+    server.editBy('Taras', { row: 0, column: 0, content: 'his' });
+    sheet.edit(0, 0, 'mine', 0);
+    await vi.waitFor(() => expect(sheet.getCell(0, 0)).toBe('his'));
+    online = false;
+
+    sheet.restore(conflicts[0]!);
+    server.editBy('Iryna', { row: 0, column: 0, content: 'third' });
+    pushAll();
+    await vi.waitFor(() => expect(sheet.getVersion()).toBe(2));
+    online = true;
+    await vi.waitFor(() => expect(sheet.getView().pending).toBe(0));
+
+    expect(server.contentOf(0, 0)).toBe('third');
+    expect(conflicts.at(-1)).toEqual({
+      row: 0,
+      column: 0,
+      yourContent: 'mine',
+      changedBy: 'Iryna',
+    });
+  });
 });
 
 describe('live changes', () => {

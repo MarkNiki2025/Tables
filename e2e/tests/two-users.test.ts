@@ -68,3 +68,12 @@ test('each user sees where the other one is until they leave', async ({ sharedSh
   await expect(olena.cursorOf('Taras', 'A4')).toBeHidden();
   await expect(olena.peopleHere()).toBeHidden();
 });
+
+test('a clicked cell in column A is not hidden behind the row numbers', async ({ sharedSheet }) => {
+  const { olena } = sharedSheet;
+  await olena.scrollGridSideways(60);
+
+  await olena.pointAt('A3');
+
+  await expect.poll(() => olena.widthHiddenByRowNumbers('A3')).toBeLessThanOrEqual(1);
+});

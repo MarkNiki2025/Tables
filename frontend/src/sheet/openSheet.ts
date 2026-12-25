@@ -229,7 +229,7 @@ export function createOpenSheet({
   async function sendFirst(edit: QueuedEdit) {
     const result = await send({
       operationId: edit.operationId,
-      baseVersion: edits.baseVersionOf(edit, server.version),
+      baseVersion: edits.baseVersionOf(edit),
       change: {
         type: 'SET_CONTENT',
         cells: [{ row: edit.row, column: edit.column, content: edit.content }],
@@ -272,10 +272,15 @@ export function createOpenSheet({
     }
   }
 
+  function versionSeenAt(row: number, column: number) {
+    const key = keyOf(row, column);
+    return edits.waitingOpenedAt(key) ?? Math.max(server.version, edits.answeredVersionAt(key));
+  }
+
   function edit(row: number, column: number, content: string, openedAt?: number) {
     if (meta === null || meta.role === 'VIEWER' || view.deleted) return;
     values.resume();
-    edits.add({ row, column, content, openedAt: openedAt ?? null });
+    edits.add({ row, column, content, openedAt: openedAt ?? versionSeenAt(row, column) });
     values.markChanged([keyOf(row, column)]);
     publish({ calculationStopped: false });
     void drain();
@@ -327,8 +332,7 @@ export function createOpenSheet({
     getView: () => view,
     presence,
     getVersion: () => server.version,
-    versionSeenAt: (row, column) =>
-      Math.max(server.version, edits.answeredVersionAt(keyOf(row, column))),
+    versionSeenAt,
     getCell: (row, column) => contentAt(keyOf(row, column)),
     getValue: (row, column) => values.valueAt(keyOf(row, column)),
     async start() {
