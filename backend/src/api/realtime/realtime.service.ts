@@ -1,5 +1,5 @@
 import { Injectable, type OnModuleDestroy } from '@nestjs/common';
-import type { AcceptedOperation } from '@gridly/shared/contracts';
+import type { LoggedOperation } from '@gridly/shared/contracts';
 import { AccessService } from '#api/access/access.service.js';
 import { ApiException } from '#common/filters/api.exception.js';
 import { PrismaService } from '#infra/prisma/prisma.service.js';
@@ -71,7 +71,7 @@ export class RealtimeService implements OnModuleDestroy {
     }
   }
 
-  sendOperation(sheetId: string, operation: AcceptedOperation): void {
+  sendOperation(sheetId: string, operation: LoggedOperation): void {
     this.server?.to(roomOf(sheetId)).emit('operation', operation);
   }
 
