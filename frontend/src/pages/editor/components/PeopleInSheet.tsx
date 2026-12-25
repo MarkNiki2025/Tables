@@ -1,8 +1,15 @@
 import { useSyncExternalStore } from 'react';
+import type { Selection } from '@gridly/shared/contracts';
 import { useTranslation } from 'react-i18next';
 import { cellAddress } from '@/sheet/address';
 import type { Presence } from '@/sheet/presence';
 import { PRESENCE_BACKGROUNDS } from './presenceColor';
+
+function rangeAddress({ from, to }: Selection): string {
+  const start = cellAddress(from.row, from.column);
+  if (from.row === to.row && from.column === to.column) return start;
+  return `${start}:${cellAddress(to.row, to.column)}`;
+}
 
 export function PeopleInSheet({ presence }: { presence: Presence }) {
   const { t } = useTranslation();
@@ -28,9 +35,7 @@ export function PeopleInSheet({ presence }: { presence: Presence }) {
             <span>{name}</span>
             {selection && (
               <span className="text-quiet">
-                {t('editor.personAt', {
-                  address: cellAddress(selection.from.row, selection.from.column),
-                })}
+                {t('editor.personAt', { address: rangeAddress(selection) })}
               </span>
             )}
           </li>

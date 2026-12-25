@@ -19,3 +19,14 @@ export const PRESENCE_BACKGROUNDS = [
   'bg-presence-6',
   'bg-presence-7',
 ];
+
+export const PRESENCE_FILLS = [
+  'bg-presence-0/15',
+  'bg-presence-1/15',
+  'bg-presence-2/15',
+  'bg-presence-3/15',
+  'bg-presence-4/15',
+  'bg-presence-5/15',
+  'bg-presence-6/15',
+  'bg-presence-7/15',
+];

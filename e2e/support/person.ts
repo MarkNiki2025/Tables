@@ -164,8 +164,22 @@ export class Person {
     await this.page.mouse.up();
   }
 
+  async dragBetween(from: string, to: string): Promise<void> {
+    const start = await this.cell(from).boundingBox();
+    const end = await this.cell(to).boundingBox();
+    if (!start || !end) throw new Error('cells are not shown');
+    await this.page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+    await this.page.mouse.down();
+    await this.page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, { steps: 5 });
+    await this.page.mouse.up();
+  }
+
   async resizeWindow(height: number): Promise<void> {
     await this.page.setViewportSize({ width: 1280, height });
+  }
+
+  othersSelectedCells(): Promise<number> {
+    return this.page.locator('[data-remote-selection]').count();
   }
 
   async mountedRows(): Promise<number> {
@@ -187,7 +201,7 @@ export class Person {
   }
 
   notice(text: string | RegExp): Locator {
-    return this.page.getByText(text);
+    return this.page.getByText(text).and(this.page.locator(':not([data-toast-announcer])'));
   }
 
   button(name: string): Locator {

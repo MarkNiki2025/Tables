@@ -400,7 +400,7 @@ describe('sheet editor', () => {
     expect(screen.getByRole('textbox', { name: 'Комірка A1' })).toHaveProperty('value', 'Моє');
     await user.keyboard('{Enter}');
 
-    await screen.findByText('Цю комірку щойно змінив Taras. Ваше значення не збережено.');
+    await screen.findByText('Не збережено вашу зміну в A1, бо її щойно змінили: Taras.');
     expect(server.last(operationsRoute)?.body).toMatchObject({ baseVersion: 3 });
     expect(shownIn('A1')).toBe('Чуже');
   });
@@ -473,6 +473,30 @@ describe('sheet editor', () => {
     expect(cellOf('A900').textContent).toContain('Тарас');
   });
 
+  it('shows another person’s range with the name only at its top left cell', async () => {
+    editorServer(sheet, nextVersions());
+    openApp(editorPath);
+    await screen.findByRole('grid', { name: 'Бюджет' });
+    const live = latestFakeLive();
+    live.join(3);
+
+    act(() =>
+      live.showPresence([
+        {
+          ...taras({ row: 1, column: 1 }),
+          selection: { from: { row: 1, column: 1 }, to: { row: 4, column: 3 } },
+        },
+      ]),
+    );
+
+    expect(screen.getByText('у B2:D5')).toBeTruthy();
+    expect(document.querySelectorAll('[data-remote-selection]')).toHaveLength(12);
+    expect(cellOf('B2').textContent).toContain('Тарас');
+    expect(cellOf('D5').textContent).not.toContain('Тарас');
+    expect(cellOf('C3').querySelector('[data-remote-selection]')).not.toBeNull();
+    expect(cellOf('E5').querySelector('[data-remote-selection]')).toBeNull();
+  });
+
   it('tells the others which cell is focused and that focus left the grid', async () => {
     editorServer(sheet, nextVersions());
     const user = openApp(editorPath);
@@ -481,12 +505,70 @@ describe('sheet editor', () => {
     live.join(3);
 
     await user.click(cellOf('B2'));
+    await user.keyboard('{Shift>}{ArrowRight}{ArrowDown}{/Shift}');
     await user.click(screen.getByRole('link', { name: 'До списку таблиць' }));
 
     expect(live.selections).toEqual([
       { from: { row: 1, column: 1 }, to: { row: 1, column: 1 } },
+      { from: { row: 1, column: 1 }, to: { row: 1, column: 2 } },
+      { from: { row: 1, column: 1 }, to: { row: 2, column: 2 } },
       null,
     ]);
+  });
+
+  it('keeps telling the others the selection while the formula bar is used', async () => {
+    editorServer(sheet, nextVersions());
+    const user = openApp(editorPath);
+    await screen.findByRole('grid', { name: 'Бюджет' });
+    const live = latestFakeLive();
+    live.join(3);
+
+    await user.click(cellOf('B2'));
+    await user.click(screen.getByRole('textbox', { name: 'Вміст комірки' }));
+    expect(live.selections.at(-1)).toEqual({
+      from: { row: 1, column: 1 },
+      to: { row: 1, column: 1 },
+    });
+
+    await user.click(screen.getByRole('link', { name: 'До списку таблиць' }));
+    expect(live.selections.at(-1)).toBeNull();
+  });
+
+  it('shows the name of a range that starts in the first row inside its cell', async () => {
+    editorServer(sheet, nextVersions());
+    openApp(editorPath);
+    await screen.findByRole('grid', { name: 'Бюджет' });
+    const live = latestFakeLive();
+    live.join(3);
+
+    act(() =>
+      live.showPresence([
+        {
+          ...taras({ row: 0, column: 0 }),
+          selection: { from: { row: 0, column: 0 }, to: { row: 999, column: 25 } },
+        },
+      ]),
+    );
+
+    expect(cellOf('A1').querySelector('[data-remote-name]')?.getAttribute('data-remote-name')).toBe(
+      'inside',
+    );
+  });
+
+  it('tells the others the selected range with its top left cell first', async () => {
+    editorServer(sheet, nextVersions());
+    const user = openApp(editorPath);
+    await screen.findByRole('grid', { name: 'Бюджет' });
+    const live = latestFakeLive();
+    live.join(3);
+
+    await user.click(cellOf('C3'));
+    await user.keyboard('{Shift>}{ArrowUp}{ArrowLeft}{/Shift}');
+
+    expect(live.selections.at(-1)).toEqual({
+      from: { row: 1, column: 1 },
+      to: { row: 2, column: 2 },
+    });
   });
 
   it('tells that the sheet was deleted by someone else', async () => {
@@ -904,6 +986,293 @@ describe('copy, cut and paste', () => {
     await user.paste('x');
 
     expect(shownIn('A1')).toBe('7');
+    expect(server.count(operationsRoute)).toBe(0);
+  });
+});
+
+describe('paste safety', () => {
+  async function openGrid(
+    cells: SheetContent['cells'],
+    operate: Parameters<typeof editorServer>[1] = nextVersions(),
+  ) {
+    const server = editorServer(() => sheet({ cells }), operate);
+    const user = openApp(editorPath);
+    await screen.findByRole('grid', { name: 'Бюджет' });
+    await user.click(cellOf('A1'));
+    return { server, user };
+  }
+
+  function cutFocused(): string | undefined {
+    const data = new Map<string, string>();
+    const clipboardData = {
+      setData: (type: string, value: string) => data.set(type, value),
+      getData: (type: string) => data.get(type) ?? '',
+    };
+    act(() => {
+      fireEvent.cut(document.activeElement ?? document.body, { clipboardData });
+    });
+    return data.get('text/plain');
+  }
+
+  function sentCells(server: ReturnType<typeof editorServer>) {
+    return (server.last(operationsRoute)?.body as { change: { cells: unknown[] } }).change.cells;
+  }
+
+  it('does nothing from an old "move again" notice once its source has changed', async () => {
+    let calls = 0;
+    const { server, user } = await openGrid([{ row: 0, column: 0, content: '7' }], () => {
+      calls++;
+      if (calls === 1) {
+        return reply(operationResultSchema, {
+          version: 3,
+          rejected: [{ row: 4, column: 2, content: 'Тарасове', changedBy: 'Тарас' }],
+        });
+      }
+      return reply(operationResultSchema, { version: 2 + calls, rejected: [] });
+    });
+
+    const first = cutFocused();
+    await user.click(cellOf('C5'));
+    await user.paste(first ?? '');
+    const moveAgain = await screen.findByRole('button', { name: 'Перемістити ще раз' });
+
+    await user.click(cellOf('A1'));
+    const text = cutFocused();
+    await user.click(cellOf('D1'));
+    await user.paste(text ?? '');
+    await waitFor(() => expect(server.count(operationsRoute)).toBe(2));
+    await waitFor(() => expect(shownIn('D1')).toBe('7'));
+
+    await user.click(moveAgain);
+
+    expect(
+      await screen.findByText('Ці комірки вже змінилися, тому їх не переміщено ще раз.'),
+    ).toBeTruthy();
+    expect(server.count(operationsRoute)).toBe(2);
+    expect(shownIn('D1')).toBe('7');
+  });
+
+  it('moves again from the notice while the source is unchanged', async () => {
+    let calls = 0;
+    const { server, user } = await openGrid([{ row: 0, column: 0, content: '7' }], () => {
+      calls++;
+      if (calls === 1) {
+        return reply(operationResultSchema, {
+          version: 3,
+          rejected: [{ row: 4, column: 2, content: 'Тарасове', changedBy: 'Тарас' }],
+        });
+      }
+      return reply(operationResultSchema, { version: 2 + calls, rejected: [] });
+    });
+
+    const text = cutFocused();
+    await user.click(cellOf('C5'));
+    await user.paste(text ?? '');
+    await user.click(await screen.findByRole('button', { name: 'Перемістити ще раз' }));
+
+    await waitFor(() => expect(server.count(operationsRoute)).toBe(2));
+    expect(server.last(operationsRoute)?.body).toMatchObject({ allOrNothing: true });
+    expect(sentCells(server)).toEqual(
+      expect.arrayContaining([
+        { row: 4, column: 2, content: '7' },
+        { row: 0, column: 0, content: '' },
+      ]),
+    );
+  });
+
+  it('joins conflicts into one notice whose button restores all of them', async () => {
+    let calls = 0;
+    const { server, user } = await openGrid([], (request) => {
+      calls++;
+      const body = request.body as { change: { cells: { row: number; column: number }[] } };
+      if (calls > 20) return reply(operationResultSchema, { version: 2 + calls, rejected: [] });
+      return reply(operationResultSchema, {
+        version: 2 + calls,
+        rejected: body.change.cells.map(({ row, column }) => ({
+          row,
+          column,
+          content: 'чуже',
+          changedBy: row === 19 ? 'Микола' : 'Тарас',
+        })),
+      });
+    });
+
+    await user.paste('мій 1');
+    expect(
+      await screen.findByText('Не збережено вашу зміну в A1, бо її щойно змінили: Тарас.'),
+    ).toBeTruthy();
+    for (let row = 2; row <= 20; row++) {
+      await user.click(cellOf(`A${row}`));
+      await user.paste(`мій ${row}`);
+    }
+
+    expect(
+      await screen.findByText(
+        'Не збережено 20 ваших змін (A1, A2, A3…), бо їх щойно змінили: Тарас, Микола.',
+      ),
+    ).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: 'Відновити мої значення' })).toHaveLength(1);
+
+    await user.click(screen.getByRole('button', { name: 'Відновити мої значення' }));
+
+    expect(document.activeElement).toBe(cellOf('A20'));
+    await waitFor(() => expect(server.count(operationsRoute)).toBeGreaterThan(20));
+    const restored = server.requests
+      .filter(({ route }) => route === operationsRoute)
+      .slice(20)
+      .flatMap(
+        (request) =>
+          (
+            request.body as {
+              change: { cells: { row: number; column: number; content: string }[] };
+            }
+          ).change.cells,
+      )
+      .map(({ row, column, content }) => ({ row, column, content }));
+    expect(restored).toHaveLength(20);
+    expect(restored).toEqual(
+      expect.arrayContaining([
+        { row: 0, column: 0, content: 'мій 1' },
+        { row: 19, column: 0, content: 'мій 20' },
+      ]),
+    );
+    expect(screen.queryByRole('button', { name: 'Відновити мої значення' })).toBeNull();
+  });
+
+  it('does not restore a cell typed again after its conflict', async () => {
+    let calls = 0;
+    const { server, user } = await openGrid([], (request) => {
+      calls++;
+      const body = request.body as { change: { cells: { row: number; column: number }[] } };
+      if (calls !== 1 && calls !== 3) {
+        return reply(operationResultSchema, { version: 2 + calls, rejected: [] });
+      }
+      return reply(operationResultSchema, {
+        version: 2 + calls,
+        rejected: body.change.cells.map(({ row, column }) => ({
+          row,
+          column,
+          content: 'чуже',
+          changedBy: 'Тарас',
+        })),
+      });
+    });
+
+    await user.click(cellOf('A3'));
+    await user.paste('старе');
+    await screen.findByText('Не збережено вашу зміну в A3, бо її щойно змінили: Тарас.', {
+      selector: 'li p',
+    });
+    await user.paste('нове');
+    await waitFor(() => expect(server.count(operationsRoute)).toBe(2));
+    await waitFor(() =>
+      expect(
+        screen.queryByText('Не збережено вашу зміну в A3, бо її щойно змінили: Тарас.', {
+          selector: 'li p',
+        }),
+      ).toBeNull(),
+    );
+    await user.click(cellOf('A4'));
+    await user.paste('моє A4');
+    await screen.findByText('Не збережено вашу зміну в A4, бо її щойно змінили: Тарас.', {
+      selector: 'li p',
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Відновити моє значення' }));
+
+    await waitFor(() => expect(server.count(operationsRoute)).toBe(4));
+    expect(server.last(operationsRoute)?.body).toMatchObject({
+      change: { cells: [{ row: 3, column: 0, content: 'моє A4' }] },
+    });
+    expect(shownIn('A3')).toBe('нове');
+  });
+
+  it('returns focus to the active cell when a notice is closed', async () => {
+    const { user } = await openGrid([], () =>
+      reply(operationResultSchema, {
+        version: 3,
+        rejected: [{ row: 0, column: 0, content: 'чуже', changedBy: 'Тарас' }],
+      }),
+    );
+
+    await user.paste('моє');
+    await user.click(await screen.findByRole('button', { name: 'Закрити' }));
+    expect(document.activeElement).toBe(cellOf('A1'));
+  });
+
+  it('keeps only the latest value of a cell refused twice', async () => {
+    let calls = 0;
+    const { server, user } = await openGrid([], (request) => {
+      calls++;
+      const body = request.body as { change: { cells: { row: number; column: number }[] } };
+      if (calls > 2) return reply(operationResultSchema, { version: 2 + calls, rejected: [] });
+      return reply(operationResultSchema, {
+        version: 2 + calls,
+        rejected: body.change.cells.map(({ row, column }) => ({
+          row,
+          column,
+          content: 'чуже',
+          changedBy: 'Тарас',
+        })),
+      });
+    });
+
+    await user.paste('перше');
+    await screen.findByText('Не збережено вашу зміну в A1, бо її щойно змінили: Тарас.');
+    await user.paste('друге');
+    await waitFor(() => expect(server.count(operationsRoute)).toBe(2));
+    await user.click(await screen.findByRole('button', { name: 'Відновити моє значення' }));
+
+    await waitFor(() => expect(server.count(operationsRoute)).toBe(3));
+    expect(server.last(operationsRoute)?.body).toMatchObject({
+      change: { cells: [{ row: 0, column: 0, content: 'друге' }] },
+    });
+  });
+
+  it('refuses a paste of 150,000 lines with a notice', async () => {
+    const { server, user } = await openGrid([]);
+
+    await user.paste(Array.from({ length: 150_000 }, (_, line) => `${line}`).join('\n'));
+
+    expect(
+      await screen.findByText(
+        'Вставлене не вміщається: у таблиці може бути щонайбільше 100 000 рядків.',
+      ),
+    ).toBeTruthy();
+    expect(server.count(operationsRoute)).toBe(0);
+  });
+
+  it('knows its own copy when the clipboard gives Windows line breaks', async () => {
+    const { server, user } = await openGrid([
+      { row: 0, column: 0, content: '7' },
+      { row: 1, column: 0, content: '=A1+1' },
+    ]);
+
+    await user.keyboard('{Shift>}{ArrowDown}{/Shift}');
+    const text = cutFocused() ?? '';
+    await user.click(cellOf('C5'));
+    await user.paste(`${text.replaceAll('\n', '\r\n')}\r\n`);
+
+    await waitFor(() => expect(server.count(operationsRoute)).toBe(1));
+    expect(server.last(operationsRoute)?.body).toMatchObject({ allOrNothing: true });
+    expect(sentCells(server)).toEqual(
+      expect.arrayContaining([
+        { row: 4, column: 2, content: '7' },
+        { row: 5, column: 2, content: '=C5+1' },
+        { row: 0, column: 0, content: '' },
+        { row: 1, column: 0, content: '' },
+      ]),
+    );
+  });
+
+  it('names the cell when pasted text is longer than a cell can hold', async () => {
+    const { server, user } = await openGrid([]);
+
+    await user.paste(`ok\t${'x'.repeat(2_001)}`);
+
+    expect(
+      await screen.findByText('Нічого не вставлено: текст для B1 довший за 2000 символів.'),
+    ).toBeTruthy();
     expect(server.count(operationsRoute)).toBe(0);
   });
 });

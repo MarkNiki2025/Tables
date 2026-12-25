@@ -67,7 +67,8 @@ export function pastedCells(
   current: ContentAt,
 ): Pasted | PasteRefusal {
   const height = block.length;
-  const width = Math.max(...block.map((row) => row.length));
+  let width = 1;
+  for (const row of block) width = Math.max(width, row.length);
   const area = pastedArea(height, width, target);
   const refusal = refusalFor(area);
   if (refusal) return refusal;

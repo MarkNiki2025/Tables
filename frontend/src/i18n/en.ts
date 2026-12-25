@@ -48,21 +48,26 @@ export const en: Texts = {
     deleteWarning: 'It will disappear for all members. This cannot be undone.',
     deleted: 'Sheet “{{name}}” deleted',
   },
+  toast: {
+    close: 'Close',
+  },
   editor: {
     back: 'Back to sheets',
     cell: 'Cell {{address}}',
     saving: 'Saving…',
     offline: 'No connection. Saving again…',
-    conflict: '{{author}} has just changed this cell. Your value was not saved.',
+    conflict:
+      'Your change in {{address}} was not saved because it was just changed by: {{author}}.',
     conflictMany_one:
-      '{{author}} has just changed {{count}} of these cells. Your values there were not saved.',
-    conflictMany_other:
-      '{{author}} has just changed {{count}} of these cells. Your values there were not saved.',
+      'Your {{count}} change ({{cells}}) was not saved because it was just changed by: {{author}}.',
     conflictMany_few:
-      '{{author}} has just changed {{count}} of these cells. Your values there were not saved.',
+      'Your {{count}} changes ({{cells}}) were not saved because they were just changed by: {{author}}.',
     conflictMany_many:
-      '{{author}} has just changed {{count}} of these cells. Your values there were not saved.',
+      'Your {{count}} changes ({{cells}}) were not saved because they were just changed by: {{author}}.',
+    conflictMany_other:
+      'Your {{count}} changes ({{cells}}) were not saved because they were just changed by: {{author}}.',
     restore: 'Restore my value',
+    restoreMany: 'Restore my values',
     moveConflict_one:
       'The cells were not moved: {{author}} has just changed {{count}} of them. The sheet is unchanged.',
     moveConflict_few:
@@ -80,6 +85,9 @@ export const en: Texts = {
       PAST_LAST_COLUMN: 'This does not fit: the sheet ends at column Z.',
       PAST_LAST_ROW: 'This does not fit: a sheet can have at most 100,000 rows.',
       BROKEN_FORMULA: 'Nothing was pasted: the formula for {{address}} has a mistake.',
+      CONTENT_TOO_LONG:
+        'Nothing was pasted: the text for {{address}} is longer than 2,000 characters.',
+      MOVE_SOURCE_CHANGED: 'These cells have changed since, so they were not moved again.',
     },
     liveDown: 'Changes from other people are not arriving. Reconnecting…',
     peopleHere: 'Also in this sheet',

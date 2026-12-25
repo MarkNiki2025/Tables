@@ -1,3 +1,4 @@
+import { CHANGED_CELLS_MAX } from '@gridly/shared/document';
 import type {
   AcceptedOperation,
   MissedOperations,
@@ -105,9 +106,12 @@ describe('conflicts', () => {
     expect(server.contentOf(0, 1)).toBe('his B1');
     expect(conflicts).toEqual([
       {
-        cells: [{ row: 0, column: 1, yourContent: 'mine B1' }],
+        cells: [
+          { row: 0, column: 1, yourContent: 'mine B1', refusedAt: expect.any(Number) as number },
+        ],
         changedBy: ['Taras'],
         moved: false,
+        operationId: expect.any(String) as string,
       },
     ]);
     await vi.waitFor(() => expect(sheet.getCell(0, 1)).toBe('his B1'));
@@ -156,6 +160,39 @@ describe('conflicts', () => {
     expect(sheet.getCell(0, 0)).toBe('mine');
   });
 
+  it('does not restore over a cell changed again since the conflict', async () => {
+    const { server, sheet, conflicts, sendAll } = await openSheet();
+    sheet.edit(0, 0, 'old mine', 0);
+    sheet.edit(0, 1, 'mine B1', 0);
+    server.editBy('Taras', { row: 0, column: 0, content: 'his' });
+    server.editBy('Taras', { row: 0, column: 1, content: 'his B1' });
+    await sendAll();
+    const [first, second] = conflicts;
+
+    sheet.edit(0, 0, 'new mine', sheet.getVersion());
+    await sendAll();
+    expect(sheet.restore({ ...first!, cells: [...first!.cells, ...second!.cells] })).toBeNull();
+    await sendAll();
+
+    expect(server.contentOf(0, 0)).toBe('new mine');
+    expect(server.contentOf(0, 1)).toBe('mine B1');
+  });
+
+  it('refuses to restore more cells than one action may change', async () => {
+    const { sheet, conflicts, server, sendAll } = await openSheet();
+    sheet.edit(0, 0, 'mine', 0);
+    server.editBy('Taras', { row: 0, column: 0, content: 'his' });
+    await sendAll();
+    const conflict = conflicts[0]!;
+    const cell = conflict.cells[0]!;
+    const tooMany = Array.from({ length: CHANGED_CELLS_MAX + 1 }, (_, index) => ({
+      ...cell,
+      row: index,
+    }));
+
+    expect(sheet.restore({ ...conflict, cells: tooMany })).toBe('TOO_MANY_CELLS');
+  });
+
   it('reports a conflict when somebody changed the cell after its editor was opened', async () => {
     const { server, sheet, conflicts, pushAll, sendAll } = await openSheet();
     const openedAt = sheet.getVersion();
@@ -169,9 +206,17 @@ describe('conflicts', () => {
     expect(server.contentOf(0, 0)).toBe('his');
     expect(conflicts).toEqual([
       {
-        cells: [{ row: 0, column: 0, yourContent: 'typed meanwhile' }],
+        cells: [
+          {
+            row: 0,
+            column: 0,
+            yourContent: 'typed meanwhile',
+            refusedAt: expect.any(Number) as number,
+          },
+        ],
         changedBy: ['Taras'],
         moved: false,
+        operationId: expect.any(String) as string,
       },
     ]);
   });
@@ -241,9 +286,10 @@ describe('conflicts', () => {
 
     expect(server.contentOf(0, 0)).toBe('third');
     expect(conflicts.at(-1)).toEqual({
-      cells: [{ row: 0, column: 0, yourContent: 'mine' }],
+      cells: [{ row: 0, column: 0, yourContent: 'mine', refusedAt: expect.any(Number) as number }],
       changedBy: ['Iryna'],
       moved: false,
+      operationId: expect.any(String) as string,
     });
   });
 });
@@ -550,7 +596,9 @@ describe('calculation', () => {
       live.showPresence([me, taras]);
 
       expect(sheet.presence.getOthers()).toEqual([taras]);
-      expect(sheet.presence.cursorsAt(2499, 2)).toEqual([taras]);
+      expect(sheet.presence.cursorsAt(2499, 2).map(({ participant }) => participant)).toEqual([
+        taras,
+      ]);
       expect(sheet.presence.cursorsAt(0, 0)).toEqual([]);
     });
 
@@ -594,23 +642,21 @@ describe('calculation', () => {
       expect(contentListener).not.toHaveBeenCalled();
     });
 
-    it('sends the focused cell once and nothing when focus leaves the grid', async () => {
+    it('sends a selected range once and nothing when focus leaves the grid', async () => {
       const { sheet, live } = await openSheet();
+      const range = { from: { row: 4, column: 1 }, to: { row: 6, column: 3 } };
 
-      sheet.select({ row: 4, column: 1 });
-      sheet.select({ row: 4, column: 1 });
+      sheet.select(range);
+      sheet.select({ from: { row: 4, column: 1 }, to: { row: 6, column: 3 } });
       sheet.select(null);
 
-      expect(live.selections).toEqual([
-        { from: { row: 4, column: 1 }, to: { row: 4, column: 1 } },
-        null,
-      ]);
+      expect(live.selections).toEqual([range, null]);
     });
 
     it('sends no cursor for a viewer', async () => {
       const { sheet, live } = await openSheet({ role: 'VIEWER' });
 
-      sheet.select({ row: 4, column: 1 });
+      sheet.select({ from: { row: 4, column: 1 }, to: { row: 4, column: 1 } });
 
       expect(live.selections).toEqual([]);
     });
@@ -632,7 +678,12 @@ describe('edits of many cells', () => {
     expect(server.cells()).toEqual([row0(0, 'a'), row0(1, 'his'), row0(2, 'c')]);
     expect(server.version).toBe(2);
     expect(conflicts).toEqual([
-      { cells: [{ row: 0, column: 1, yourContent: 'b' }], changedBy: ['Taras'], moved: false },
+      {
+        cells: [{ row: 0, column: 1, yourContent: 'b', refusedAt: expect.any(Number) as number }],
+        changedBy: ['Taras'],
+        moved: false,
+        operationId: expect.any(String) as string,
+      },
     ]);
     await vi.waitFor(() => expect(sheet.getCell(0, 1)).toBe('his'));
     expect(sheet.getCell(0, 0)).toBe('a');
@@ -641,6 +692,17 @@ describe('edits of many cells', () => {
     await sendAll();
 
     expect(server.contentOf(0, 1)).toBe('b');
+  });
+
+  it('tells whether an operation still waits for its answer', async () => {
+    const { sheet, sendAll } = await openSheet();
+
+    sheet.editCells([row0(0, '7')], true, 'move-1');
+    expect(sheet.isWaiting('move-1')).toBe(true);
+    expect(sheet.isWaiting('move-2')).toBe(false);
+    await sendAll();
+
+    expect(sheet.isWaiting('move-1')).toBe(false);
   });
 
   it('changes nothing when a cell of a move was changed by someone else', async () => {
@@ -670,7 +732,12 @@ describe('edits of many cells', () => {
     );
     expect(server.version).toBe(seen + 1);
     expect(conflicts).toEqual([
-      { cells: [{ row: 4, column: 2, yourContent: '7' }], changedBy: ['Taras'], moved: true },
+      {
+        cells: [{ row: 4, column: 2, yourContent: '7', refusedAt: expect.any(Number) as number }],
+        changedBy: ['Taras'],
+        moved: true,
+        operationId: expect.any(String) as string,
+      },
     ]);
     await vi.waitFor(() => expect(sheet.getCell(4, 2)).toBe('his C5'));
     expect(sheet.getCell(0, 0)).toBe('7');
