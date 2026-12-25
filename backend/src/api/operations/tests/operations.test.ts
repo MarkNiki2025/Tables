@@ -425,6 +425,24 @@ describe('changing many cells at once', () => {
     expect(await loggedVersions()).toEqual([1]);
   });
 
+  it('saves every large edit when several arrive at once', { timeout: 60_000 }, async () => {
+    const largeEdits = Array.from({ length: 8 }, (_, column) =>
+      Array.from({ length: 10_000 }, (_, row) => ({ row, column, content: String(column) })),
+    );
+    const smallEdit = [{ row: 0, column: 25, content: 'x' }];
+
+    const responses = await Promise.all(
+      [...largeEdits, smallEdit].map((cells) => post(owner, 0, cells)),
+    );
+
+    expect(responses.map(({ status }) => status)).toEqual(responses.map(() => 200));
+    const results = await Promise.all(responses.map((response) => response.json()));
+    const versions = results.map((result) => operationResultSchema.parse(result).version);
+    const expected = responses.map((_, index) => index + 1);
+    expect(versions.toSorted((a, b) => a - b)).toEqual(expected);
+    expect(await loggedVersions()).toEqual(expected);
+  });
+
   it('checks each cell against its own base version', async () => {
     const taras = await join('EDITOR');
     const id = randomUUID();

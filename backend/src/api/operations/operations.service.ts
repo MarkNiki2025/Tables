@@ -20,6 +20,7 @@ import type { MissedOperationsQueryDto } from './dto/missed-operations-query.dto
 import type { OperationRequestDto } from './dto/operation-request.dto.js';
 import type { OperationResultDto } from './dto/operation-result.dto.js';
 
+const OPERATION_TIMEOUT_MS = 20_000;
 const MISSED_CELLS_MAX = 20_000;
 const MISSED_OPERATIONS_PAGE = 10;
 
@@ -95,6 +96,7 @@ export class OperationsService {
           ? repeatOutcome(transaction, sheetId, userId, request, logged)
           : saveOperation(transaction, sheetId, userId, request, sheet);
       },
+      { timeout: OPERATION_TIMEOUT_MS },
     );
     if (accepted) this.realtime.sendOperation(sheetId, accepted);
     return result;
