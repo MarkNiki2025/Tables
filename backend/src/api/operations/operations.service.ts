@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { LoggedOperation } from '@gridly/shared/contracts';
-import { MISSED_OPERATIONS_MAX } from '@gridly/shared/document';
+import { MISSED_OPERATIONS_MAX, MISSED_STRUCTURE_CHANGES_MAX } from '@gridly/shared/document';
 import { parseFormula, type FormulaProblem } from '@gridly/shared/formula';
 import { AccessService } from '#api/access/access.service.js';
 import { RealtimeService } from '#api/realtime/realtime.service.js';
@@ -25,7 +25,6 @@ import { repeatStructure, saveStructure } from './utils/structure-operation.js';
 
 const OPERATION_TIMEOUT_MS = 20_000;
 const MISSED_CELLS_MAX = 20_000;
-const MISSED_STRUCTURE_CHANGES_MAX = 5;
 const MISSED_OPERATIONS_PAGE = 10;
 
 type CellRequest = Extract<SheetRequestDto, { change: { type: 'SET_CONTENT' } }>;

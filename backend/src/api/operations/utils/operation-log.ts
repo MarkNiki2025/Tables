@@ -6,6 +6,7 @@ import {
   type OperationResult,
   type SavedStructureChange,
 } from '@gridly/shared/contracts';
+import { MISSED_STRUCTURE_CHANGES_MAX } from '@gridly/shared/document';
 import { ApiException } from '#common/filters/api.exception.js';
 import type { Prisma } from '#generated/prisma/client.js';
 
@@ -53,6 +54,7 @@ export async function readStructureChanges(
   client: Prisma.TransactionClient,
   sheetId: string,
   { after, upTo }: VersionRange,
+  limit?: number,
 ): Promise<SavedStructureChange[]> {
   if (after >= upTo) return [];
   const operations = await client.operation.findMany({
@@ -63,11 +65,23 @@ export async function readStructureChanges(
     },
     select: { version: true, change: true },
     orderBy: { version: 'asc' },
+    ...(limit === undefined ? {} : { take: limit }),
   });
   return operations.map(({ version, change }) => ({
     version,
     change: structureChangeSchema.parse(change),
   }));
+}
+
+export async function readChangesToCarry(
+  transaction: Prisma.TransactionClient,
+  sheetId: string,
+  range: VersionRange,
+): Promise<SavedStructureChange[]> {
+  const limit = MISSED_STRUCTURE_CHANGES_MAX + 1;
+  const changes = await readStructureChanges(transaction, sheetId, range, limit);
+  if (changes.length === limit) throw new ApiException({ code: 'SHEET_OUTDATED' });
+  return changes;
 }
 
 export async function findOwnOperation(

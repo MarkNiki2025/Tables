@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import {
+  errorResponseSchema,
   missedLogSchema,
   operationResultSchema,
   sheetContentSchema,
@@ -316,6 +317,39 @@ describe('refusing a structure change', () => {
   });
 });
 
+describe('a request of a wrong shape', () => {
+  const cells = [cell('A1', 'x')];
+  const insert = change('INSERT_ROWS', 0);
+
+  it.each([
+    [
+      'a text baseVersion',
+      { baseVersion: '0', change: { type: 'SET_CONTENT', cells } },
+      ['baseVersion'],
+    ],
+    ['no addressedAt', { baseVersion: 0, change: insert }, ['addressedAt']],
+    [
+      'two wrong fields',
+      { baseVersion: '0', addressedAt: 0, change: { ...insert, count: 'x' } },
+      ['baseVersion', 'change.count'],
+    ],
+    [
+      'an unknown type',
+      { baseVersion: 0, addressedAt: 0, change: { ...insert, type: 'SORT' } },
+      ['change.type'],
+    ],
+    ['an unknown field', { baseVersion: 0, addressedAt: 0, change: insert, extra: 1 }, ['']],
+  ])('names the wrong fields of %s', async (_name, body, paths) => {
+    const response = await post(olena, body);
+
+    expect(response.status).toBe(400);
+    const { params } = errorResponseSchema.parse(await response.json()) as {
+      params: { fields: { path: string }[] };
+    };
+    expect(params.fields.map(({ path }) => path)).toEqual(paths);
+  });
+});
+
 describe('simultaneous changes', () => {
   it('carries an edit and its formula over an insert', async () => {
     await restructure(taras, 0, change('INSERT_ROWS', 1));
@@ -476,6 +510,74 @@ describe('repeated requests', () => {
       });
     }
     expect(await open()).toMatchObject({ version: 1 });
+  });
+});
+
+describe('a request that missed many structure changes', () => {
+  async function logInserts(count: number): Promise<void> {
+    const { version } = await open();
+    await prisma.operation.createMany({
+      data: Array.from({ length: count }, (_, index) => ({
+        sheetId,
+        version: version + index + 1,
+        operationId: randomUUID(),
+        authorId: taras.user.id,
+        change: change('INSERT_ROWS', 0),
+        previous: [],
+      })),
+    });
+    await prisma.sheet.update({
+      where: { id: sheetId },
+      data: { version: version + count },
+    });
+  }
+
+  it.each([
+    ['a cell edit', { type: 'SET_CONTENT', cells: [cell('A1', 'x')] }],
+    ['a structure change', change('INSERT_ROWS', 0)],
+  ])('carries %s through five and refuses it after six', async (_name, requested) => {
+    await logInserts(6);
+    const body = { operationId: randomUUID(), baseVersion: 0, change: requested };
+
+    await expectError(await post(olena, { ...body, addressedAt: 0 }), 409, 'SHEET_OUTDATED');
+    expect(await open()).toMatchObject({ version: 6, cells: [] });
+    expect(await request(olena, { ...body, addressedAt: 1 })).toEqual({ version: 7, rejected: [] });
+  });
+
+  it('refuses a large outdated edit quickly and lets others go on', async () => {
+    await logInserts(1_000);
+    const cells = Array.from({ length: 10_000 }, (_, row) => cell(`A${row + 1}`, `=B${row + 1}*2`));
+    const started = performance.now();
+
+    const [outdated, other] = await Promise.all([
+      post(olena, { baseVersion: 0, change: { type: 'SET_CONTENT', cells } }),
+      edit(taras, 1_000, [cell('A1', 'x')]),
+    ]);
+
+    expect(performance.now() - started).toBeLessThan(3_000);
+    await expectError(outdated, 409, 'SHEET_OUTDATED');
+    expect(other).toEqual({ version: 1_001, rejected: [] });
+  });
+
+  it('still recognises a request saved before the changes, and answers quickly', async () => {
+    const theirs = Array.from({ length: 5_000 }, (_, row) => cell(`A${row + 1}`, 'theirs'));
+    await edit(taras, 0, theirs);
+    const mine = [...theirs, cell('B1', '')].map((each) => ({ ...each, content: '=C1*2' }));
+    const operationId = randomUUID();
+    await edit(olena, 0, mine, { operationId });
+    await logInserts(200);
+    await prisma.$executeRaw`
+      UPDATE "SheetRow" SET "position" = "position" + 200000 WHERE "sheetId" = ${sheetId}::uuid`;
+    await prisma.$executeRaw`
+      UPDATE "SheetRow" SET "position" = "position" - 199800 WHERE "sheetId" = ${sheetId}::uuid`;
+    const started = performance.now();
+
+    const repeated = await edit(olena, 0, mine, { operationId });
+
+    expect(performance.now() - started).toBeLessThan(3_000);
+    expect(repeated.version).toBe(2);
+    expect(repeated.rejected).toHaveLength(5_000);
+    expect(repeated.rejected[0]).toEqual({ ...cell('A1', 'theirs'), changedBy: 'Taras' });
   });
 });
 

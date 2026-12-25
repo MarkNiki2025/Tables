@@ -21,7 +21,7 @@ import {
   invalid,
   logOperation,
   readAuthorNames,
-  readStructureChanges,
+  readChangesToCarry,
   type LockedSheet,
   type Outcome,
 } from './operation-log.js';
@@ -43,7 +43,7 @@ export async function saveStructure(
   if (baseVersion > sheet.version) throw invalid('baseVersion');
   if (addressedAt > sheet.version) throw invalid('addressedAt');
 
-  const later = await readStructureChanges(transaction, sheet.id, {
+  const later = await readChangesToCarry(transaction, sheet.id, {
     after: addressedAt,
     upTo: sheet.version,
   });
@@ -87,7 +87,7 @@ export async function repeatStructure(
   { addressedAt, change }: StructureRequest,
   saved: LoggedOperation,
 ): Promise<Outcome> {
-  const later = await readStructureChanges(transaction, sheet.id, {
+  const later = await readChangesToCarry(transaction, sheet.id, {
     after: addressedAt,
     upTo: saved.version - 1,
   });

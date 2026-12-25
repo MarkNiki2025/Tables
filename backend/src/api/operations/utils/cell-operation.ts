@@ -18,6 +18,7 @@ import {
   invalid,
   logOperation,
   readAuthorNames,
+  readChangesToCarry,
   readStructureChanges,
   type LockedSheet,
   type Outcome,
@@ -40,7 +41,7 @@ export async function saveCells(
   const { operationId, baseVersion, addressedAt = baseVersion, allOrNothing } = request;
   refuseUnknownVersions(request, sheet.version);
 
-  const later = await readStructureChanges(transaction, sheet.id, {
+  const later = await readChangesToCarry(transaction, sheet.id, {
     after: addressedAt,
     upTo: sheet.version,
   });
@@ -77,20 +78,18 @@ export async function repeatCells(
   { version, change }: SavedCells,
 ): Promise<Outcome> {
   const { operationId, baseVersion, addressedAt = baseVersion, allOrNothing } = request;
-  const later = await readStructureChanges(transaction, sheet.id, {
+  const beforeSave = await readChangesToCarry(transaction, sheet.id, {
     after: addressedAt,
-    upTo: sheet.version,
+    upTo: version - 1,
   });
-  const whenSaved = carryCells(
-    asSent(request.change.cells),
-    later.filter((earlier) => earlier.version < version),
-  );
+  const whenSaved = carryCells(asSent(request.change.cells), beforeSave);
   const saved = new Map(change.cells.map((cell) => [addressOf(cell), cell.content]));
   const unsaved = whenSaved.kept.filter(({ cell }) => saved.get(addressOf(cell)) !== cell.content);
-  const now = carryCells(
-    unsaved,
-    later.filter((following) => following.version > version),
-  );
+  const sinceSave = await readStructureChanges(transaction, sheet.id, {
+    after: version,
+    upTo: sheet.version,
+  });
+  const now = carryCells(unsaved.map(withoutContent), sinceSave);
   const carried = { kept: now.kept, lost: [...whenSaved.lost, ...now.lost] };
   const rows = await readRows(transaction, sheet.id, rowsOf(carried));
   const applied = applyChange(rows, changeOf(carried.kept), { baseVersion, version });
@@ -118,6 +117,10 @@ function refuseUnknownVersions(
 
 function asSent(cells: RequestedCell[]): CarriedCell[] {
   return cells.map((cell) => ({ sent: cell, cell }));
+}
+
+function withoutContent({ sent, cell }: CarriedCell): CarriedCell {
+  return { sent, cell: { ...cell, content: '' } };
 }
 
 function changeOf(cells: CarriedCell[]): { type: 'SET_CONTENT'; cells: RequestedCell[] } {

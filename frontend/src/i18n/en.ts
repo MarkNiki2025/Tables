@@ -132,6 +132,7 @@ export const en: Texts = {
     FORMULA_SYNTAX: 'The formula has a mistake. Check how it is written',
     FORMULA_TOO_LONG: 'The formula is too long',
     FORMULA_TOO_DEEP: 'The formula has too many nested parentheses',
+    SHEET_OUTDATED: 'The sheet has changed a lot. Reload it and try again',
     RATE_LIMITED: 'Too many attempts. Wait a minute and try again',
     INTERNAL_ERROR: 'Server error. Try again',
     SERVER_UNAVAILABLE: 'The server is unavailable. Try again',
