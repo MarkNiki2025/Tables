@@ -1,15 +1,43 @@
 # Gridly
 
-Спільні електронні таблиці, спрощений аналог Google Sheets: формули, одночасне редагування, історія версій, українська та англійська мови.
+Collaborative spreadsheets, a small analogue of Google Sheets: formulas, several people editing one sheet at the same time, and an interface in Ukrainian and English. It is a training project built from a written specification.
 
-Зараз готові реєстрація, вхід, вихід і дві мови інтерфейсу. Самих таблиць ще немає.
+- [What works now](#what-works-now) and [what is not built yet](#not-built-yet)
+- [Getting started](#getting-started), [commands](#commands), [tests](#tests), [Docker](#the-whole-project-in-containers)
+- [How it works](#how-it-works) and [answers to the specification's questions](#answers-to-the-specifications-questions)
+- [Deviations from the specification](#deviations-from-the-specification) and [known limits](#known-limits)
 
-## Що потрібно
+## What works now
 
-- Node.js 22.22.2+, 24.15+ або 26+
-- Docker з Docker Compose
+- **Accounts:** registration, sign-in, sign-out, Ukrainian and English, light and dark theme.
+- **Sheets:** a list of your sheets; creating, renaming and deleting them.
+- **Grid:** 26 columns and 1,000 rows, growing up to 100,000 rows as you scroll or paste. Selecting ranges with the mouse and keyboard, a formula bar, clearing a range.
+- **Clipboard:** copy, cut and paste, also to and from other spreadsheets. Copied formulas shift their references, and formulas follow cells that were cut and pasted.
+- **Formulas:** `SUM`, `AVG`, `MIN`, `MAX`, `COUNT`, `IF`, `ROUND`, `CONCAT`, ranges, `$` references, and the errors `#DIV/0!`, `#REF!`, `#NAME?`, `#VALUE!`, `#CYCLE!`.
+- **Working together:** accepted edits appear for everyone at once, each person sees who else is in the sheet and where, and conflicts are reported. After a lost connection the browser fetches what it missed and sends the edits that were waiting.
+- **Roles:** the server checks Owner, Editor and Viewer on every request.
 
-## Запуск
+## Not built yet
+
+Planned, but not in the code:
+
+- inserting and deleting rows and columns
+- undo and redo, version history and restoring a version (every change is already stored with its author, time and previous content)
+- inviting people by email, and view-only links. Until then only the test data has sheets with several members
+- column resizing, the fill handle, and formatting: bold, alignment, number formats, fill colour
+- currency, thousands separators, and dates as cell values
+- CSV import and export
+- a context menu, tooltips, coloured references in formulas, inserting a reference by clicking a cell, and function hints
+- the optional extras: charts, conditional formatting, localized function names, cell comments
+
+The grid has not been checked on a phone, in Safari or with a screen reader.
+
+## Getting started
+
+You need:
+
+- Node.js 22.22.2+, 24.15+ or 26+
+- Docker with Docker Compose
 
 ```bash
 npm install
@@ -17,107 +45,141 @@ cp docker/.env.example docker/.env
 npm run dev
 ```
 
-Відкрийте http://localhost:5173. Стан сервера й бази видно на сторінці `/status`. Сервер працює на порту 3000, запити до `/api` передає йому Vite.
+Open http://localhost:5173. The `/status` page shows whether the server and the database work. The server listens on port 3000, and Vite passes requests to `/api` on to it.
 
-Якщо порт 5432 зайнятий, змініть його у файлі `docker/.env` у трьох місцях: `POSTGRES_PORT`, `DATABASE_URL` і `TEST_DATABASE_URL`.
+If port 5432 is taken, change it in three places in `docker/.env`: `POSTGRES_PORT`, `DATABASE_URL` and `TEST_DATABASE_URL`.
 
-## Тестові акаунти
+### Test accounts
 
-Після першого `npm run dev` створіть їх в іншому терміналі:
+After the first `npm run dev`, create them in another terminal:
 
 ```bash
 npm run seed -w backend
 ```
 
-| Пошта               | Пароль         | Мова       |
-| ------------------- | -------------- | ---------- |
-| `olena@example.com` | `gridly-olena` | українська |
-| `taras@example.com` | `gridly-taras` | англійська |
+| Email               | Password       | Language  |
+| ------------------- | -------------- | --------- |
+| `olena@example.com` | `gridly-olena` | Ukrainian |
+| `taras@example.com` | `gridly-taras` | English   |
 
-Паролі відомі всім, тому з `NODE_ENV=production` команда не працює.
+Each account owns one small sheet. Taras can edit Olena's, and Olena can only view his. To see live editing, sign in as each of them in two different browsers, or in a normal and a private window, and open Olena's sheet.
 
-## Команди
+These passwords are public, so the command refuses to run with `NODE_ENV=production`.
 
-| Команда              | Що робить                                                                |
-| -------------------- | ------------------------------------------------------------------------ |
-| `npm run dev`        | запускає PostgreSQL, міграції, сервер і фронтенд зі стеженням за змінами |
-| `npm run build`      | збирає всі пакети                                                        |
-| `npm run typecheck`  | перевіряє типи                                                           |
-| `npm run lint`       | запускає ESLint                                                          |
-| `npm run format`     | форматує код через Prettier                                              |
-| `npm test`           | запускає PostgreSQL і всі тести                                          |
-| `npm run test:e2e`   | перевіряє у браузері, як двоє працюють в одній таблиці                   |
-| `npm run db:up`      | запускає лише PostgreSQL                                                 |
-| `npm run db:down`    | зупиняє PostgreSQL, дані залишаються                                     |
-| `npm run db:migrate` | застосовує міграції до бази розробки                                     |
+## Commands
 
-## Тести у браузері
+| Command              | What it does                                                            |
+| -------------------- | ----------------------------------------------------------------------- |
+| `npm run dev`        | starts PostgreSQL, applies migrations, runs the server and the frontend |
+| `npm run build`      | builds all packages                                                     |
+| `npm run typecheck`  | checks types                                                            |
+| `npm run lint`       | runs ESLint                                                             |
+| `npm run format`     | formats the code with Prettier                                          |
+| `npm test`           | starts PostgreSQL and runs all tests except the browser ones            |
+| `npm run test:e2e`   | runs the browser tests                                                  |
+| `npm run db:up`      | starts only PostgreSQL                                                  |
+| `npm run db:down`    | stops PostgreSQL and keeps the data                                     |
+| `npm run db:migrate` | applies migrations to the development database                          |
 
-Один раз завантажте Chromium для Playwright, потім запускайте тести:
-
-```bash
-npx playwright install chromium
-```
-
-```bash
-npm run test:e2e
-```
-
-Команда збирає проєкт, створює окрему тимчасову базу, запускає сервер і сторінки на вільних портах, а наприкінці все зупиняє й видаляє цю базу. База розробки не змінюється, `npm run dev` може працювати поруч. Двоє користувачів відкривають одну таблицю: перевіряються зміни наживо з формулами, конфлікт в одній комірці та правки під час розриву зв'язку.
-
-## Увесь проєкт у контейнерах
-
-Так можна запустити застосунок, як на справжньому сервері. Для розробки зручніший `npm run dev`: там зміни в коді видно одразу.
-
-| Команда                            | Що робить                                                                  |
-| ---------------------------------- | -------------------------------------------------------------------------- |
-| `npm run docker:up`                | збирає образи, застосовує міграції й запускає все на http://localhost:8081 |
-| `npm run docker:down`              | зупиняє всі контейнери проєкту разом із базою, дані залишаються            |
-| `docker logs -f gridly-backend-1`  | показує журнал сервера наживо                                              |
-| `docker logs -f gridly-frontend-1` | показує журнал nginx наживо                                                |
-
-Після змін у коді запустіть `npm run docker:up` ще раз. База спільна з `npm run dev`, тому акаунти ті самі.
-
-- `docker/backend.Dockerfile` збирає сервер, а також образ для міграцій.
-- `docker/frontend.Dockerfile` збирає сторінки, їх віддає nginx.
-- `docker/nginx.conf` передає запити `/api` серверу.
-
-Сервер у контейнері працює з `NODE_ENV=production`, тому cookie входу має позначку `Secure`. Chrome і Firefox приймають її на `localhost` без HTTPS, а Safari ні.
-
-## Робота з контейнером бази
-
-База працює в контейнері `gridly-postgres-1`. Команди запускайте з кореня проєкту.
-
-| Команда                                                      | Що робить                                                    |
-| ------------------------------------------------------------ | ------------------------------------------------------------ |
-| `npm run db:up`                                              | запускає базу                                                |
-| `npm run db:down`                                            | зупиняє базу, дані залишаються                               |
-| `docker ps`                                                  | показує всі запущені контейнери                              |
-| `docker logs -f gridly-postgres-1`                           | показує журнал бази наживо, вийти: Ctrl+C                    |
-| `docker restart gridly-postgres-1`                           | перезапускає базу                                            |
-| `docker exec -it gridly-postgres-1 psql -U gridly -d gridly` | відкриває консоль бази: `\dt` показує таблиці, `\q` виходить |
-
-Почати з порожньої бази. **Команда назавжди видаляє всі дані:**
+To start again with an empty database, run the command below, then `npm run dev` and the seed. **It permanently deletes all data:**
 
 ```bash
 docker compose -f docker/compose.yml down -v
 ```
 
-Після неї запустіть `npm run dev` і знову створіть тестові акаунти.
+To open the database console (`\dt` lists the tables, `\q` leaves):
 
-## Чому JWT і refresh-токен
+```bash
+docker exec -it gridly-postgres-1 psql -U gridly -d gridly
+```
 
-- **Access-токен** (JWT, 15 хвилин) сервер перевіряє без запиту до бази. Браузер тримає його лише в пам'яті сторінки.
-- **Refresh-токен** (30 днів) дає не входити щоразу заново. Він лежить у cookie `HttpOnly`, недоступній для JavaScript, а в базі є тільки його хеш.
-- Кожне оновлення замінює refresh-токен. Якщо хтось використає старий, сервер закриває весь сеанс, тому вкрадений токен довго не прослужить.
-- **Ціна:** після виходу вже виданий access-токен діє ще до 15 хвилин.
+## Tests
 
-Запити описані в [docs/api/auth.md](docs/api/auth.md).
+- `shared`: the formula engine, references, languages and the rules for applying changes. No browser or database.
+- `backend`: the API and live updates against a real PostgreSQL and real sockets, in a separate test database.
+- `frontend`: the sheet store, clipboard and pages in a simulated browser.
+- `e2e`: Playwright, two people in one sheet in a real browser.
 
-## Структура
+The browser tests need Chromium, downloaded once:
 
-- `shared`: схеми й типи, спільні для сервера та фронтенду
-- `backend`: сервер на NestJS і Prisma
-- `frontend`: інтерфейс на React і Vite
-- `e2e`: тести у браузері на Playwright
-- `docker`: PostgreSQL для розробки та образи сервера й фронтенду
+```bash
+npx playwright install chromium
+```
+
+`npm run test:e2e` builds the project, creates a temporary database, uses free ports and removes the database at the end. The development database is not touched, and `npm run dev` can keep running.
+
+## The whole project in containers
+
+This runs the application as on a real server. For development `npm run dev` is more convenient.
+
+| Command                            | What it does                                                                    |
+| ---------------------------------- | ------------------------------------------------------------------------------- |
+| `npm run docker:up`                | builds the images, applies migrations, runs everything on http://localhost:8081 |
+| `npm run docker:down`              | stops all the project's containers, including the database, and keeps the data  |
+| `docker logs -f gridly-backend-1`  | follows the server log                                                          |
+| `docker logs -f gridly-frontend-1` | follows the nginx log                                                           |
+
+Run `npm run docker:up` again after changing the code. The database is shared with `npm run dev`, so the accounts are the same.
+
+The server runs with `NODE_ENV=production` there, so the sign-in cookie is `Secure`. Chrome and Firefox accept it on `localhost` without HTTPS, Safari does not.
+
+## How it works
+
+| Folder     | What is in it                                                                              |
+| ---------- | ------------------------------------------------------------------------------------------ |
+| `shared`   | request schemas, the rules for applying changes and the formula engine, used by both sides |
+| `backend`  | NestJS, Socket.IO, Prisma and PostgreSQL                                                   |
+| `frontend` | React, Vite, Tailwind CSS, TanStack Query and TanStack Virtual                             |
+| `e2e`      | browser tests                                                                              |
+| `docker`   | Compose, images and nginx                                                                  |
+| `docs`     | plans and the [sign-in API](docs/api/auth.md)                                              |
+
+**One path for every edit.** The browser sends an edit over HTTP as an operation: a unique id, the sheet version the author saw, and the new contents. The server locks the sheet, checks the role again, applies the operation, gives it the next version number and stores it, all in one transaction. After the commit it sends the operation to everyone in the sheet over Socket.IO. An operation sent twice is applied once.
+
+**The conflict rule.** The edit the server accepted first wins. A cell is in conflict when somebody changed it after the version the author saw. In a change of many cells only the conflicting ones are refused, except when cells are moved: a move is saved whole or not at all, so nothing can be lost. The author gets a notice with the name of the other person and can restore their value with one button. This is simpler to explain than merging, and nobody's value disappears silently.
+
+**Languages in formulas.** The database keeps one form: English function names, `,` between arguments and `.` in numbers. It is translated only when shown or typed. In Ukrainian `=SUM(1,5;A2)` is stored as `=SUM(1.5,A2)`, and an English user sees it that way. So people with different languages share one sheet, and the engine knows one syntax. Function names are English in both languages.
+
+**Sign-in.** The access token (a JWT, 15 minutes) is checked without a database query and lives only in the page's memory. The refresh token (30 days) is in an `HttpOnly` cookie, and the database stores only its hash. Each refresh replaces it, and using an old one ends the whole session, so a stolen token does not last. The price: after sign-out an access token that was already issued stays valid for up to 15 minutes.
+
+## Answers to the specification's questions
+
+**What happens with `A1 = B1` and `B1 = A1`, or with a cycle of ten cells?**
+Every cell of the cycle shows `#CYCLE!`, whatever its length. The formulas are saved, because a cycle is a value and not a reason to refuse an edit. Formulas outside that use these cells get the error by the usual rules. When someone breaks the cycle, the cells are calculated again. Cycles are found with Tarjan's algorithm without recursion, so a long chain cannot overflow the stack.
+
+**How is only what is needed recalculated, and in what order?**
+The engine remembers which formulas use each cell and each range. After a change it follows these links to collect the affected formulas, then calculates each one after the formulas it depends on. The rest is not touched. A chain of 10,000 formulas is covered by a test.
+
+**What travels between client and server, values or formulas, and where is the calculation?**
+Only what was typed: text, numbers and formulas. Results are never sent or stored. Each browser calculates in a Web Worker, so the page stays responsive, and a calculation longer than 5 seconds is stopped with a notice. The server only checks that a formula is written correctly. All browsers use the same engine, so they get the same results.
+
+**Two people change `C4` at the same moment. Who wins, and how does the other one learn about it?**
+The one whose edit reached the server first. The other gets a notice with that person's name, sees the winning value and can restore their own. While someone is typing in a cell, another person's change does not replace the text.
+
+**A row is inserted above row 3. What happens to formulas, history and undo?**
+This is not built yet. The intention: inserting is an operation like any other, with its own version. It shifts references in the formulas, and references to deleted cells become `#REF!`. Edits that were waiting and undo steps must be shifted by the same rule, because they keep cell addresses.
+
+**How do you avoid redrawing 26,000 cells on every change?**
+Only the rows in view and a few around them exist on the page. Each cell reads its own content and value from the store and is rendered again only when one of them changes. Moving the selection or another person's cursor does not render the contents of cells.
+
+**How does `=SUM(A1;B1)` look in Ukrainian, and what does the server store?**
+It looks exactly like that, and the server stores `=SUM(A1,B1)`. In Ukrainian a comma is the decimal sign, so `=SUM(A1,B1)` typed there is reported as a mistake, with the caret placed on it.
+
+**What does `=SUM(A1:ZZ999999)` do?**
+It gives `#REF!` at once, because the range leaves the sheet, which ends at column Z and row 100,000. Nothing is looped over. A range inside the sheet looks only at filled cells. A formula can have at most 2,000 characters and 64 levels of nesting, checked before calculating.
+
+**How can all this be tested without a browser?**
+The engine and the rules for applying changes are plain functions in `shared`, without React, a server or a database. The sheet store receives its connection and calculation from outside, so a test connects three simulated clients to a simulated server, with random edits, delays, lost answers and broken connections, and checks that all end with the same sheet. The real server is tested over HTTP and sockets.
+
+## Deviations from the specification
+
+- **TanStack Virtual.** The specification forbids it. It was chosen knowingly, to spend the time on formulas and synchronization. It only decides which rows are mounted; selection, keyboard and editing are our own, so it can be replaced.
+- **Express runs inside NestJS**, as its HTTP layer.
+- **One server process.** Who is in which sheet is kept in memory, so a second process would need a shared channel.
+- **Unsaved edits survive a lost connection, but not closing the tab.**
+
+## Known limits
+
+- One action changes at most 10,000 cells. More is refused with a notice.
+- When more than about 10 very large pastes reach one sheet at the same moment, some can get a server error, and other requests may wait. Nothing is half-saved, and the browser tries again. A queue for each sheet would fix it.
+- The planned limit of 260,000 filled cells per sheet is not enforced yet.
