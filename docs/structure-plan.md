@@ -80,7 +80,7 @@ Other changes:
 - `addressedAt` is optional for cell edits until stage 2, because today's browser does not send it, and required for structure requests. Without it the server uses `baseVersion`. Stage 2 makes it required.
 - **`rejected`** cells keep the address _as sent_. A cell whose line was deleted gets `reason: 'DELETED'` and the name of the person who deleted it.
 - **`refusal`** in the result of a structure request: `LAST_LINE_NOT_EMPTY`, `CHANGED_MEANWHILE` with names, `FORMULA_TOO_LONG` with an address.
-- **`structureChanges`** in the answer about missed operations: always complete, even when `operations` is empty and the browser must reload. Optional until stage 1 sends it; then it becomes required.
+- **`structureChanges`** in the answer about missed operations: always complete, even when `operations` is empty and the browser must reload. Stage 1 always sends it. The field is optional in the schema until stage 2 makes it required.
 
 Types: `LoggedOperation` and `missedLogSchema` cover every kind of change. `AcceptedOperation` and `missedOperationsSchema` still hold cell edits only, so the browser compiles unchanged; stage 2 replaces them.
 
