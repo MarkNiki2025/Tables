@@ -1,0 +1,163 @@
+import { isDeepStrictEqual } from 'node:util';
+import type {
+  LoggedOperation,
+  SavedStructureChange,
+  StructureChange,
+  StructureRefusal,
+  StructureRequest,
+} from '@gridly/shared/contracts';
+import {
+  axisOf,
+  carryStructureChange,
+  COLUMN_COUNT,
+  isInsert,
+  lineCountOf,
+  MAX_ROW_COUNT,
+  rowCountAfter,
+} from '@gridly/shared/document';
+import type { Prisma } from '#generated/prisma/client.js';
+import { followFormulas } from './follow-formulas.js';
+import {
+  invalid,
+  logOperation,
+  readAuthorNames,
+  readChangesToCarry,
+  type LockedSheet,
+  type Outcome,
+} from './operation-log.js';
+import {
+  readCellsIn,
+  shiftColumns,
+  shiftRows,
+  type LineShift,
+  type SheetArea,
+  type StoredCell,
+} from './sheet-rows.js';
+
+export async function saveStructure(
+  transaction: Prisma.TransactionClient,
+  sheet: LockedSheet,
+  authorId: string,
+  { operationId, baseVersion, addressedAt, change: requested }: StructureRequest,
+): Promise<Outcome> {
+  if (baseVersion > sheet.version) throw invalid('baseVersion');
+  if (addressedAt > sheet.version) throw invalid('addressedAt');
+
+  const later = await readChangesToCarry(transaction, sheet.id, {
+    after: addressedAt,
+    upTo: sheet.version,
+  });
+  const change = carryStructureChange(requested, later);
+  const unchanged = { version: sheet.version, rejected: [] };
+  if (change === 'ALREADY_DELETED') return { result: unchanged };
+  if (change === 'CHANGED_INSIDE') {
+    const versions = [versionThatSplit(requested, later)];
+    const refusal = await changedMeanwhile(transaction, sheet.id, versions);
+    return { result: { ...unchanged, refusal } };
+  }
+
+  const shift = shiftOf(change);
+  const removed = await readCellsIn(transaction, sheet.id, removedArea(change, shift));
+  const refusal = await findRefusal(transaction, sheet.id, change, baseVersion, removed);
+  if (refusal) return { result: { ...unchanged, refusal } };
+
+  const notRestorable = await followFormulas(transaction, sheet.id, change);
+  await (axisOf(change) === 'row' ? shiftRows : shiftColumns)(transaction, sheet.id, shift);
+
+  const version = sheet.version + 1;
+  const accepted = await logOperation(transaction, sheet.id, {
+    version,
+    operationId,
+    authorId,
+    change,
+    rowCount: rowCountAfter(change, sheet.rowCount),
+    previous: [
+      ...removed
+        .filter(({ content }) => content !== '')
+        .map(({ row, column, content }) => ({ row, column, content })),
+      ...notRestorable,
+    ],
+  });
+  return { result: { version, rejected: [] }, accepted };
+}
+
+export async function repeatStructure(
+  transaction: Prisma.TransactionClient,
+  sheet: LockedSheet,
+  { addressedAt, change }: StructureRequest,
+  saved: LoggedOperation,
+): Promise<Outcome> {
+  const later = await readChangesToCarry(transaction, sheet.id, {
+    after: addressedAt,
+    upTo: saved.version - 1,
+  });
+  if (!isDeepStrictEqual(carryStructureChange(change, later), saved.change)) {
+    throw invalid('operationId');
+  }
+  return { result: { version: saved.version, rejected: [] }, accepted: saved };
+}
+
+function shiftOf(change: StructureChange): LineShift {
+  const { at, count } = change;
+  const lineCount = lineCountOf(change);
+  return isInsert(change)
+    ? {
+        removedFirst: lineCount - count,
+        removedLast: lineCount - 1,
+        movedFrom: at,
+        offset: count,
+      }
+    : { removedFirst: at, removedLast: at + count - 1, movedFrom: at + count, offset: -count };
+}
+
+function removedArea(change: StructureChange, { removedFirst, removedLast }: LineShift): SheetArea {
+  return axisOf(change) === 'row'
+    ? {
+        firstRow: removedFirst,
+        lastRow: removedLast,
+        firstColumn: 0,
+        lastColumn: COLUMN_COUNT - 1,
+      }
+    : {
+        firstRow: 0,
+        lastRow: MAX_ROW_COUNT - 1,
+        firstColumn: removedFirst,
+        lastColumn: removedLast,
+      };
+}
+
+async function findRefusal(
+  transaction: Prisma.TransactionClient,
+  sheetId: string,
+  change: StructureChange,
+  baseVersion: number,
+  removed: StoredCell[],
+): Promise<StructureRefusal | null> {
+  if (isInsert(change)) {
+    const isEdgeFilled = removed.some(({ content }) => content !== '');
+    return isEdgeFilled ? { code: 'LAST_LINE_NOT_EMPTY' } : null;
+  }
+  const unseen = removed
+    .map(({ contentVersion }) => contentVersion)
+    .filter((version) => version > baseVersion);
+  return unseen.length > 0 ? changedMeanwhile(transaction, sheetId, unseen) : null;
+}
+
+async function changedMeanwhile(
+  transaction: Prisma.TransactionClient,
+  sheetId: string,
+  versions: number[],
+): Promise<StructureRefusal> {
+  const nameAt = await readAuthorNames(transaction, sheetId, versions);
+  return { code: 'CHANGED_MEANWHILE', changedBy: [...new Set(versions.map(nameAt))] };
+}
+
+function versionThatSplit(change: StructureChange, later: SavedStructureChange[]): number {
+  let carried = change;
+  for (const earlier of later) {
+    const next = carryStructureChange(carried, [earlier]);
+    if (typeof next === 'string') return earlier.version;
+    carried = next;
+  }
+  throw new Error('No line was inserted inside the deleted ones');
+}

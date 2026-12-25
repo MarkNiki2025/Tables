@@ -32,7 +32,7 @@ export const sheetChangeSchema = changeOf(cellContentSchema);
 export const operationRequestSchema = z.strictObject({
   operationId: z.uuid(),
   baseVersion: versionSchema,
-  addressedAt: versionSchema.optional(),
+  addressedAt: versionSchema,
   allOrNothing: z.boolean().optional(),
   change: changeOf(requestedCellSchema),
 });

@@ -2,15 +2,12 @@ import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query } from 
 import { RequireRole } from '#api/access/utils/require-role.js';
 import { CurrentUser } from '#common/decorators/current-user.decorator.js';
 import { ZodValidationPipe } from '#common/pipes/zod-validation.pipe.js';
-import type { MissedOperationsDto } from './dto/missed-operations.dto.js';
+import type { MissedLogDto } from './dto/missed-log.dto.js';
 import {
   missedOperationsQueryDtoSchema,
   type MissedOperationsQueryDto,
 } from './dto/missed-operations-query.dto.js';
-import {
-  operationRequestDtoSchema,
-  type OperationRequestDto,
-} from './dto/operation-request.dto.js';
+import { sheetRequestDtoSchema, type SheetRequestDto } from './dto/sheet-request.dto.js';
 import type { OperationResultDto } from './dto/operation-result.dto.js';
 import { OperationsService } from './operations.service.js';
 
@@ -23,7 +20,7 @@ export class OperationsController {
   listMissed(
     @Param('id') sheetId: string,
     @Query(new ZodValidationPipe(missedOperationsQueryDtoSchema)) query: MissedOperationsQueryDto,
-  ): Promise<MissedOperationsDto> {
+  ): Promise<MissedLogDto> {
     return this.operations.listMissed(sheetId, query);
   }
 
@@ -33,7 +30,7 @@ export class OperationsController {
   apply(
     @Param('id') sheetId: string,
     @CurrentUser() userId: string,
-    @Body(new ZodValidationPipe(operationRequestDtoSchema)) body: OperationRequestDto,
+    @Body(new ZodValidationPipe(sheetRequestDtoSchema)) body: SheetRequestDto,
   ): Promise<OperationResultDto> {
     return this.operations.apply(sheetId, userId, body);
   }

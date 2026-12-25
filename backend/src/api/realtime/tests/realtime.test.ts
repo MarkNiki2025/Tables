@@ -70,7 +70,12 @@ function post(
 ): Promise<Response> {
   return send(`${url}/sheets/${sheetId}/operations`, 'POST', {
     accessToken,
-    body: { operationId, baseVersion, change: { type: 'SET_CONTENT', cells } },
+    body: {
+      operationId,
+      baseVersion,
+      addressedAt: baseVersion,
+      change: { type: 'SET_CONTENT', cells },
+    },
   });
 }
 
@@ -253,6 +258,27 @@ describe('sending operations', () => {
       { version: 1, operationId: first, change: { type: 'SET_CONTENT', cells: [a1('500')] } },
       { version: 2, operationId: partial, change: { type: 'SET_CONTENT', cells: [b1] } },
     ]);
+  });
+
+  it('sends an applied structure change to everyone and a refused one to nobody', async () => {
+    const listener = await listen(owner);
+    await edit(owner, 0, [{ row: 0, column: 25, content: 'last' }]);
+    const operationId = randomUUID();
+    const restructure = (body: object) =>
+      send(`${url}/sheets/${sheetId}/operations`, 'POST', {
+        accessToken: owner.accessToken,
+        body: { baseVersion: 1, addressedAt: 1, ...body },
+      });
+    const change = { type: 'DELETE_ROWS', at: 4, count: 2 };
+
+    await restructure({
+      operationId: randomUUID(),
+      change: { type: 'INSERT_COLUMNS', at: 0, count: 1 },
+    });
+    await restructure({ operationId, change });
+
+    await vi.waitFor(() => expect(listener.operations).toHaveLength(2));
+    expect(listener.operations[1]).toEqual({ version: 2, operationId, change });
   });
 
   it('sends a saved operation on the retry when the answer to its commit was lost', async () => {
