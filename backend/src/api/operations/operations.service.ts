@@ -7,6 +7,7 @@ import {
   type RowCells,
   type SheetRows,
 } from '@gridly/shared/document';
+import { parseFormula, type FormulaProblem } from '@gridly/shared/formula';
 import { AccessService } from '#api/access/access.service.js';
 import { ApiException } from '#common/filters/api.exception.js';
 import type { Prisma } from '#generated/prisma/client.js';
@@ -39,9 +40,7 @@ export class OperationsService {
     userId: string,
     request: OperationRequestDto,
   ): Promise<OperationResultDto> {
-    if (request.change.cells.some(({ content }) => content.startsWith('='))) {
-      throw new ApiException({ code: 'FORMULA_NOT_SUPPORTED' });
-    }
+    refuseBrokenFormulas(request.change);
 
     return this.prisma.$transaction(async (transaction) => {
       const sheet = await lockSheet(transaction, sheetId);
@@ -57,6 +56,22 @@ export class OperationsService {
         : saveOperation(transaction, sheetId, userId, request, sheet);
     });
   }
+}
+
+function refuseBrokenFormulas({ cells }: Change): void {
+  for (const { content } of cells) {
+    if (!content.startsWith('=')) continue;
+    const parsed = parseFormula(content);
+    if (!parsed.ok) throw brokenFormula(parsed.problem);
+  }
+}
+
+function brokenFormula(problem: FormulaProblem): ApiException {
+  return new ApiException(
+    problem.code === 'FORMULA_SYNTAX'
+      ? { code: problem.code, params: { position: problem.position } }
+      : { code: problem.code },
+  );
 }
 
 async function lockSheet(

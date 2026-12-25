@@ -290,8 +290,61 @@ describe('POST /api/sheets/:id/operations', () => {
     expect(await loggedVersions()).toEqual([]);
   });
 
-  it('refuses a formula', async () => {
-    await expectError(await post(owner, 0, [a1('=1+1')]), 400, 'FORMULA_NOT_SUPPORTED');
+  it.each([
+    ['a formula', '=SUM(1.5,A2)'],
+    ['a cycle', '=A1'],
+  ])('stores %s exactly as entered', async (_case, content) => {
+    const editor = await join('EDITOR');
+
+    expect(await edit(editor, 0, [a1(content)])).toEqual({ version: 1, rejected: [] });
+
+    expect(await open()).toMatchObject({ version: 1, cells: [a1(content)] });
+  });
+
+  it.each([
+    ['a syntax error', '=1+', { code: 'FORMULA_SYNTAX', params: { position: 3 } }],
+    [
+      'too many nested parentheses',
+      `=${'('.repeat(65)}1${')'.repeat(65)}`,
+      { code: 'FORMULA_TOO_DEEP' },
+    ],
+  ])('stores nothing when one formula has %s', async (_case, broken, error) => {
+    const valid = { row: 0, column: 1, content: '=1+1' };
+
+    const response = await post(owner, 0, [valid, a1(broken)]);
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual(error);
+    expect(await open()).toMatchObject({ version: 0, cells: [] });
+    expect(await loggedVersions()).toEqual([]);
+  });
+
+  it.each([
+    ['valid', '=1+1'],
+    ['broken', '=1+'],
+  ])('refuses a %s formula from a viewer and a non-member', async (_case, content) => {
+    await expectError(await post(await join('VIEWER'), 0, [a1(content)]), 403, 'FORBIDDEN');
+    await expectError(await post(await register('Ivan'), 0, [a1(content)]), 404, 'NOT_FOUND');
+
+    expect(await open()).toMatchObject({ version: 0, cells: [] });
+  });
+
+  it('applies a repeated formula operation once', async () => {
+    const id = randomUUID();
+    const first = await edit(owner, 0, [a1('=1+1')], id);
+
+    expect(await edit(owner, 0, [a1('=1+1')], id)).toEqual(first);
+    expect(await loggedVersions()).toEqual([1]);
+  });
+
+  it('returns the stored formula in a conflict', async () => {
+    const taras = await join('EDITOR');
+    await edit(owner, 0, [a1('=1+1')]);
+
+    expect((await edit(taras, 0, [a1('=2+2')])).rejected).toEqual([
+      { ...a1('=1+1'), changedBy: 'Olena' },
+    ]);
+    expect((await open()).cells).toEqual([a1('=1+1')]);
   });
 
   it('takes the largest allowed operation', async () => {
