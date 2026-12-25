@@ -62,6 +62,8 @@ export function SheetCell({ sheet, row, column, editable }: SheetCellProps) {
   const [problem, setProblem] = useState<FormulaProblem | null>(null);
   const editing = useRef(false);
   const returnFocus = useRef(false);
+  const openedAt = useRef(0);
+  const openedDraft = useRef('');
   const button = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const address = cellAddress(row, column);
@@ -83,8 +85,10 @@ export function SheetCell({ sheet, row, column, editable }: SheetCellProps) {
 
   function startEditing() {
     editing.current = true;
+    openedAt.current = sheet.getVersion();
+    openedDraft.current = toLocalContent(content, locale);
     setProblem(null);
-    setDraft(toLocalContent(content, locale));
+    setDraft(openedDraft.current);
   }
 
   function closeEditor() {
@@ -95,13 +99,17 @@ export function SheetCell({ sheet, row, column, editable }: SheetCellProps) {
 
   function saveDraft(): FormulaProblem | null {
     if (!editing.current || draft === null) return null;
+    if (draft === openedDraft.current) {
+      closeEditor();
+      return null;
+    }
     const typed = toCanonicalContent(draft, locale);
     const found = problemOf(typed);
     if (found) {
       setProblem(found);
       return found;
     }
-    if (typed !== content) sheet.edit(row, column, typed);
+    sheet.edit(row, column, typed, openedAt.current);
     closeEditor();
     return null;
   }
