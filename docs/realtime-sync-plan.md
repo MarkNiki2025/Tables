@@ -37,7 +37,7 @@ The POST stays as it is. Socket.IO only carries accepted operations and presence
 
 ### One order of versions
 
-- The client holds the sheet at one `version` and applies an operation only if its version is exactly the next one. An older one is ignored, so an echo of the user's own edit cannot apply twice. A newer one waits in a buffer while the client fetches the gap.
+- The client holds the sheet at one `version` and applies an operation only if its version is exactly the next one. An older one is ignored, so an echo of the user's own edit cannot apply twice; an echo is recognised by its version, not by `operationId`. A newer one waits in a buffer, and the client fetches the gap at once instead of waiting a moment for the missing operation to arrive. Two swapped operations therefore cost one extra request, and no timer is needed.
 - The answer to an edit does not change the server's cells, with one exception: when nothing was rejected and its version is the next one, it is applied as that operation. This keeps a single user working without a socket.
 - An answered edit stays drawn over the cells until the client reaches the version in the answer. Otherwise the cell would flash its old value.
 - Any sign of a higher version (a pushed operation, an answer, joining) starts catching up.
@@ -142,7 +142,7 @@ Done: the contracts from section 4 with their tests, the packages, `ws: true` in
 - `api/realtime/realtime.module.ts`, `realtime.gateway.ts`, `realtime.service.ts`: connection, joining, rooms, sending. The gateway takes the place of a controller.
 - `api/realtime/utils/presence.ts`: who is in a sheet, colours, selections.
 - `common/guards/`: reading an access token moves out of `AccessTokenGuard` into a function used by both, which also returns the expiry time. `AuthModule` makes `JwtModule` global.
-- `api/operations/`: `GET` with `@RequireRole('VIEWER')`, and sending after the transaction has committed. A repeated operation and one where everything was rejected are not sent.
+- `api/operations/`: `GET` with `@RequireRole('VIEWER')`, and sending after the transaction has committed. An operation where everything was rejected is not sent. A repeated one is sent again with its stored version and accepted cells (added in stage 3): the first attempt may have been saved without being sent, when the database's answer to the commit was lost, and clients ignore a version they already have.
 - `api/sheets/sheets.service.ts`: `delete` closes the room.
 
 Accepted when:
@@ -176,6 +176,10 @@ Accepted when:
 
 ### Stage 3: Presence in the frontend
 
+Backend: `operations.service.ts` also sends a repeated operation, with a test that loses the answer to a commit. `rowCount` and the version still do not change on a repeat.
+
+The list of people can arrive before the answer to `join`, so the frontend keeps the latest list whenever it comes.
+
 `sheet/presence.ts`, the list of people in `pages/editor/components/`, coloured borders with a name in `SheetCell.tsx`, 8 colours in `index.css` for both themes. The name is shown as text, so colour is not the only sign.
 
 Accepted when another user's cell is marked, moves with them and disappears when they leave, a cursor in a row that is not shown appears after scrolling there, and content of cells is not rendered again because of a cursor.
@@ -191,7 +195,7 @@ Then a check through Docker on port 8081, because nginx is not covered by the ot
 - **Large sheets.** Every change copies all cells and compares them to find what to calculate. With live updates this happens for other people's edits too. Stage 2 measures it on 26,000 and 260,000 cells and applies only changed cells if it is slow.
 - **Rows and columns.** Waiting edits, open editors and selections keep an address. When inserting rows arrives, they must be shifted by each applied operation. Keeping this in `serverCopy` and `editQueue` leaves one place for it.
 - **One process.** Rooms and presence live in memory, so a second server process would not see them. This is already an accepted trade-off.
-- **A crash between commit and sending.** The operation is saved but not sent. Clients lose the connection at the same moment and fetch it when they reconnect.
+- **A crash between commit and sending.** The operation is saved but not sent. Clients lose the connection at the same moment and fetch it when they reconnect. If only the answer to the commit is lost, the author's client repeats the operation and the server sends it then.
 
 ## 8. Decisions
 
