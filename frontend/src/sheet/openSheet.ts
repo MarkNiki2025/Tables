@@ -81,11 +81,20 @@ export interface OpenSheet {
   ) => EditRefusal | null;
   contentKeys: () => Iterable<string>;
   restore: (conflict: Conflict) => void;
-  select: (position: CellPosition | null) => void;
+  select: (selection: Selection | null) => void;
   dispose: () => void;
 }
 
 type CellPosition = Selection['from'];
+
+function samePosition(left: CellPosition, right: CellPosition): boolean {
+  return left.row === right.row && left.column === right.column;
+}
+
+function sameSelection(left: Selection | null, right: Selection | null): boolean {
+  if (left === null || right === null) return left === right;
+  return samePosition(left.from, right.from) && samePosition(left.to, right.to);
+}
 
 export const INTERNAL_ERROR_RETRIES = 5;
 export const REQUEST_BYTES_MAX = 900_000;
@@ -144,7 +153,7 @@ export function createOpenSheet({
   const server = createServerCopy();
   const edits = createEditQueue();
   const presence = createPresence();
-  let selected: CellPosition | null = null;
+  let selected: Selection | null = null;
   let meta: SheetMeta | null = null;
   let view: SheetView = {
     header: null,
@@ -367,11 +376,11 @@ export function createOpenSheet({
     });
   }
 
-  function select(position: CellPosition | null) {
+  function select(selection: Selection | null) {
     if (meta === null || meta.role === 'VIEWER') return;
-    if (selected?.row === position?.row && selected?.column === position?.column) return;
-    selected = position;
-    live.select(position && { from: position, to: position });
+    if (sameSelection(selected, selection)) return;
+    selected = selection;
+    live.select(selection);
   }
 
   return {

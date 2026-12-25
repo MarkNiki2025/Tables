@@ -473,6 +473,30 @@ describe('sheet editor', () => {
     expect(cellOf('A900').textContent).toContain('Тарас');
   });
 
+  it('shows another person’s range with the name only at its top left cell', async () => {
+    editorServer(sheet, nextVersions());
+    openApp(editorPath);
+    await screen.findByRole('grid', { name: 'Бюджет' });
+    const live = latestFakeLive();
+    live.join(3);
+
+    act(() =>
+      live.showPresence([
+        {
+          ...taras({ row: 1, column: 1 }),
+          selection: { from: { row: 1, column: 1 }, to: { row: 4, column: 3 } },
+        },
+      ]),
+    );
+
+    expect(screen.getByText('у B2:D5')).toBeTruthy();
+    expect(document.querySelectorAll('[data-remote-selection]')).toHaveLength(12);
+    expect(cellOf('B2').textContent).toContain('Тарас');
+    expect(cellOf('D5').textContent).not.toContain('Тарас');
+    expect(cellOf('C3').querySelector('[data-remote-selection]')).not.toBeNull();
+    expect(cellOf('E5').querySelector('[data-remote-selection]')).toBeNull();
+  });
+
   it('tells the others which cell is focused and that focus left the grid', async () => {
     editorServer(sheet, nextVersions());
     const user = openApp(editorPath);
@@ -481,12 +505,31 @@ describe('sheet editor', () => {
     live.join(3);
 
     await user.click(cellOf('B2'));
+    await user.keyboard('{Shift>}{ArrowRight}{ArrowDown}{/Shift}');
     await user.click(screen.getByRole('link', { name: 'До списку таблиць' }));
 
     expect(live.selections).toEqual([
       { from: { row: 1, column: 1 }, to: { row: 1, column: 1 } },
+      { from: { row: 1, column: 1 }, to: { row: 1, column: 2 } },
+      { from: { row: 1, column: 1 }, to: { row: 2, column: 2 } },
       null,
     ]);
+  });
+
+  it('tells the others the selected range with its top left cell first', async () => {
+    editorServer(sheet, nextVersions());
+    const user = openApp(editorPath);
+    await screen.findByRole('grid', { name: 'Бюджет' });
+    const live = latestFakeLive();
+    live.join(3);
+
+    await user.click(cellOf('C3'));
+    await user.keyboard('{Shift>}{ArrowUp}{ArrowLeft}{/Shift}');
+
+    expect(live.selections.at(-1)).toEqual({
+      from: { row: 1, column: 1 },
+      to: { row: 2, column: 2 },
+    });
   });
 
   it('tells that the sheet was deleted by someone else', async () => {

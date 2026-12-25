@@ -74,6 +74,7 @@ export interface Grid {
   paste: (text: string) => void;
   cancelCut: () => boolean;
   moveAgain: (operationId: string) => void;
+  shareSelection: (shared: boolean) => void;
 }
 
 export function localeOf(language: string): Locale {
@@ -122,6 +123,14 @@ export function useGrid(
     let rowCount = 1;
     let remembered: RememberedCopy | null = null;
     const moves = new Map<string, { source: CellRange; to: CellPosition; contents: string[][] }>();
+    let sharing = false;
+
+    function sendSelection() {
+      if (!sharing) return;
+      const { top, left, bottom, right } = selection.range();
+      sheet.select({ from: { row: top, column: left }, to: { row: bottom, column: right } });
+    }
+    selection.subscribe(sendSelection);
 
     const localContentAt = (row: number, column: number) =>
       toLocalContent(sheet.getCell(row, column), currentLocale());
@@ -307,6 +316,11 @@ export function useGrid(
         remembered = null;
         selection.setCut(null);
         return true;
+      },
+      shareSelection(shared) {
+        sharing = shared;
+        if (shared) sendSelection();
+        else sheet.select(null);
       },
       moveAgain(operationId) {
         const refused = moves.get(operationId);

@@ -139,6 +139,13 @@ export function SheetGrid({ grid, rowCount, label }: SheetGridProps) {
     <div
       ref={viewport}
       data-grid-viewport
+      onFocus={() => grid.shareSelection(true)}
+      onBlur={(event) => {
+        const next = event.relatedTarget;
+        if (!(next instanceof Node) || !event.currentTarget.contains(next)) {
+          grid.shareSelection(false);
+        }
+      }}
       className="max-h-[calc(100dvh-20rem)] min-h-64 overflow-auto rounded-lg border border-line bg-surface"
     >
       <table

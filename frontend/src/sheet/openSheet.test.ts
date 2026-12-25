@@ -553,7 +553,9 @@ describe('calculation', () => {
       live.showPresence([me, taras]);
 
       expect(sheet.presence.getOthers()).toEqual([taras]);
-      expect(sheet.presence.cursorsAt(2499, 2)).toEqual([taras]);
+      expect(sheet.presence.cursorsAt(2499, 2).map(({ participant }) => participant)).toEqual([
+        taras,
+      ]);
       expect(sheet.presence.cursorsAt(0, 0)).toEqual([]);
     });
 
@@ -597,23 +599,21 @@ describe('calculation', () => {
       expect(contentListener).not.toHaveBeenCalled();
     });
 
-    it('sends the focused cell once and nothing when focus leaves the grid', async () => {
+    it('sends a selected range once and nothing when focus leaves the grid', async () => {
       const { sheet, live } = await openSheet();
+      const range = { from: { row: 4, column: 1 }, to: { row: 6, column: 3 } };
 
-      sheet.select({ row: 4, column: 1 });
-      sheet.select({ row: 4, column: 1 });
+      sheet.select(range);
+      sheet.select({ from: { row: 4, column: 1 }, to: { row: 6, column: 3 } });
       sheet.select(null);
 
-      expect(live.selections).toEqual([
-        { from: { row: 4, column: 1 }, to: { row: 4, column: 1 } },
-        null,
-      ]);
+      expect(live.selections).toEqual([range, null]);
     });
 
     it('sends no cursor for a viewer', async () => {
       const { sheet, live } = await openSheet({ role: 'VIEWER' });
 
-      sheet.select({ row: 4, column: 1 });
+      sheet.select({ from: { row: 4, column: 1 }, to: { row: 4, column: 1 } });
 
       expect(live.selections).toEqual([]);
     });

@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { Presence } from '@/sheet/presence';
-import { PRESENCE_BACKGROUNDS, PRESENCE_BORDERS } from './presenceColor';
+import { PRESENCE_BACKGROUNDS, PRESENCE_BORDERS, PRESENCE_FILLS } from './presenceColor';
 
 interface RemoteCursorsProps {
   presence: Presence;
@@ -8,26 +8,50 @@ interface RemoteCursorsProps {
   column: number;
 }
 
+function edgeClasses(edges: string): string[] {
+  return [
+    edges.includes('t') ? 'border-t-2' : '',
+    edges.includes('r') ? 'border-r-2' : '',
+    edges.includes('b') ? 'border-b-2' : '',
+    edges.includes('l') ? 'border-l-2' : '',
+  ];
+}
+
 export function RemoteCursors({ presence, row, column }: RemoteCursorsProps) {
   const here = useSyncExternalStore(presence.subscribe, () => presence.cursorsAt(row, column));
-  const first = here[0];
-  if (!first) return null;
+  if (here.length === 0) return null;
+  const labelled = here.filter((cursor) => cursor.labelled);
 
   return (
-    <span
-      aria-hidden="true"
-      className={`pointer-events-none absolute inset-0 z-5 border-2 ${PRESENCE_BORDERS[first.color]}`}
-    >
-      <span className="absolute -top-2 right-0 flex -translate-y-1/2 gap-0.5">
-        {here.map((participant) => (
-          <span
-            key={participant.id}
-            className={`max-w-28 truncate rounded-sm px-1 text-xs leading-4 text-on-presence ${PRESENCE_BACKGROUNDS[participant.color]}`}
-          >
-            {participant.name}
-          </span>
-        ))}
-      </span>
-    </span>
+    <>
+      {here.map(({ participant, edges }) => (
+        <span
+          key={participant.id}
+          aria-hidden="true"
+          data-remote-selection
+          className={[
+            'pointer-events-none absolute inset-0',
+            PRESENCE_FILLS[participant.color],
+            PRESENCE_BORDERS[participant.color],
+            ...edgeClasses(edges),
+          ].join(' ')}
+        />
+      ))}
+      {labelled.length > 0 && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-2 right-0 z-5 flex -translate-y-1/2 gap-0.5"
+        >
+          {labelled.map(({ participant }) => (
+            <span
+              key={participant.id}
+              className={`max-w-28 truncate rounded-sm px-1 text-xs leading-4 text-on-presence ${PRESENCE_BACKGROUNDS[participant.color]}`}
+            >
+              {participant.name}
+            </span>
+          ))}
+        </span>
+      )}
+    </>
   );
 }

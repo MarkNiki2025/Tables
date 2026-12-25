@@ -42,11 +42,6 @@ export const SheetCell = memo(function SheetCell({ grid, row, column }: SheetCel
       aria-labelledby={`cell-${address} cell-content-${address}`}
       tabIndex={active ? 0 : -1}
       className="relative h-9 min-w-28 max-w-60 border-r border-b border-line p-0 outline-none"
-      onFocus={() => sheet.select({ row, column })}
-      onBlur={(event) => {
-        const next = event.relatedTarget;
-        if (!(next instanceof Element) || !next.closest('[data-grid-viewport]')) sheet.select(null);
-      }}
     >
       <span id={`cell-${address}`} className="sr-only">
         {`${label}:`}
@@ -56,8 +51,8 @@ export const SheetCell = memo(function SheetCell({ grid, row, column }: SheetCel
       ) : (
         <CellContent sheet={sheet} row={row} column={column} id={`cell-content-${address}`} />
       )}
-      <CellSelection mark={mark} cutEdges={cutEdges} />
       <RemoteCursors presence={sheet.presence} row={row} column={column} />
+      <CellSelection mark={mark} cutEdges={cutEdges} />
     </td>
   );
 });

@@ -77,3 +77,19 @@ test('a clicked cell in column A is not hidden behind the row numbers', async ({
 
   await expect.poll(() => olena.widthHiddenByRowNumbers('A3')).toBeLessThanOrEqual(1);
 });
+
+test('another person sees a selected range change and go away', async ({ sharedSheet }) => {
+  const { olena, taras } = sharedSheet;
+
+  await olena.dragBetween('B2', 'D5');
+  await expect.poll(() => taras.othersSelectedCells()).toBe(12);
+  await expect(taras.cursorOf('Olena', 'B2')).toBeVisible();
+  await expect(taras.cursorOf('Olena', 'D5')).toBeHidden();
+
+  await olena.press('Shift+ArrowUp');
+  await olena.press('Shift+ArrowLeft');
+  await expect.poll(() => taras.othersSelectedCells()).toBe(6);
+
+  await olena.leaveSheet();
+  await expect.poll(() => taras.othersSelectedCells()).toBe(0);
+});
