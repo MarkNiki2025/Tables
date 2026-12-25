@@ -11,7 +11,9 @@ const ARROWS: Record<string, [number, number]> = {
 };
 
 function isCharacter(event: KeyboardEvent): boolean {
-  return event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey;
+  const altGraph = event.ctrlKey && event.altKey;
+  const shortcut = event.metaKey || ((event.ctrlKey || event.altKey) && !altGraph);
+  return event.key.length === 1 && !shortcut;
 }
 
 export function useGridKeyboard(grid: Grid, rowsPerPage: () => number) {

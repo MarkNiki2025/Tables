@@ -690,10 +690,24 @@ describe('edits of many cells', () => {
     expect(server.cells()).toHaveLength(10_000);
   });
 
+  it('sends 10,000 cells of 25 characters, which is about 0.8 MB of JSON', async () => {
+    const { server, sheet, sendAll } = await openSheet();
+    const cells = Array.from({ length: 10_000 }, (_, index) => ({
+      row: Math.floor(index / 26),
+      column: index % 26,
+      content: 'y'.repeat(25),
+    }));
+
+    expect(sheet.editCells(cells)).toBeNull();
+    await sendAll();
+
+    expect(server.version).toBe(1);
+  });
+
   it('refuses a request that would come close to the size limit', async () => {
     const { sheet } = await openSheet();
-    const long = 'x'.repeat(2_000);
-    const cells = Array.from({ length: 200 }, (_, index) => ({
+    const long = 'ї'.repeat(2_000);
+    const cells = Array.from({ length: 230 }, (_, index) => ({
       row: index,
       column: 0,
       content: long,

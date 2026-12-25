@@ -84,6 +84,7 @@ export function useGrid(
       if (!canEdit()) return;
       const { row, column } = selection.active();
       const content = localContentAt(row, column);
+      selection.reveal({ row, column });
       editor.open({
         row,
         column,

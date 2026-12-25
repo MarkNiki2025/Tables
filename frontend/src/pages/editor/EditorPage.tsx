@@ -73,7 +73,7 @@ export function EditorPage() {
   const saving = view.offline ? t('editor.offline') : slowSave ? t('editor.saving') : '';
 
   return (
-    <main className="flex max-w-none min-w-0 flex-col gap-3">
+    <main className="mb-4 flex max-w-none min-w-0 flex-col gap-3">
       <title>{`${header.name} – Gridly`}</title>
       <Link to="/" className="self-start">
         {t('editor.back')}

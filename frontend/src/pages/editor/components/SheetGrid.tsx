@@ -15,8 +15,10 @@ import {
   type ReactNode,
 } from 'react';
 import type { Grid } from '@pages/editor/hooks/useGrid';
+import { useFitToWindow } from '@pages/editor/hooks/useFitToWindow';
 import { useGridKeyboard } from '@pages/editor/hooks/useGridKeyboard';
 import { cellPositionOf, useRangeDrag } from '@pages/editor/hooks/useRangeDrag';
+import { revealCell } from './revealCell';
 import { SheetCell } from './SheetCell';
 
 interface SheetGridProps {
@@ -42,19 +44,20 @@ export function SheetGrid({ grid, rowCount, label }: SheetGridProps) {
   const { selection, editor } = grid;
   const viewport = useRef<HTMLDivElement>(null);
   const activeRow = useSyncExternalStore(selection.subscribe, () => selection.active().row);
+  const revealRequest = useSyncExternalStore(selection.subscribe, selection.revealRequest);
   const editedRow = useSyncExternalStore(editor.subscribe, () => editor.current()?.row ?? null);
   const [scrolledRowCount, setScrolledRowCount] = useState(0);
   const shownRowCount = Math.max(rowCount, scrolledRowCount);
 
   const keepActiveRow = useCallback(
     (range: Range) => {
-      const kept = [activeRow, editedRow].filter(
+      const kept = [activeRow, editedRow, revealRequest.position.row].filter(
         (row): row is number => row !== null && row < range.count,
       );
       const rows = new Set([...defaultRangeExtractor(range), ...kept]);
       return [...rows].sort((first, second) => first - second);
     },
-    [activeRow, editedRow],
+    [activeRow, editedRow, revealRequest],
   );
 
   const growNearBottom = (instance: Virtualizer<HTMLDivElement, Element>) => {
@@ -68,19 +71,33 @@ export function SheetGrid({ grid, rowCount, label }: SheetGridProps) {
     count: shownRowCount,
     getScrollElement: () => viewport.current,
     estimateSize: () => ROW_HEIGHT,
-    scrollPaddingStart: ROW_HEIGHT,
     overscan: OVERSCAN_ROWS,
     rangeExtractor: keepActiveRow,
     onChange: growNearBottom,
   });
+
+  useFitToWindow(viewport);
 
   useEffect(() => {
     grid.setShownRowCount(shownRowCount);
   }, [grid, shownRowCount]);
 
   useEffect(() => {
-    if (selection.wantsFocus()) virtualizer.scrollToIndex(activeRow);
-  }, [activeRow, selection, virtualizer]);
+    const { row, column } = revealRequest.position;
+    const cellAt = () =>
+      viewport.current?.querySelector<HTMLTableCellElement>(`td[data-cell="${row}:${column}"]`);
+    const mounted = cellAt();
+    if (mounted) {
+      revealCell(mounted);
+      return;
+    }
+    virtualizer.scrollToIndex(row);
+    const frame = requestAnimationFrame(() => {
+      const cell = cellAt();
+      if (cell) revealCell(cell);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [revealRequest, virtualizer]);
 
   const rowsPerPage = () =>
     Math.max(1, Math.floor((viewport.current?.clientHeight ?? 0) / ROW_HEIGHT) - 1);
@@ -120,7 +137,7 @@ export function SheetGrid({ grid, rowCount, label }: SheetGridProps) {
     <div
       ref={viewport}
       data-grid-viewport
-      className="max-h-[calc(100dvh-20rem)] min-h-64 overflow-auto rounded-lg border border-line bg-surface"
+      className="min-h-64 overflow-auto rounded-lg border border-line bg-surface"
     >
       <table
         role="grid"

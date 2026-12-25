@@ -7,6 +7,8 @@ import {
   type Page,
 } from '@playwright/test';
 
+const SIGN_UP_RETRIES = 3;
+
 interface SignedIn {
   accessToken: string;
   user: { id: string };
@@ -27,9 +29,16 @@ export class Person {
 
   static async signUp(browser: Browser, name: string): Promise<Person> {
     const context = await browser.newContext({ locale: 'uk-UA' });
-    const response = await context.request.post('/api/auth/register', {
-      data: { name, email: `${randomUUID()}@example.com`, password: randomUUID(), locale: 'uk' },
-    });
+    const register = () =>
+      context.request.post('/api/auth/register', {
+        data: { name, email: `${randomUUID()}@example.com`, password: randomUUID(), locale: 'uk' },
+      });
+    let response = await register();
+    for (let attempt = 0; response.status() === 429 && attempt < SIGN_UP_RETRIES; attempt++) {
+      const waitSeconds = Number(response.headers()['retry-after'] ?? 60);
+      await new Promise((resolve) => setTimeout(resolve, (waitSeconds + 1) * 1000));
+      response = await register();
+    }
     expect(response.status()).toBe(201);
     return new Person(context, await context.newPage(), (await response.json()) as SignedIn);
   }
@@ -94,6 +103,78 @@ export class Person {
     const header = await rowNumber.boundingBox();
     if (!cell || !header) return Number.NaN;
     return Math.max(0, header.x + header.width - cell.x);
+  }
+
+  async press(keys: string, times = 1): Promise<void> {
+    for (let pressed = 0; pressed < times; pressed++) await this.page.keyboard.press(keys);
+  }
+
+  async type(text: string): Promise<void> {
+    await this.page.keyboard.type(text);
+  }
+
+  cellName(): Locator {
+    return this.page.locator('[data-cell-name]');
+  }
+
+  async scrollGridTo(top: number, left = 0): Promise<void> {
+    await this.page.locator('[data-grid-viewport]').evaluate(
+      (viewport, [y, x]) => {
+        viewport.scrollTo(x ?? 0, y ?? 0);
+      },
+      [top, left],
+    );
+  }
+
+  async hiddenPartOf(address: string): Promise<number> {
+    return this.cell(address).evaluate((cell) => {
+      const viewport = cell.closest('[data-grid-viewport]');
+      const header = viewport?.querySelector('thead');
+      const rowHeader = cell.parentElement?.firstElementChild;
+      if (!viewport || !header || !rowHeader) return Number.NaN;
+      const box = viewport.getBoundingClientRect();
+      const shown = {
+        top: header.getBoundingClientRect().bottom,
+        left: rowHeader.getBoundingClientRect().right,
+        bottom: box.top + viewport.clientTop + viewport.clientHeight,
+        right: box.left + viewport.clientLeft + viewport.clientWidth,
+      };
+      const rect = cell.getBoundingClientRect();
+      return Math.max(
+        0,
+        shown.top - rect.top,
+        rect.bottom - shown.bottom,
+        shown.left - rect.left,
+        rect.right - shown.right,
+      );
+    });
+  }
+
+  async dragFrom(address: string, to: { belowGridBy: number }, holdMs: number): Promise<void> {
+    const start = await this.cell(address).boundingBox();
+    const grid = await this.page.locator('[data-grid-viewport]').boundingBox();
+    if (!start || !grid) throw new Error('grid is not shown');
+    await this.page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+    await this.page.mouse.down();
+    await this.page.mouse.move(start.x + start.width / 2, grid.y + grid.height + to.belowGridBy, {
+      steps: 5,
+    });
+    await this.page.waitForTimeout(holdMs);
+    await this.page.mouse.up();
+  }
+
+  async resizeWindow(height: number): Promise<void> {
+    await this.page.setViewportSize({ width: 1280, height });
+  }
+
+  async pageOverflow(): Promise<number> {
+    return this.page.locator('html').evaluate((root) => root.scrollHeight - root.clientHeight);
+  }
+
+  async spaceBelowGrid(): Promise<number> {
+    return this.page
+      .locator('[data-grid-viewport]')
+      .evaluate((grid) => window.innerHeight - grid.getBoundingClientRect().bottom);
   }
 
   notice(text: string): Locator {

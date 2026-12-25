@@ -14,6 +14,10 @@ export interface CellRange {
 
 export type CellMark = string;
 
+export interface RevealRequest {
+  position: CellPosition;
+}
+
 export interface SheetSelection {
   subscribe: (listener: () => void) => () => void;
   active: () => CellPosition;
@@ -23,6 +27,8 @@ export interface SheetSelection {
   markAt: (row: number, column: number) => CellMark;
   select: (position: CellPosition, extend?: boolean) => void;
   selectRange: (anchor: CellPosition, corner: CellPosition) => void;
+  revealRequest: () => RevealRequest;
+  reveal: (position: CellPosition) => void;
   wantsFocus: () => boolean;
   setWantsFocus: (wanted: boolean) => void;
 }
@@ -62,12 +68,17 @@ export function createSelection(): SheetSelection {
   let corner: CellPosition = anchor;
   let range = rangeOf(anchor, corner);
   let focusWanted = false;
+  let revealed: RevealRequest = { position: anchor };
+
+  function notify() {
+    for (const listener of listeners) listener();
+  }
 
   function change(nextAnchor: CellPosition, nextCorner: CellPosition) {
     anchor = nextAnchor;
     corner = nextCorner;
     range = rangeOf(anchor, corner);
-    for (const listener of listeners) listener();
+    notify();
   }
 
   return {
@@ -90,8 +101,14 @@ export function createSelection(): SheetSelection {
       return edges === '' ? kind : `${kind} ${edges}`;
     },
     select(position, extend = false) {
+      revealed = { position };
       if (extend) change(anchor, position);
       else change(position, position);
+    },
+    revealRequest: () => revealed,
+    reveal(position) {
+      revealed = { position };
+      notify();
     },
     selectRange: (nextAnchor, nextCorner) => change(nextAnchor, nextCorner),
     wantsFocus: () => focusWanted,

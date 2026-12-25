@@ -7,29 +7,6 @@ import { CellInput } from './CellInput';
 import { CellSelection } from './CellSelection';
 import { RemoteCursors } from './RemoteCursors';
 
-function revealCell(cell: HTMLTableCellElement) {
-  const viewport = cell.closest<HTMLElement>('[data-grid-viewport]');
-  const row = cell.parentElement;
-  const rowHeader = row?.firstElementChild;
-  if (!viewport || !row || !(rowHeader instanceof HTMLElement)) return;
-
-  const current = viewport.scrollLeft;
-  const viewportLeft = viewport.getBoundingClientRect().left;
-  const frozenWidth = rowHeader.offsetWidth;
-  const startOf = (element: Element) =>
-    element.getBoundingClientRect().left - viewportLeft + current - frozenWidth;
-  const left = startOf(cell);
-  const right = left + frozenWidth + cell.offsetWidth - viewport.clientWidth;
-
-  const needed = Math.max(right, current);
-  const columnStarts = [...row.children]
-    .filter((sibling) => sibling !== rowHeader)
-    .map(startOf)
-    .filter((start) => start >= needed - 1);
-  const target = current > left ? left : Math.min(left, ...columnStarts);
-  if (Math.abs(target - current) >= 1) viewport.scrollLeft = target;
-}
-
 interface SheetCellProps {
   grid: Grid;
   row: number;
@@ -62,12 +39,7 @@ export const SheetCell = memo(function SheetCell({ grid, row, column }: SheetCel
       aria-labelledby={`cell-${address} cell-content-${address}`}
       tabIndex={active ? 0 : -1}
       className="relative h-9 min-w-28 max-w-60 border-r border-b border-line p-0 outline-none"
-      onFocus={(event) => {
-        sheet.select({ row, column });
-        if (event.target !== event.currentTarget) return;
-        const element = event.currentTarget;
-        requestAnimationFrame(() => revealCell(element));
-      }}
+      onFocus={() => sheet.select({ row, column })}
       onBlur={(event) => {
         const next = event.relatedTarget;
         if (!(next instanceof Element) || !next.closest('[data-grid-viewport]')) sheet.select(null);

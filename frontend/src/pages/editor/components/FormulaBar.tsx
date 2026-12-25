@@ -1,9 +1,9 @@
 import { CONTENT_MAX_LENGTH } from '@gridly/shared/document';
 import { useSyncExternalStore, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { handleEditorKey } from '@pages/editor/hooks/editorKeys';
 import type { Grid } from '@pages/editor/hooks/useGrid';
 import { cellAddress } from '@/sheet/address';
-import { pointAt } from './CellInput';
 
 export function FormulaBar({ grid }: { grid: Grid }) {
   const { t } = useTranslation();
@@ -20,26 +20,8 @@ export function FormulaBar({ grid }: { grid: Grid }) {
     ? cellAddress(active.row, active.column)
     : `${cellAddress(range.top, range.left)}:${cellAddress(range.bottom, range.right)}`;
 
-  function finish(field: HTMLInputElement, rows: number, columns: number) {
-    const problem = grid.save();
-    if (problem) pointAt(field, problem);
-    else grid.moveBy(rows, columns);
-  }
-
   function handleKey(event: KeyboardEvent<HTMLInputElement>) {
-    if (!grid.editor.current()) return;
-    const field = event.currentTarget;
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      grid.cancel();
-      grid.focusActive();
-    } else if (event.key === 'Enter') {
-      event.preventDefault();
-      finish(field, event.shiftKey ? -1 : 1, 0);
-    } else if (event.key === 'Tab') {
-      event.preventDefault();
-      finish(field, 0, event.shiftKey ? -1 : 1);
-    }
+    if (grid.editor.current()) handleEditorKey(grid, event, false);
   }
 
   return (

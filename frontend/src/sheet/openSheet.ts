@@ -13,7 +13,7 @@ import { errorCodeOf } from '@entities/http';
 import { keyOf } from './cellKey';
 import { createCellValues } from './cellValues';
 import type { Calculation } from './calculation';
-import { createEditQueue, type LostCell, type QueuedEdit } from './editQueue';
+import { createEditQueue, type EditedCell, type LostCell, type QueuedEdit } from './editQueue';
 import type { LiveConnection } from './liveConnection';
 import { createPresence, type Presence } from './presence';
 import { createServerCopy } from './serverCopy';
@@ -113,10 +113,14 @@ function keysOf(cells: { row: number; column: number }[]): string[] {
   return cells.map(({ row, column }) => keyOf(row, column));
 }
 
-function requestBytes(cells: { content: string }[]): number {
-  let bytes = 0;
-  for (const { content } of cells) bytes += content.length * 3 + 60;
-  return bytes;
+function requestBytes(cells: EditedCell[]): number {
+  const sent = cells.map(({ row, column, content, openedAt }) => ({
+    row,
+    column,
+    content,
+    baseVersion: openedAt,
+  }));
+  return new TextEncoder().encode(JSON.stringify(sent)).length;
 }
 
 export function createOpenSheet({
@@ -303,17 +307,15 @@ export function createOpenSheet({
   function editCells(cells: CellEdit[], allOrNothing = false): EditRefusal | null {
     if (meta === null || meta.role === 'VIEWER' || view.deleted || cells.length === 0) return null;
     if (cells.length > CHANGED_CELLS_MAX) return 'TOO_MANY_CELLS';
-    if (requestBytes(cells) > REQUEST_BYTES_MAX) return 'REQUEST_TOO_LARGE';
+    const edited = cells.map(({ row, column, content, openedAt }) => ({
+      row,
+      column,
+      content,
+      openedAt: openedAt ?? versionSeenAt(row, column),
+    }));
+    if (requestBytes(edited) > REQUEST_BYTES_MAX) return 'REQUEST_TOO_LARGE';
     values.resume();
-    edits.add(
-      cells.map(({ row, column, content, openedAt }) => ({
-        row,
-        column,
-        content,
-        openedAt: openedAt ?? versionSeenAt(row, column),
-      })),
-      allOrNothing,
-    );
+    edits.add(edited, allOrNothing);
     values.markChanged(keysOf(cells));
     publish({ calculationStopped: false });
     void drain();

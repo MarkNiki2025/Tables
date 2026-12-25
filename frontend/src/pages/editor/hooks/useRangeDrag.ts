@@ -13,6 +13,19 @@ export function cellPositionOf(target: EventTarget | null): CellPosition | null 
   return key === undefined ? null : addressOf(key);
 }
 
+function insideCells(element: HTMLElement | null, point: { x: number; y: number }) {
+  if (!element) return point;
+  const box = element.getBoundingClientRect();
+  const headerHeight = element.querySelector('thead')?.getBoundingClientRect().height ?? 0;
+  const rowHeaderWidth = element.querySelector('tbody th')?.getBoundingClientRect().width ?? 0;
+  const clamp = (value: number, low: number, high: number) =>
+    Math.min(Math.max(value, low), Math.max(low, high));
+  return {
+    x: clamp(point.x, box.left + rowHeaderWidth + 1, box.left + element.clientWidth - 2),
+    y: clamp(point.y, box.top + headerHeight + 1, box.top + element.clientHeight - 2),
+  };
+}
+
 function edgeStep(position: number, start: number, end: number): number {
   if (position < start + EDGE) return -SCROLL_STEP;
   if (position > end - EDGE) return SCROLL_STEP;
@@ -31,7 +44,8 @@ export function useRangeDrag(grid: Grid, viewport: RefObject<HTMLElement | null>
 
     let pointer = { x: event.clientX, y: event.clientY };
     const extendToPointer = () => {
-      const target = document.elementFromPoint?.(pointer.x, pointer.y) ?? null;
+      const { x, y } = insideCells(viewport.current, pointer);
+      const target = document.elementFromPoint?.(x, y) ?? null;
       const over = cellPositionOf(target);
       if (over) grid.selection.select(over, true);
     };

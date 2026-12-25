@@ -644,6 +644,22 @@ describe('selection and keyboard', () => {
     expect(nameBox()).toBe('B1');
   });
 
+  it('starts editing with a letter typed through AltGr, which reports Ctrl and Alt', async () => {
+    await openGrid();
+
+    fireEvent.keyDown(cellOf('A1'), { key: 'ґ', ctrlKey: true, altKey: true });
+
+    expect(screen.getByRole('textbox', { name: 'Комірка A1' })).toHaveProperty('value', '');
+  });
+
+  it('starts nothing for a Ctrl shortcut', async () => {
+    await openGrid();
+
+    fireEvent.keyDown(cellOf('A1'), { key: 'b', ctrlKey: true });
+
+    expect(screen.queryByRole('textbox', { name: 'Комірка A1' })).toBeNull();
+  });
+
   it('keeps arrows inside the text after F2 and opens the content with a double click', async () => {
     const { server, user } = await openGrid();
 
@@ -657,6 +673,20 @@ describe('selection and keyboard', () => {
     expect(screen.getByRole('textbox', { name: 'Комірка A1' })).toHaveProperty('value', 'Дохід');
     await user.keyboard('{Escape}');
     expect(server.count(operationsRoute)).toBe(0);
+  });
+
+  it('saves the open editor when another cell is clicked and selects that cell', async () => {
+    const { server, user } = await openGrid();
+
+    await user.keyboard('Нове');
+    await user.click(cellOf('B2'));
+
+    await waitFor(() => expect(server.count(operationsRoute)).toBe(1));
+    expect(server.last(operationsRoute)?.body).toMatchObject({
+      change: { cells: [{ row: 0, column: 0, content: 'Нове' }] },
+    });
+    expect(nameBox()).toBe('B2');
+    expect(screen.queryByRole('textbox', { name: /^Комірка/ })).toBeNull();
   });
 
   it('keeps the typed text when a word inside the open editor is double-clicked', async () => {

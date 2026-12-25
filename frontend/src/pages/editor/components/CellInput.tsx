@@ -1,7 +1,7 @@
 import { CONTENT_MAX_LENGTH } from '@gridly/shared/document';
-import type { FormulaProblem } from '@gridly/shared/formula';
 import { useCallback, useSyncExternalStore, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { handleEditorKey } from '@pages/editor/hooks/editorKeys';
 import type { Grid } from '@pages/editor/hooks/useGrid';
 
 interface CellInputProps {
@@ -10,21 +10,8 @@ interface CellInputProps {
   problemId: string;
 }
 
-const TYPING_MOVES: Record<string, [number, number]> = {
-  ArrowUp: [-1, 0],
-  ArrowDown: [1, 0],
-  ArrowLeft: [0, -1],
-  ArrowRight: [0, 1],
-};
-
 export function isFormulaBar(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('[data-formula-bar]') !== null;
-}
-
-export function pointAt(field: HTMLInputElement | null, problem: FormulaProblem) {
-  if (!field) return;
-  const position = problem.code === 'FORMULA_SYNTAX' ? problem.position : field.value.length;
-  field.setSelectionRange(position, position);
 }
 
 export function CellInput({ grid, label, problemId }: CellInputProps) {
@@ -40,30 +27,9 @@ export function CellInput({ grid, label, problemId }: CellInputProps) {
 
   if (!open) return null;
 
-  function finish(field: HTMLInputElement, rows: number, columns: number) {
-    const problem = grid.save();
-    if (problem) pointAt(field, problem);
-    else grid.moveBy(rows, columns);
-  }
-
   function handleKey(event: KeyboardEvent<HTMLInputElement>) {
     event.stopPropagation();
-    const field = event.currentTarget;
-    const typingMove = open?.mode === 'typing' ? TYPING_MOVES[event.key] : undefined;
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      grid.cancel();
-      grid.focusActive();
-    } else if (event.key === 'Enter') {
-      event.preventDefault();
-      finish(field, event.shiftKey ? -1 : 1, 0);
-    } else if (event.key === 'Tab') {
-      event.preventDefault();
-      finish(field, 0, event.shiftKey ? -1 : 1);
-    } else if (typingMove) {
-      event.preventDefault();
-      finish(field, ...typingMove);
-    }
+    handleEditorKey(grid, event, open?.mode === 'typing');
   }
 
   return (
