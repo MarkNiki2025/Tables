@@ -231,6 +231,7 @@ describe('sheet editor', () => {
     expect(server.last(operationsRoute)?.body).toEqual({
       operationId: anyOperationId,
       baseVersion: 3,
+      addressedAt: 3,
       change: { type: 'SET_CONTENT', cells: [{ row: 0, column: 0, content: 'Витрати' }] },
     });
     await waitFor(() => expect(shownIn('A1')).toBe('Витрати'));
@@ -313,6 +314,7 @@ describe('sheet editor', () => {
       [missedRoute(3)]: () =>
         reply(missedOperationsSchema, {
           version: 4,
+          structureChanges: [],
           operations: [othersEdit(4, 0, 0, 'Чужий дохід')],
         }),
       [operationsRoute]: () => {
@@ -336,6 +338,7 @@ describe('sheet editor', () => {
     expect(server.last(operationsRoute)?.body).toEqual({
       operationId: anyOperationId,
       baseVersion: 4,
+      addressedAt: 4,
       change: { type: 'SET_CONTENT', cells: [{ row: 0, column: 0, content: 'Мій дохід' }] },
     });
     await waitFor(() => expect(shownIn('A1')).toBe('Мій дохід'));
@@ -348,6 +351,7 @@ describe('sheet editor', () => {
       [missedRoute(3)]: () =>
         reply(missedOperationsSchema, {
           version: 6,
+          structureChanges: [],
           operations: [
             othersEdit(4, 1, 0, 'Оренда'),
             othersEdit(5, 1, 1, '1200'),
@@ -370,6 +374,7 @@ describe('sheet editor', () => {
     expect(server.last(operationsRoute)?.body).toEqual({
       operationId: anyOperationId,
       baseVersion: 6,
+      addressedAt: 6,
       change: { type: 'SET_CONTENT', cells: [{ row: 0, column: 1, content: 'Курс' }] },
     });
   });

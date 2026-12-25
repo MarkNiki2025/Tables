@@ -1,5 +1,12 @@
-import type { OperationRequest, OperationResult } from '@gridly/shared/contracts';
-import { keyOf } from './cellKey';
+import type {
+  OperationResult,
+  SavedStructureChange,
+  SheetRequest,
+  StructureChange,
+} from '@gridly/shared/contracts';
+import { carryCell, positionAfter } from '@gridly/shared/document';
+import { followStructureChange } from '@gridly/shared/formula';
+import { addressOf, keyOf } from './cellKey';
 
 export interface EditedCell {
   row: number;
@@ -10,14 +17,18 @@ export interface EditedCell {
 
 export interface QueuedEdit {
   operationId: string;
-  cells: EditedCell[];
+  addressedAt: number;
+  sent: EditedCell[];
+  drawn: (EditedCell | null)[];
   allOrNothing: boolean;
+  structure: { change: StructureChange; baseVersion: number } | null;
   failures: number;
 }
 
 interface AnsweredEdit {
   content: string;
   version: number;
+  isShiftedAlready: boolean;
 }
 
 export interface LostCell {
@@ -25,17 +36,31 @@ export interface LostCell {
   column: number;
   yourContent: string;
   changedBy: string;
+  deleted: boolean;
 }
 
 export interface EditQueue {
   readonly size: number;
-  add: (cells: EditedCell[], allOrNothing: boolean, operationId?: string) => void;
+  add: (
+    cells: EditedCell[],
+    allOrNothing: boolean,
+    addressedAt: number,
+    operationId?: string,
+  ) => void;
+  addStructure: (
+    change: StructureChange,
+    baseVersion: number,
+    addressedAt: number,
+    operationId?: string,
+  ) => void;
   first: () => QueuedEdit | undefined;
   isWaiting: (operationId: string) => boolean;
-  requestOf: (edit: QueuedEdit) => OperationRequest;
+  requestOf: (edit: QueuedEdit) => SheetRequest;
   settleFirst: (result: OperationResult) => LostCell[];
   failFirst: () => number;
   dropFirst: () => void;
+  shift: (change: StructureChange) => void;
+  redraw: () => void;
   drawnContentAt: (key: string) => string | undefined;
   answeredVersionAt: (key: string) => number;
   waitingOpenedAt: (key: string) => number | undefined;
@@ -55,69 +80,158 @@ function mostCommon(values: number[]): number {
   return best;
 }
 
-export function createEditQueue(): EditQueue {
+export function drawnCellsOf({ drawn }: QueuedEdit): EditedCell[] {
+  return drawn.filter((cell) => cell !== null);
+}
+
+function shiftedKeys<Value>(
+  entries: Map<string, Value>,
+  change: StructureChange,
+  shiftValue: (value: Value) => Value = (value) => value,
+): Map<string, Value> {
+  const shifted = new Map<string, Value>();
+  for (const [key, value] of entries) {
+    const moved = positionAfter(change, addressOf(key));
+    if (moved) shifted.set(keyOf(moved.row, moved.column), shiftValue(value));
+  }
+  return shifted;
+}
+
+export function createEditQueue(
+  structureChangesAfter: (version: number) => SavedStructureChange[] = () => [],
+): EditQueue {
   let waiting: QueuedEdit[] = [];
   let latestWaiting = new Map<string, EditedCell>();
-  const answered = new Map<string, AnsweredEdit>();
-  const ownAcceptedAt = new Map<string, number>();
+  let answered = new Map<string, AnsweredEdit>();
+  let ownAcceptedAt = new Map<string, number>();
+  const frozen = new Map<string, SheetRequest>();
 
   function rememberWaiting(edits: QueuedEdit[]) {
     waiting = edits;
     latestWaiting = new Map();
     for (const edit of waiting) {
-      for (const cell of edit.cells) latestWaiting.set(keyOf(cell.row, cell.column), cell);
+      for (const cell of drawnCellsOf(edit)) {
+        latestWaiting.set(keyOf(cell.row, cell.column), cell);
+      }
     }
   }
 
-  function baseVersionOf(cell: EditedCell) {
-    return Math.max(cell.openedAt, ownAcceptedAt.get(keyOf(cell.row, cell.column)) ?? 0);
+  function drawnFor(sent: EditedCell[], addressedAt: number): (EditedCell | null)[] {
+    const later = structureChangesAfter(addressedAt);
+    if (later.length === 0) return sent;
+    return sent.map((cell) => {
+      const carried = carryCell(cell, later);
+      return 'cell' in carried ? carried.cell : null;
+    });
+  }
+
+  function baseVersionOf(sent: EditedCell, drawn: EditedCell | null) {
+    if (!drawn) return sent.openedAt;
+    return Math.max(sent.openedAt, ownAcceptedAt.get(keyOf(drawn.row, drawn.column)) ?? 0);
+  }
+
+  function freeze(edit: QueuedEdit): SheetRequest {
+    if (edit.structure) {
+      const { change, baseVersion } = edit.structure;
+      return { operationId: edit.operationId, baseVersion, addressedAt: edit.addressedAt, change };
+    }
+    const bases = edit.sent.map((cell, index) => baseVersionOf(cell, edit.drawn[index] ?? null));
+    const baseVersion = mostCommon(bases);
+    return {
+      operationId: edit.operationId,
+      baseVersion,
+      addressedAt: edit.addressedAt,
+      ...(edit.allOrNothing && { allOrNothing: true }),
+      change: {
+        type: 'SET_CONTENT',
+        cells: edit.sent.map(({ row, column, content }, index) => {
+          const cellBase = bases[index] ?? baseVersion;
+          return cellBase === baseVersion
+            ? { row, column, content }
+            : { row, column, content, baseVersion: cellBase };
+        }),
+      },
+    };
+  }
+
+  function forget(edit: QueuedEdit) {
+    frozen.delete(edit.operationId);
   }
 
   return {
     get size() {
       return waiting.length;
     },
-    add(cells, allOrNothing, operationId = crypto.randomUUID()) {
-      rememberWaiting([...waiting, { operationId, cells, allOrNothing, failures: 0 }]);
+    add(cells, allOrNothing, addressedAt, operationId = crypto.randomUUID()) {
+      rememberWaiting([
+        ...waiting,
+        {
+          operationId,
+          addressedAt,
+          sent: cells,
+          drawn: cells,
+          allOrNothing,
+          structure: null,
+          failures: 0,
+        },
+      ]);
+    },
+    addStructure(change, baseVersion, addressedAt, operationId = crypto.randomUUID()) {
+      rememberWaiting([
+        ...waiting,
+        {
+          operationId,
+          addressedAt,
+          sent: [],
+          drawn: [],
+          allOrNothing: true,
+          structure: { change, baseVersion },
+          failures: 0,
+        },
+      ]);
     },
     first: () => waiting[0],
     isWaiting: (operationId) => waiting.some((edit) => edit.operationId === operationId),
     requestOf(edit) {
-      const bases = edit.cells.map(baseVersionOf);
-      const baseVersion = mostCommon(bases);
-      return {
-        operationId: edit.operationId,
-        baseVersion,
-        ...(edit.allOrNothing && { allOrNothing: true }),
-        change: {
-          type: 'SET_CONTENT',
-          cells: edit.cells.map(({ row, column, content }, index) => {
-            const cellBase = bases[index] ?? baseVersion;
-            return cellBase === baseVersion
-              ? { row, column, content }
-              : { row, column, content, baseVersion: cellBase };
-          }),
-        },
-      };
+      const known = frozen.get(edit.operationId);
+      if (known) return known;
+      const request = freeze(edit);
+      frozen.set(edit.operationId, request);
+      return request;
     },
     settleFirst({ version, rejected }) {
       const [edit] = waiting;
       if (!edit) return [];
+      forget(edit);
       rememberWaiting(waiting.slice(1));
       const winners = new Map(rejected.map((cell) => [keyOf(cell.row, cell.column), cell]));
       const lost: LostCell[] = [];
-      for (const { row, column, content } of edit.cells) {
-        const key = keyOf(row, column);
-        const winner = winners.get(key);
+      edit.sent.forEach((sent, index) => {
+        const drawn = edit.drawn[index] ?? null;
+        const winner = winners.get(keyOf(sent.row, sent.column));
         if (winner) {
-          answered.set(key, { content: winner.content, version });
-          lost.push({ row, column, yourContent: content, changedBy: winner.changedBy });
-          continue;
+          const deleted = winner.reason === 'DELETED' || !drawn;
+          const shown = drawn ?? sent;
+          if (!deleted)
+            answered.set(keyOf(shown.row, shown.column), {
+              content: winner.content,
+              version,
+              isShiftedAlready: true,
+            });
+          lost.push({
+            row: shown.row,
+            column: shown.column,
+            yourContent: shown.content,
+            changedBy: winner.changedBy,
+            deleted,
+          });
+          return;
         }
-        if (rejected.length > 0 && edit.allOrNothing) continue;
-        answered.set(key, { content, version });
+        if ((rejected.length > 0 && edit.allOrNothing) || !drawn) return;
+        const key = keyOf(drawn.row, drawn.column);
+        answered.set(key, { content: drawn.content, version, isShiftedAlready: false });
         ownAcceptedAt.set(key, Math.max(ownAcceptedAt.get(key) ?? 0, version));
-      }
+      });
       return lost;
     },
     failFirst() {
@@ -128,7 +242,22 @@ export function createEditQueue(): EditQueue {
       return failed.failures;
     },
     dropFirst() {
+      const [edit] = waiting;
+      if (edit) forget(edit);
       rememberWaiting(waiting.slice(1));
+    },
+    shift(change) {
+      answered = shiftedKeys(answered, change, (edit) =>
+        edit.isShiftedAlready
+          ? edit
+          : { ...edit, content: followStructureChange(edit.content, change) },
+      );
+      ownAcceptedAt = shiftedKeys(ownAcceptedAt, change);
+    },
+    redraw() {
+      rememberWaiting(
+        waiting.map((edit) => ({ ...edit, drawn: drawnFor(edit.sent, edit.addressedAt) })),
+      );
     },
     drawnContentAt: (key) => latestWaiting.get(key)?.content ?? answered.get(key)?.content,
     answeredVersionAt: (key) => answered.get(key)?.version ?? 0,
@@ -141,6 +270,6 @@ export function createEditQueue(): EditQueue {
       }
     },
     drawnKeys: () => new Set([...latestWaiting.keys(), ...answered.keys()]),
-    waitingRows: () => waiting.flatMap(({ cells }) => cells.map(({ row }) => row)),
+    waitingRows: () => waiting.flatMap((edit) => drawnCellsOf(edit).map(({ row }) => row)),
   };
 }

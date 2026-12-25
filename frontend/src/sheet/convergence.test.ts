@@ -69,6 +69,10 @@ function connectClient(name: string, server: TestSheetServer, random: () => numb
     },
     live,
     onConflict: () => client.reportedConflicts++,
+    onStructureRefused: ({ refusal, change, addressedAt, version }) => {
+      if (refusal.code !== 'CHANGED_MEANWHILE' || random() < 0.2) return;
+      sheet.changeStructure(change, { baseVersion: version, addressedAt });
+    },
     calculation: createCalculation(),
     retryDelayMs: 1,
   });
@@ -153,6 +157,16 @@ function randomMove(client: Client, random: () => number) {
   write(client, movedCells(source, to, filledCellsOf(client.sheet)), true);
 }
 
+function randomStructureChange(client: Client, random: () => number) {
+  const roll = random();
+  const count = 1 + Math.floor(random() * 2);
+  const at = Math.floor(random() * 6);
+  if (roll < 0.25) client.sheet.changeStructure({ type: 'INSERT_ROWS', at, count });
+  else if (roll < 0.5) client.sheet.changeStructure({ type: 'DELETE_ROWS', at, count });
+  else if (roll < 0.75) client.sheet.changeStructure({ type: 'INSERT_COLUMNS', at, count });
+  else client.sheet.changeStructure({ type: 'DELETE_COLUMNS', at, count });
+}
+
 function expectedValues(server: TestSheetServer) {
   const calculator = new SheetCalculator();
   calculator.update(server.cells());
@@ -168,6 +182,10 @@ it(`brings three clients to the server's sheet (seed ${SEED})`, async () => {
     reconnect(client, server);
   }
   const [olena, taras, iryna] = clients as [Client, Client, Client];
+  olena.sheet.changeStructure({ type: 'INSERT_ROWS', at: 1, count: 1 });
+  taras.sheet.changeStructure({ type: 'DELETE_COLUMNS', at: 2, count: 1 });
+  iryna.sheet.changeStructure({ type: 'INSERT_COLUMNS', at: 0, count: 2 });
+  olena.sheet.changeStructure({ type: 'DELETE_ROWS', at: 3, count: 1 });
 
   for (let step = 0; step < RANDOM_STEPS; step++) {
     const client = clients[Math.floor(random() * clients.length)]!;
@@ -176,6 +194,7 @@ it(`brings three clients to the server's sheet (seed ${SEED})`, async () => {
     else if (choice < 0.16 && !client.online) reconnect(client, server);
     else if (choice < 0.28) randomRangeEdit(client, random);
     else if (choice < 0.4) randomMove(client, random);
+    else if (choice < 0.52) randomStructureChange(client, random);
     else randomEdit(client, random);
     await pause(Math.floor(random() * 3));
   }
@@ -190,6 +209,7 @@ it(`brings three clients to the server's sheet (seed ${SEED})`, async () => {
       `${edit}`,
       editor.sheet.versionSeenAt(10 + edit, edit % 26),
     );
+    if (edit % 30 === 0) editor.sheet.changeStructure({ type: 'INSERT_ROWS', at: 0, count: 1 });
     if (edit % 20 === 0) await pause(1);
   }
   await vi.waitFor(() => expect(server.version - iryna.sheet.getVersion()).toBeGreaterThan(200), {
@@ -234,4 +254,12 @@ it(`brings three clients to the server's sheet (seed ${SEED})`, async () => {
     expect(client.reportedConflicts).toBe(client.rejectedOperations.size);
   }
   expect(server.rowCount).toBeGreaterThan(1000);
+  const structureChanges = server.fetchMissed(0).structureChanges.map(({ change }) => change.type);
+  expect([...new Set(structureChanges)].sort()).toEqual([
+    'DELETE_COLUMNS',
+    'DELETE_ROWS',
+    'INSERT_COLUMNS',
+    'INSERT_ROWS',
+  ]);
+  expect(structureChanges.length).toBeGreaterThan(10);
 }, 60_000);

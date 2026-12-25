@@ -81,11 +81,12 @@ export function EditorPage() {
           });
     const restored: Conflict = {
       ...conflict,
-      cells: cells.map(({ row, column, yourContent, refusedAt }) => ({
+      cells: cells.map(({ row, column, yourContent, refusedAt, deleted }) => ({
         row,
         column,
         yourContent,
         refusedAt,
+        deleted,
       })),
     };
     showToast(

@@ -67,13 +67,11 @@ export const missedOperationsQuerySchema = z.strictObject({
 
 export const missedOperationsSchema = z.strictObject({
   version: versionSchema,
-  operations: z.array(acceptedOperationSchema).max(MISSED_OPERATIONS_MAX),
-  structureChanges: z.array(savedStructureChangeSchema).optional(),
+  operations: z.array(loggedOperationSchema).max(MISSED_OPERATIONS_MAX),
+  structureChanges: z.array(savedStructureChangeSchema),
 });
 
-export const missedLogSchema = missedOperationsSchema.extend({
-  operations: z.array(loggedOperationSchema).max(MISSED_OPERATIONS_MAX),
-});
+export const missedLogSchema = missedOperationsSchema;
 
 export const sheetContentSchema = z.strictObject({
   id: z.uuid(),

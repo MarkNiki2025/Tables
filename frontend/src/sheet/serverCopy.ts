@@ -1,6 +1,13 @@
-import type { AcceptedOperation, SheetContent } from '@gridly/shared/contracts';
-import { grownRowCount } from '@gridly/shared/document';
-import { keyOf } from './cellKey';
+import type {
+  LoggedOperation,
+  SavedStructureChange,
+  SheetChange,
+  SheetContent,
+  StructureChange,
+} from '@gridly/shared/contracts';
+import { grownRowCount, positionAfter, rowCountAfter } from '@gridly/shared/document';
+import { followStructureChange } from '@gridly/shared/formula';
+import { addressOf, keyOf } from './cellKey';
 
 export type Arrival = 'applied' | 'old' | 'ahead';
 
@@ -10,18 +17,23 @@ export interface ServerCopy {
   contentAt: (key: string) => string | undefined;
   keys: () => IterableIterator<string>;
   reset: (sheet: SheetContent, changed: Set<string>) => void;
-  receive: (operation: AcceptedOperation, changed: Set<string>) => Arrival;
+  receive: (operation: LoggedOperation, changed: Set<string>) => Arrival;
   isAhead: () => boolean;
+  rememberStructureChanges: (changes: SavedStructureChange[]) => void;
+  structureChangesAfter: (version: number) => SavedStructureChange[];
 }
 
-export function createServerCopy(): ServerCopy {
+export function createServerCopy(
+  onStructureChange: (saved: SavedStructureChange) => void = () => {},
+): ServerCopy {
   let version = 0;
   let rowCount = 0;
   let contents = new Map<string, string>();
-  const waiting = new Map<number, AcceptedOperation>();
+  const waiting = new Map<number, LoggedOperation>();
+  const structureChanges = new Map<number, StructureChange>();
 
-  function apply(operation: AcceptedOperation, changed: Set<string>) {
-    for (const { row, column, content } of operation.change.cells) {
+  function setContents(change: SheetChange, changed: Set<string>) {
+    for (const { row, column, content } of change.cells) {
       const key = keyOf(row, column);
       if (content === '') contents.delete(key);
       else contents.set(key, content);
@@ -29,9 +41,32 @@ export function createServerCopy(): ServerCopy {
     }
     rowCount = grownRowCount(
       rowCount,
-      operation.change.cells.map(({ row }) => row),
+      change.cells.map(({ row }) => row),
     );
-    version = operation.version;
+  }
+
+  function shiftContents(change: StructureChange, changed: Set<string>) {
+    const shifted = new Map<string, string>();
+    for (const [key, content] of contents) {
+      changed.add(key);
+      const moved = positionAfter(change, addressOf(key));
+      if (!moved) continue;
+      const movedKey = keyOf(moved.row, moved.column);
+      shifted.set(movedKey, followStructureChange(content, change));
+      changed.add(movedKey);
+    }
+    contents = shifted;
+    rowCount = rowCountAfter(change, rowCount);
+  }
+
+  function apply({ version: operationVersion, change }: LoggedOperation, changed: Set<string>) {
+    if (change.type === 'SET_CONTENT') setContents(change, changed);
+    else {
+      shiftContents(change, changed);
+      structureChanges.set(operationVersion, change);
+    }
+    version = operationVersion;
+    if (change.type !== 'SET_CONTENT') onStructureChange({ version: operationVersion, change });
   }
 
   function applyWaiting(changed: Set<string>) {
@@ -71,5 +106,15 @@ export function createServerCopy(): ServerCopy {
       return 'applied';
     },
     isAhead: () => waiting.size > 0,
+    rememberStructureChanges(changes) {
+      for (const { version: changeVersion, change } of changes) {
+        structureChanges.set(changeVersion, change);
+      }
+    },
+    structureChangesAfter: (after) =>
+      [...structureChanges]
+        .filter(([changeVersion]) => changeVersion > after && changeVersion <= version)
+        .sort(([one], [other]) => one - other)
+        .map(([changeVersion, change]) => ({ version: changeVersion, change })),
   };
 }

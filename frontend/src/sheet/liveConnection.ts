@@ -1,11 +1,11 @@
 import {
-  acceptedOperationSchema,
+  loggedOperationSchema,
   errorResponseSchema,
   joinAnswerSchema,
   presenceSchema,
   REALTIME_PATH,
   sheetClosedSchema,
-  type AcceptedOperation,
+  type LoggedOperation,
   type ClientToServerEvents,
   type Participant,
   type Selection,
@@ -17,7 +17,7 @@ import { createPacedSelection } from './pacedSelection';
 export interface LiveEvents {
   joined: (version: number, participantId: string) => void;
   presence: (participants: Participant[]) => void;
-  operation: (operation: AcceptedOperation) => void;
+  operation: (operation: LoggedOperation) => void;
   lost: () => void;
   closed: () => void;
 }
@@ -118,7 +118,7 @@ export function createLiveConnection({
 
     opened.on('connect', () => join(events, opened));
     opened.on('operation', (operation) => {
-      const parsed = acceptedOperationSchema.safeParse(operation);
+      const parsed = loggedOperationSchema.safeParse(operation);
       if (parsed.success) events.operation(parsed.data);
     });
     opened.on('presence', (participants) => {

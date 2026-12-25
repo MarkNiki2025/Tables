@@ -1,9 +1,9 @@
 import { CHANGED_CELLS_MAX } from '@gridly/shared/document';
 import type {
-  AcceptedOperation,
+  LoggedOperation,
   MissedOperations,
   SheetContent,
-  OperationRequest,
+  SheetRequest,
   OperationResult,
 } from '@gridly/shared/contracts';
 import { describe, expect, it, vi } from 'vitest';
@@ -11,9 +11,14 @@ import { ApiError } from '@entities/http';
 import { createFakeLive, OWN_PARTICIPANT_ID } from '@/testLive';
 import { createTestSheetServer, type TestSheetServer } from '@/testSheetServer';
 import { createCalculation, type Calculation } from './calculation';
-import { createOpenSheet, INTERNAL_ERROR_RETRIES, type Conflict } from './openSheet';
+import {
+  createOpenSheet,
+  INTERNAL_ERROR_RETRIES,
+  type Conflict,
+  type StructureRefused,
+} from './openSheet';
 
-type Send = (operation: OperationRequest) => Promise<OperationResult>;
+type Send = (operation: SheetRequest) => Promise<OperationResult>;
 
 interface OpenOptions {
   calculation?: Calculation;
@@ -49,7 +54,8 @@ async function openSheet({
   const live = createFakeLive();
   const answers = holdable();
   const conflicts: Conflict[] = [];
-  const pushed: AcceptedOperation[] = [];
+  const structureRefusals: StructureRefused[] = [];
+  const pushed: LoggedOperation[] = [];
   server.onAccepted((operation) => pushed.push(operation));
   const sheet = createOpenSheet({
     load: () => Promise.resolve(server.load(role)),
@@ -62,6 +68,7 @@ async function openSheet({
     fetchMissed: fetchMissed?.(server) ?? ((after) => Promise.resolve(server.fetchMissed(after))),
     live,
     onConflict: (conflict) => conflicts.push(conflict),
+    onStructureRefused: (refused) => structureRefusals.push(refused),
     calculation,
     retryDelayMs: 0,
   });
@@ -73,6 +80,7 @@ async function openSheet({
     sheet,
     live,
     conflicts,
+    structureRefusals,
     answers,
     pushAll: () => {
       for (const operation of pushed.splice(0)) live.push(operation);
@@ -107,7 +115,13 @@ describe('conflicts', () => {
     expect(conflicts).toEqual([
       {
         cells: [
-          { row: 0, column: 1, yourContent: 'mine B1', refusedAt: expect.any(Number) as number },
+          {
+            row: 0,
+            column: 1,
+            yourContent: 'mine B1',
+            refusedAt: expect.any(Number) as number,
+            deleted: false,
+          },
         ],
         changedBy: ['Taras'],
         moved: false,
@@ -212,6 +226,7 @@ describe('conflicts', () => {
             column: 0,
             yourContent: 'typed meanwhile',
             refusedAt: expect.any(Number) as number,
+            deleted: false,
           },
         ],
         changedBy: ['Taras'],
@@ -286,7 +301,15 @@ describe('conflicts', () => {
 
     expect(server.contentOf(0, 0)).toBe('third');
     expect(conflicts.at(-1)).toEqual({
-      cells: [{ row: 0, column: 0, yourContent: 'mine', refusedAt: expect.any(Number) as number }],
+      cells: [
+        {
+          row: 0,
+          column: 0,
+          yourContent: 'mine',
+          refusedAt: expect.any(Number) as number,
+          deleted: false,
+        },
+      ],
       changedBy: ['Iryna'],
       moved: false,
       operationId: expect.any(String) as string,
@@ -321,7 +344,7 @@ describe('live changes', () => {
         return answer;
       },
     });
-    const pushed: AcceptedOperation[] = [];
+    const pushed: LoggedOperation[] = [];
     server.onAccepted((operation) => pushed.push(operation));
     server.editBy('Taras', { row: 0, column: 0, content: 'old' });
     live.push(pushed.shift()!);
@@ -349,7 +372,7 @@ describe('live changes', () => {
 
   it('applies an operation that arrives early only after fetching the ones before it', async () => {
     const { server, sheet, live } = await openSheet();
-    const pushed: AcceptedOperation[] = [];
+    const pushed: LoggedOperation[] = [];
     server.onAccepted((operation) => pushed.push(operation));
     server.editBy('Taras', { row: 0, column: 0, content: '1' });
     server.editBy('Taras', { row: 0, column: 0, content: '2' });
@@ -364,7 +387,7 @@ describe('live changes', () => {
 
   it('applies two operations that arrive in swapped order in their own order', async () => {
     const { server, sheet, live } = await openSheet();
-    const pushed: AcceptedOperation[] = [];
+    const pushed: LoggedOperation[] = [];
     server.onAccepted((operation) => pushed.push(operation));
     server.editBy('Taras', { row: 0, column: 0, content: 'first' });
     server.editBy('Iryna', { row: 0, column: 0, content: 'second' });
@@ -378,7 +401,7 @@ describe('live changes', () => {
 
   it('ignores the echo of an own operation that was already applied from the answer', async () => {
     const { server, sheet, live, sendAll } = await openSheet();
-    const pushed: AcceptedOperation[] = [];
+    const pushed: LoggedOperation[] = [];
     server.onAccepted((operation) => pushed.push(operation));
     sheet.edit(0, 0, 'mine', 0);
     await sendAll();
@@ -679,7 +702,15 @@ describe('edits of many cells', () => {
     expect(server.version).toBe(2);
     expect(conflicts).toEqual([
       {
-        cells: [{ row: 0, column: 1, yourContent: 'b', refusedAt: expect.any(Number) as number }],
+        cells: [
+          {
+            row: 0,
+            column: 1,
+            yourContent: 'b',
+            refusedAt: expect.any(Number) as number,
+            deleted: false,
+          },
+        ],
         changedBy: ['Taras'],
         moved: false,
         operationId: expect.any(String) as string,
@@ -697,12 +728,13 @@ describe('edits of many cells', () => {
   it('tells whether an operation still waits for its answer', async () => {
     const { sheet, sendAll } = await openSheet();
 
-    sheet.editCells([row0(0, '7')], true, 'move-1');
-    expect(sheet.isWaiting('move-1')).toBe(true);
-    expect(sheet.isWaiting('move-2')).toBe(false);
+    const move = crypto.randomUUID();
+    sheet.editCells([row0(0, '7')], true, move);
+    expect(sheet.isWaiting(move)).toBe(true);
+    expect(sheet.isWaiting(crypto.randomUUID())).toBe(false);
     await sendAll();
 
-    expect(sheet.isWaiting('move-1')).toBe(false);
+    expect(sheet.isWaiting(move)).toBe(false);
   });
 
   it('changes nothing when a cell of a move was changed by someone else', async () => {
@@ -733,7 +765,15 @@ describe('edits of many cells', () => {
     expect(server.version).toBe(seen + 1);
     expect(conflicts).toEqual([
       {
-        cells: [{ row: 4, column: 2, yourContent: '7', refusedAt: expect.any(Number) as number }],
+        cells: [
+          {
+            row: 4,
+            column: 2,
+            yourContent: '7',
+            refusedAt: expect.any(Number) as number,
+            deleted: false,
+          },
+        ],
         changedBy: ['Taras'],
         moved: true,
         operationId: expect.any(String) as string,
@@ -761,7 +801,7 @@ describe('edits of many cells', () => {
   });
 
   it('sends a range as one operation with a base version per cell only where it differs', async () => {
-    const requests: OperationRequest[] = [];
+    const requests: SheetRequest[] = [];
     const { sheet, sendAll } = await openSheet({
       send: (sheetServer) => (operation) => {
         requests.push(operation);
@@ -824,6 +864,209 @@ describe('edits of many cells', () => {
     }));
 
     expect(sheet.editCells(cells)).toBe('REQUEST_TOO_LARGE');
+    expect(sheet.getView().pending).toBe(0);
+  });
+});
+
+describe('inserted and deleted rows', () => {
+  const insertRows = (at: number, count = 1) => ({ type: 'INSERT_ROWS' as const, at, count });
+  const deleteRows = (at: number, count = 1) => ({ type: 'DELETE_ROWS' as const, at, count });
+
+  it('moves a waiting edit down with a row someone inserted above it', async () => {
+    const { server, sheet, sendAll, pushAll } = await openSheet();
+    sheet.edit(4, 0, 'mine');
+    server.changeStructureBy('Taras', insertRows(1));
+    pushAll();
+
+    expect(sheet.getCell(5, 0)).toBe('mine');
+    expect(sheet.getCell(4, 0)).toBe('');
+    await sendAll();
+
+    expect(server.cells()).toEqual([{ row: 5, column: 0, content: 'mine' }]);
+    expect(sheet.getCell(5, 0)).toBe('mine');
+    expect(sheet.getCell(4, 0)).toBe('');
+  });
+
+  it('reports a waiting edit whose row someone deleted, with its text and no restore', async () => {
+    const { server, sheet, conflicts, sendAll, pushAll } = await openSheet();
+    sheet.edit(4, 0, 'mine');
+    server.changeStructureBy('Taras', deleteRows(4));
+    pushAll();
+
+    expect(sheet.getCell(4, 0)).toBe('');
+    await sendAll();
+
+    expect(server.cells()).toEqual([]);
+    expect(conflicts).toEqual([
+      {
+        cells: [
+          {
+            row: 4,
+            column: 0,
+            yourContent: 'mine',
+            refusedAt: expect.any(Number) as number,
+            deleted: true,
+          },
+        ],
+        changedBy: ['Taras'],
+        moved: false,
+        operationId: expect.any(String) as string,
+      },
+    ]);
+    expect(sheet.restore(conflicts[0]!)).toBeNull();
+    expect(sheet.getView().pending).toBe(0);
+  });
+
+  it('rewrites formulas and keeps the computed values while the worker recalculates', async () => {
+    const server = createTestSheetServer();
+    server.editBy('Taras', { row: 0, column: 0, content: '5' });
+    server.editBy('Taras', { row: 0, column: 1, content: '=A1*2' });
+    const { sheet, pushAll } = await openSheet({ server });
+    await vi.waitFor(() => expect(sheet.getValue(0, 1)).toBe(10));
+    const seen = [sheet.getValue(1, 1)];
+    sheet.subscribe(() => {
+      const value = sheet.getValue(1, 1);
+      if (seen.at(-1) !== value) seen.push(value);
+    });
+
+    server.changeStructureBy('Taras', insertRows(0));
+    pushAll();
+
+    expect(sheet.getCell(1, 1)).toBe('=A2*2');
+    expect(sheet.getValue(1, 1)).toBe(10);
+    expect(sheet.getValue(0, 1)).toBeUndefined();
+    sheet.edit(1, 0, '7');
+    await vi.waitFor(() => expect(sheet.getValue(1, 1)).toBe(14));
+    expect(seen).toEqual([undefined, 10, 14]);
+  });
+
+  it('repeats a request whose answer was lost unchanged after someone inserted a row', async () => {
+    const requests: SheetRequest[] = [];
+    let loseAnswer = true;
+    const { server, sheet, pushAll } = await openSheet({
+      send: (sheetServer) => (operation) => {
+        requests.push(operation);
+        const answer = sheetServer.apply(operation, 'Olena');
+        if (!loseAnswer) return Promise.resolve(answer);
+        loseAnswer = false;
+        sheetServer.changeStructureBy('Taras', insertRows(0));
+        return Promise.reject(new TypeError('Failed to fetch'));
+      },
+    });
+
+    sheet.edit(2, 0, 'mine');
+    await vi.waitFor(() => expect(sheet.getView().pending).toBe(0));
+    pushAll();
+
+    expect(requests).toHaveLength(2);
+    expect(requests[1]).toEqual(requests[0]);
+    expect(server.cells()).toEqual([{ row: 3, column: 0, content: 'mine' }]);
+    expect(sheet.getCell(3, 0)).toBe('mine');
+    expect(sheet.getCell(2, 0)).toBe('');
+  });
+
+  it('reloads after a long absence and draws its waiting edit where the server will put it', async () => {
+    const { server, sheet, live, answers } = await openSheet({
+      fetchMissed: (sheetServer) => (after) =>
+        Promise.resolve({ ...sheetServer.fetchMissed(after), operations: [] }),
+    });
+    sheet.edit(4, 0, 'mine');
+    server.changeStructureBy('Taras', insertRows(0, 2));
+    server.editBy('Taras', { row: 0, column: 0, content: 'top' });
+
+    live.join(server.version);
+    await vi.waitFor(() => expect(sheet.getCell(0, 0)).toBe('top'));
+
+    expect(sheet.getCell(6, 0)).toBe('mine');
+    expect(sheet.getCell(4, 0)).toBe('');
+    answers.release();
+    await vi.waitFor(() => expect(sheet.getView().pending).toBe(0));
+    expect(server.contentOf(6, 0)).toBe('mine');
+    expect(sheet.getCell(6, 0)).toBe('mine');
+  });
+
+  it('learns the rows inserted between the missed list and the reloaded sheet', async () => {
+    let insertedDuringReload = false;
+    const { server, sheet, live, answers } = await openSheet({
+      fetchMissed: (sheetServer) => (after) => {
+        const missed = { ...sheetServer.fetchMissed(after), operations: [] };
+        if (!insertedDuringReload) {
+          insertedDuringReload = true;
+          sheetServer.changeStructureBy('Taras', insertRows(0, 3));
+        }
+        return Promise.resolve(missed);
+      },
+    });
+    sheet.edit(4, 0, 'mine');
+    server.changeStructureBy('Taras', insertRows(0, 2));
+
+    live.join(server.version);
+    await vi.waitFor(() => expect(sheet.getVersion()).toBe(2));
+
+    expect(sheet.getCell(9, 0)).toBe('mine');
+    answers.release();
+    await vi.waitFor(() => expect(sheet.getView().pending).toBe(0));
+    expect(server.cells()).toEqual([{ row: 9, column: 0, content: 'mine' }]);
+    expect(sheet.getCell(9, 0)).toBe('mine');
+    expect(sheet.getCell(6, 0)).toBe('');
+  });
+
+  it('remembers its own edits at their new address, so restore skips them there', async () => {
+    const { server, sheet, sendAll, pushAll } = await openSheet();
+    sheet.edit(4, 0, 'mine');
+    await sendAll();
+
+    server.changeStructureBy('Taras', insertRows(0));
+    pushAll();
+
+    expect(sheet.editedSince(5, 0, 0)).toBe(true);
+    expect(sheet.editedSince(4, 0, 0)).toBe(false);
+  });
+
+  it('waits behind earlier edits and draws its own insert only after the server accepts it', async () => {
+    const { server, sheet, answers } = await openSheet();
+    sheet.edit(0, 0, 'first');
+
+    expect(sheet.changeStructure(insertRows(0))).toBe(true);
+    expect(sheet.getView().pending).toBe(2);
+    expect(sheet.getCell(0, 0)).toBe('first');
+    answers.release();
+
+    await vi.waitFor(() => expect(sheet.getCell(1, 0)).toBe('first'));
+    expect(sheet.getCell(0, 0)).toBe('');
+    expect(server.cells()).toEqual([{ row: 1, column: 0, content: 'first' }]);
+    expect(sheet.getView().header?.rowCount).toBe(1001);
+  });
+
+  it('reports a delete refused for an unseen change and deletes it when asked again', async () => {
+    const { server, sheet, structureRefusals, sendAll, pushAll } = await openSheet();
+    server.editBy('Taras', { row: 4, column: 0, content: 'his' });
+
+    sheet.changeStructure(deleteRows(4));
+    await sendAll();
+
+    expect(structureRefusals).toEqual([
+      {
+        refusal: { code: 'CHANGED_MEANWHILE', changedBy: ['Taras'] },
+        change: deleteRows(4),
+        addressedAt: 0,
+        version: 1,
+      },
+    ]);
+    const [{ change, addressedAt, version }] = structureRefusals as [StructureRefused];
+    pushAll();
+    sheet.changeStructure(change, { baseVersion: version, addressedAt });
+    await sendAll();
+
+    await vi.waitFor(() => expect(sheet.getVersion()).toBe(2));
+    expect(server.cells()).toEqual([]);
+    expect(sheet.getCell(4, 0)).toBe('');
+  });
+
+  it('lets a viewer change no rows', async () => {
+    const { sheet } = await openSheet({ role: 'VIEWER' });
+
+    expect(sheet.changeStructure(insertRows(0))).toBe(false);
     expect(sheet.getView().pending).toBe(0);
   });
 });
