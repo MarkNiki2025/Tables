@@ -30,10 +30,10 @@ export function createServerCopy(
   let rowCount = 0;
   let contents = new Map<string, string>();
   const waiting = new Map<number, LoggedOperation>();
-  const structureChanges = new Map<number, StructureChange>();
+  const structureChanges = new Map<number, SavedStructureChange['change']>();
 
-  function setContents(change: SheetChange, changed: Set<string>) {
-    for (const { row, column, content } of change.cells) {
+  function setContents(cells: SheetChange['cells'], changed: Set<string>) {
+    for (const { row, column, content } of cells) {
       const key = keyOf(row, column);
       if (content === '') contents.delete(key);
       else contents.set(key, content);
@@ -41,7 +41,7 @@ export function createServerCopy(
     }
     rowCount = grownRowCount(
       rowCount,
-      change.cells.map(({ row }) => row),
+      cells.map(({ row }) => row),
     );
   }
 
@@ -60,17 +60,19 @@ export function createServerCopy(
   }
 
   function apply({ version: operationVersion, change }: LoggedOperation, changed: Set<string>) {
-    if (change.type === 'SET_CONTENT') setContents(change, changed);
-    else {
+    version = operationVersion;
+    if (change.type === 'SET_CONTENT') setContents(change.cells, changed);
+    else if (change.type !== 'RESTORE') {
       shiftContents(change, changed);
       structureChanges.set(operationVersion, change);
+      onStructureChange({ version: operationVersion, change });
+      if ('cells' in change && change.cells) setContents(change.cells, changed);
     }
-    version = operationVersion;
-    if (change.type !== 'SET_CONTENT') onStructureChange({ version: operationVersion, change });
   }
 
   function applyWaiting(changed: Set<string>) {
     for (let next = waiting.get(version + 1); next; next = waiting.get(version + 1)) {
+      if (next.change.type === 'RESTORE') break;
       waiting.delete(next.version);
       apply(next, changed);
     }
@@ -101,9 +103,8 @@ export function createServerCopy(
     receive(operation, changed) {
       if (operation.version <= version) return 'old';
       waiting.set(operation.version, operation);
-      if (operation.version > version + 1) return 'ahead';
       applyWaiting(changed);
-      return 'applied';
+      return version < operation.version ? 'ahead' : 'applied';
     },
     isAhead: () => waiting.size > 0,
     rememberStructureChanges(changes) {

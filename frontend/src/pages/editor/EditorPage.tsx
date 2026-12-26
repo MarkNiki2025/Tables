@@ -1,15 +1,19 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { History } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { Button } from '@components/Button';
 import { useDismissToast, useToast } from '@components/Toast';
-import type { StructureChange } from '@gridly/shared/contracts';
+import type { SavedStructureChange, VersionEntry } from '@gridly/shared/contracts';
+import { HistoryPanel } from '@features/history/components/HistoryPanel';
+import { RestoreDialog } from '@features/history/components/RestoreDialog';
 import { axisOf, CHANGED_CELLS_MAX, positionAfter } from '@gridly/shared/document';
 import { cellAddress } from '@/sheet/cell/address';
 import type { Conflict, StructureRefused } from '@/sheet/store/openSheet';
 import { FormulaBar } from './components/FormulaBar';
 import { PeopleInSheet } from './components/PeopleInSheet';
 import { SheetGrid } from './components/SheetGrid';
+import { VersionPreview } from './components/VersionPreview';
 import { linesLabel } from './components/StructureMenu';
 import { useBrowserOnline } from './hooks/useBrowserOnline';
 import { useDelayedFlag } from './hooks/useDelayedFlag';
@@ -74,24 +78,36 @@ export function EditorPage() {
     const author = [...new Set(cells.flatMap(({ changedBy }) => changedBy))].join(', ');
     const addresses = cells.map(({ row, column }) => cellAddress(row, column));
     const allDeleted = cells.every(({ deleted }) => deleted);
+    const allRestored = cells.every(({ restored }) => restored);
     const shownAddresses =
       addresses.slice(0, SHOWN_ADDRESSES).join(', ') +
       (addresses.length > SHOWN_ADDRESSES ? '…' : '');
-    const message = allDeleted
-      ? cells.length === 1
+    const restoredMessage =
+      cells.length === 1
+        ? t('editor.conflictRestored', { address: addresses[0] })
+        : t('editor.conflictManyRestored', { count: cells.length, cells: shownAddresses });
+    const deletedMessage =
+      cells.length === 1
         ? t('editor.conflictDeleted', { address: addresses[0] })
-        : t('editor.conflictManyDeleted', { count: cells.length, cells: shownAddresses })
-      : cells.length === 1
+        : t('editor.conflictManyDeleted', { count: cells.length, cells: shownAddresses });
+    const overwrittenMessage =
+      cells.length === 1
         ? t('editor.conflict', { author, address: addresses[0] })
         : t('editor.conflictMany', { author, count: cells.length, cells: shownAddresses });
+    const message = allRestored
+      ? restoredMessage
+      : allDeleted
+        ? deletedMessage
+        : overwrittenMessage;
     const restored: Conflict = {
       ...conflict,
-      cells: cells.map(({ row, column, yourContent, refusedAt, deleted }) => ({
+      cells: cells.map(({ row, column, yourContent, refusedAt, deleted, restored }) => ({
         row,
         column,
         yourContent,
         refusedAt,
         deleted,
+        ...(restored && { restored }),
       })),
     };
     const restoring = allDeleted
@@ -111,11 +127,15 @@ export function EditorPage() {
     });
   }
 
-  function followRefusedCells(change: StructureChange) {
+  function followRefusedCells(change: SavedStructureChange['change']) {
     const refused = refusedCells.current;
     if (refused.size === 0) return;
     const followed = new Map<string, RefusedCell>();
     for (const [key, cell] of refused) {
+      if (change.type === 'RESTORE') {
+        followed.set(key, { ...cell, deleted: true, restored: true });
+        continue;
+      }
       const moved = cell.deleted ? null : positionAfter(change, cell);
       if (moved) followed.set(`${moved.row}:${moved.column}`, { ...cell, ...moved });
       else followed.set(key, { ...cell, deleted: true });
@@ -148,6 +168,10 @@ export function EditorPage() {
         undefined,
         backToGrid,
       );
+      return;
+    }
+    if (refusal.code === 'UNDO_TOO_LARGE') {
+      showToast(t('editor.structure.undoTooLarge'), undefined, backToGrid);
       return;
     }
     const shown = retry?.change ?? change;
@@ -211,6 +235,10 @@ export function EditorPage() {
   useEffect(() => sheet.subscribe(forgetChangedRefusedCells));
   useEffect(() => sheet.onStructureChange(({ change }) => followRefusedCells(change)));
   const browserOnline = useBrowserOnline();
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [preview, setPreview] = useState<VersionEntry | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const closePreview = useCallback(() => setPreview(null), []);
   const slowSave = useDelayedFlag(view.pending > 0, SAVING_NOTICE_DELAY_MS);
   const liveDown = useDelayedFlag(view.liveDown, LIVE_DOWN_NOTICE_DELAY_MS);
 
@@ -241,6 +269,16 @@ export function EditorPage() {
     );
   }
 
+  const offline = view.offline || view.liveDown || !browserOnline;
+  const canRestore = header.role !== 'VIEWER';
+
+  const restore = () => {
+    if (!preview) return;
+    sheet.restoreVersion(preview.version);
+    setConfirming(false);
+    setPreview(null);
+  };
+
   const saving = view.offline ? t('editor.offline') : slowSave ? t('editor.saving') : '';
 
   return (
@@ -257,18 +295,60 @@ export function EditorPage() {
         <span className="rounded-full border border-control-line px-2.5 py-0.5 text-sm">
           {t(`roles.${header.role}`)}
         </span>
+        <Button aria-expanded={historyOpen} onClick={() => setHistoryOpen((open) => !open)}>
+          <History aria-hidden="true" className="size-5" />
+          {t('history.open')}
+        </Button>
       </div>
       <PeopleInSheet presence={sheet.presence} />
       {liveDown && <p role="status">{t('editor.liveDown')}</p>}
       {view.error && <p role="alert">{t(`errors.${view.error}`)}</p>}
       {view.calculationStopped && <p role="alert">{t('editor.calculationStopped')}</p>}
-      <FormulaBar grid={grid} />
-      <SheetGrid
-        grid={grid}
-        rowCount={header.rowCount}
-        label={header.name}
-        offline={view.offline || view.liveDown || !browserOnline}
-      />
+      <div className="flex min-w-0 flex-col gap-3 md:flex-row md:items-start">
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          {preview ? (
+            <VersionPreview
+              key={preview.version}
+              sheetId={id}
+              entry={preview}
+              canRestore={canRestore}
+              restoreDisabled={offline || preview.version === sheet.getVersion()}
+              onRestore={() => setConfirming(true)}
+              onClose={closePreview}
+            />
+          ) : (
+            <>
+              <FormulaBar grid={grid} />
+              <SheetGrid
+                grid={grid}
+                rowCount={header.rowCount}
+                label={header.name}
+                offline={offline}
+              />
+            </>
+          )}
+        </div>
+        {historyOpen && (
+          <HistoryPanel
+            sheetId={id}
+            sheet={sheet}
+            shown={preview?.version ?? null}
+            onSelect={setPreview}
+            onClose={() => {
+              setHistoryOpen(false);
+              setPreview(null);
+            }}
+          />
+        )}
+      </div>
+      {preview && confirming && (
+        <RestoreDialog
+          version={preview.version}
+          current={sheet.getVersion() + 1}
+          onConfirm={restore}
+          onClose={() => setConfirming(false)}
+        />
+      )}
     </main>
   );
 }

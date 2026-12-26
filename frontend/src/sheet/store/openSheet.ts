@@ -61,6 +61,7 @@ export interface Conflict {
     yourContent: string;
     refusedAt: number;
     deleted: boolean;
+    restored?: boolean;
   }[];
   changedBy: string[];
   moved: boolean;
@@ -121,6 +122,7 @@ export interface OpenSheet {
   contentKeys: () => Iterable<string>;
   restore: (conflict: Conflict) => EditRefusal | null;
   changeStructure: (change: StructureChange, seen?: StructureSeen) => boolean;
+  restoreVersion: (version: number) => boolean;
   onStructureChange: (listener: (saved: SavedStructureChange) => void) => () => void;
   editedSince: (row: number, column: number, ownEdit: number) => boolean;
   isWaiting: (operationId: string) => boolean;
@@ -170,12 +172,13 @@ function conflictOf(
   return {
     moved: allOrNothing,
     operationId,
-    cells: lost.map(({ row, column, yourContent, deleted }) => ({
+    cells: lost.map(({ row, column, yourContent, deleted, restored }) => ({
       row,
       column,
       yourContent,
       refusedAt,
       deleted,
+      ...(restored && { restored }),
     })),
     changedBy: [...new Set(lost.flatMap(({ changedBy }) => (changedBy ? [changedBy] : [])))],
   };
@@ -209,7 +212,7 @@ export function createOpenSheet({
   const server = createServerCopy((saved) => {
     shiftOwnState(saved);
     edits.redraw();
-    values.shift(saved.change);
+    if (saved.change.type !== 'RESTORE') values.shift(saved.change);
   });
   const edits = createEditQueue((after) => server.structureChangesAfter(after));
   const presence = createPresence();
@@ -219,14 +222,19 @@ export function createOpenSheet({
 
   const structureListeners = new Set<(saved: SavedStructureChange) => void>();
 
-  function shiftOwnState({ version, change }: SavedStructureChange) {
-    edits.shift(change);
-    const shiftedEditAt = new Map<string, number>();
+  function shiftedEditTimes(change: SavedStructureChange['change']): Map<string, number> {
+    const shifted = new Map<string, number>();
+    if (change.type === 'RESTORE') return shifted;
     for (const [key, ownEdit] of ownEditAt) {
       const moved = positionAfter(change, addressOf(key));
-      if (moved) shiftedEditAt.set(keyOf(moved.row, moved.column), ownEdit);
+      if (moved) shifted.set(keyOf(moved.row, moved.column), ownEdit);
     }
-    ownEditAt = shiftedEditAt;
+    return shifted;
+  }
+
+  function shiftOwnState({ version, change }: SavedStructureChange) {
+    edits.shift(change);
+    ownEditAt = shiftedEditTimes(change);
     for (const listener of structureListeners) listener({ version, change });
   }
 
@@ -368,6 +376,7 @@ export function createOpenSheet({
     let lines: Lines | null = { first: change.at, last: change.at + change.count - 1 };
     for (const saved of server.structureChangesAfter(addressedAt)) {
       if (saved.version > version) break;
+      if (saved.change.type === 'RESTORE') return null;
       lines = linesAfter(saved.change, lines);
       if (!lines) return null;
     }
@@ -405,6 +414,12 @@ export function createOpenSheet({
   function settle(edit: QueuedEdit, result: OperationResult) {
     if (edit.structure) {
       settleStructure(edit, edit.structure.change, result);
+      return;
+    }
+    if (edit.restore !== undefined) {
+      edits.settleFirst(result);
+      publish();
+      if (result.version > server.version) void catchUp();
       return;
     }
     const lost = edits.settleFirst(result);
@@ -527,6 +542,14 @@ export function createOpenSheet({
     return true;
   }
 
+  function restoreVersion(version: number): boolean {
+    if (meta === null || meta.role === 'VIEWER' || view.deleted) return false;
+    edits.addRestore(version, server.version);
+    publish();
+    void drain();
+    return true;
+  }
+
   function editInParts(cells: CellEdit[]): EditRefusal | null {
     for (let start = 0; start < cells.length; start += CHANGED_CELLS_MAX) {
       const refusal = editFitting(cells.slice(start, start + CHANGED_CELLS_MAX));
@@ -611,6 +634,7 @@ export function createOpenSheet({
     edit,
     editCells,
     changeStructure,
+    restoreVersion,
     onStructureChange(listener) {
       structureListeners.add(listener);
       return () => {

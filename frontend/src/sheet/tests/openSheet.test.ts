@@ -1205,7 +1205,9 @@ describe('inserted and deleted rows', () => {
       requests[0]?.operationId,
       requests[2]?.operationId,
     ]);
-    expect(requests.map(({ addressedAt }) => addressedAt)).toEqual([0, 7, 0]);
+    expect(requests.map((request) => 'addressedAt' in request && request.addressedAt)).toEqual([
+      0, 7, 0,
+    ]);
     expect(conflicts).toEqual([
       {
         cells: [
@@ -1243,5 +1245,53 @@ describe('inserted and deleted rows', () => {
 
     expect(sheet.changeStructure(insertRows(0))).toBe(false);
     expect(sheet.getView().pending).toBe(0);
+  });
+});
+
+describe('restored versions', () => {
+  const restoreFirstVersion = (server: TestSheetServer) =>
+    server.apply(
+      { operationId: crypto.randomUUID(), change: { type: 'RESTORE', version: 1 } },
+      'Taras',
+    );
+
+  it('drops a waiting edit when the restore moved lines and keeps its text', async () => {
+    const { server, sheet, conflicts, sendAll, pushAll } = await openSheet();
+    server.editBy('Taras', { row: 0, column: 0, content: 'first' });
+    server.changeStructureBy('Taras', { type: 'INSERT_ROWS', at: 0, count: 1 });
+    pushAll();
+    sheet.edit(4, 0, 'mine');
+    restoreFirstVersion(server);
+    pushAll();
+    await vi.waitFor(() => expect(sheet.getVersion()).toBe(3));
+
+    expect(sheet.getCell(4, 0)).toBe('');
+    await sendAll();
+
+    expect(server.cells()).toEqual([{ row: 0, column: 0, content: 'first' }]);
+    expect(conflicts.flatMap(({ cells }) => cells)).toMatchObject([
+      { yourContent: 'mine', deleted: true, restored: true },
+    ]);
+  });
+
+  it('saves a waiting edit when the restore moved no lines', async () => {
+    const { server, sheet, conflicts, sendAll, pushAll } = await openSheet();
+    server.editBy('Taras', { row: 0, column: 0, content: 'first' });
+    server.editBy('Taras', { row: 0, column: 0, content: 'second' });
+    pushAll();
+    sheet.edit(4, 0, 'mine');
+    restoreFirstVersion(server);
+    pushAll();
+    await vi.waitFor(() => expect(sheet.getCell(0, 0)).toBe('first'));
+
+    expect(sheet.getCell(4, 0)).toBe('mine');
+    await sendAll();
+
+    expect(sheet.getCell(4, 0)).toBe('mine');
+    expect(server.cells()).toEqual([
+      { row: 0, column: 0, content: 'first' },
+      { row: 4, column: 0, content: 'mine' },
+    ]);
+    expect(conflicts).toEqual([]);
   });
 });

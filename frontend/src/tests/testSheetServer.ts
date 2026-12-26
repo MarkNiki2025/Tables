@@ -5,6 +5,7 @@ import {
   type MissedOperations,
   type OperationRequest,
   type OperationResult,
+  type RestoreRequest,
   type SavedStructureChange,
   type SheetContent,
   type SheetRequest,
@@ -44,7 +45,7 @@ export interface TestSheetServer {
 type Rejection = OperationResult['rejected'][number];
 
 function isStructureRequest(request: SheetRequest): request is StructureRequest {
-  return request.change.type !== 'SET_CONTENT';
+  return !['SET_CONTENT', 'UNDO', 'RESTORE'].includes(request.change.type);
 }
 
 function versionThatSplit(change: StructureChange, later: SavedStructureChange[]): number {
@@ -65,6 +66,9 @@ export function createTestSheetServer(): TestSheetServer {
   const listeners: ((operation: LoggedOperation) => void)[] = [];
   let version = 0;
   let rowCount = 1000;
+  const snapshots = new Map<number, { rows: Map<number, RowCells>; rowCount: number }>([
+    [0, { rows, rowCount }],
+  ]);
 
   function cells(): CellContent[] {
     return [...rows]
@@ -79,14 +83,17 @@ export function createTestSheetServer(): TestSheetServer {
   }
 
   function structureChangesAfter(after: number): SavedStructureChange[] {
-    return log.flatMap(({ version: logged, change }) =>
-      logged > after && change.type !== 'SET_CONTENT' ? [{ version: logged, change }] : [],
-    );
+    return log.flatMap(({ version: logged, change }): SavedStructureChange[] => {
+      if (logged <= after || change.type === 'SET_CONTENT') return [];
+      if (change.type !== 'RESTORE') return [{ version: logged, change }];
+      return change.movesLines ? [{ version: logged, change: { type: 'RESTORE' } }] : [];
+    });
   }
 
   function save(change: LoggedOperation['change'], operationId: string, author: string) {
     version++;
     authors.set(version, author);
+    snapshots.set(version, { rows: new Map(rows), rowCount });
     const operation = { version, operationId, change };
     log.push(operation);
     for (const listener of listeners) listener(operation);
@@ -109,7 +116,7 @@ export function createTestSheetServer(): TestSheetServer {
           column: sent.column,
           content: '',
           changedBy,
-          reason: 'DELETED',
+          reason: carried.reason,
         });
         continue;
       }
@@ -187,17 +194,59 @@ export function createTestSheetServer(): TestSheetServer {
     return { version, rejected: [] };
   }
 
+  function applyRestore({ operationId, change }: RestoreRequest, author: string): OperationResult {
+    const target = snapshots.get(change.version);
+    if (!target) throw new ApiError({ code: 'NOT_FOUND' });
+    const movesLines = structureChangesAfter(change.version).length > 0;
+    const restored = new Map<number, RowCells>();
+    for (const [row, rowCells] of target.rows) {
+      const cellsNow = rows.get(row);
+      restored.set(
+        row,
+        Object.fromEntries(
+          Object.entries(rowCells).map(([column, cell]) => {
+            const current = cellsNow?.[Number(column)];
+            const isSame = current?.content === cell.content;
+            return [column, isSame ? current : { ...cell, contentVersion: version + 1 }];
+          }),
+        ),
+      );
+    }
+    const previousRowCount = rowCount;
+    rows = restored;
+    rowCount = target.rowCount;
+    save(
+      {
+        type: 'RESTORE',
+        version: change.version,
+        rowCount,
+        previousRowCount,
+        movesLines,
+      },
+      operationId,
+      author,
+    );
+    return { version, rejected: [] };
+  }
+
+  function applyRequest(request: SheetRequest, author: string): OperationResult {
+    if (request.change.type === 'RESTORE') {
+      return applyRestore(request as RestoreRequest, author);
+    }
+    if (request.change.type === 'UNDO') throw new ApiError({ code: 'FORBIDDEN' });
+    const edit = request as OperationRequest | StructureRequest;
+    const addressedAt = edit.addressedAt ?? edit.baseVersion;
+    if (structureChangesAfter(addressedAt).length > MISSED_STRUCTURE_CHANGES_MAX) {
+      throw new ApiError({ code: 'SHEET_OUTDATED' });
+    }
+    return isStructureRequest(edit) ? applyStructure(edit, author) : applyCells(edit, author);
+  }
+
   function apply(sent: SheetRequest, author: string) {
     const request = sheetRequestSchema.parse(sent);
     const repeated = answers.get(request.operationId);
     if (repeated) return repeated;
-    const addressedAt = request.addressedAt ?? request.baseVersion;
-    if (structureChangesAfter(addressedAt).length > MISSED_STRUCTURE_CHANGES_MAX) {
-      throw new ApiError({ code: 'SHEET_OUTDATED' });
-    }
-    const answer = isStructureRequest(request)
-      ? applyStructure(request, author)
-      : applyCells(request, author);
+    const answer = applyRequest(request, author);
     answers.set(request.operationId, answer);
     return answer;
   }
@@ -227,9 +276,12 @@ export function createTestSheetServer(): TestSheetServer {
       ),
     fetchMissed(after) {
       const operations = log.filter((operation) => operation.version > after);
+      const isReloadNeeded =
+        operations.length > MISSED_OPERATIONS_MAX ||
+        operations.some(({ change }) => change.type === 'RESTORE');
       return {
         version,
-        operations: operations.length > MISSED_OPERATIONS_MAX ? [] : operations,
+        operations: isReloadNeeded ? [] : operations,
         structureChanges: structureChangesAfter(after),
       };
     },

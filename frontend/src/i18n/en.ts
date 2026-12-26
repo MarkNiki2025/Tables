@@ -69,6 +69,16 @@ export const en: Texts = {
     restore: 'Restore my value',
     restoreMany: 'Restore my values',
     conflictDeleted: 'Your change in {{address}} was not saved: its row or column was deleted.',
+    conflictRestored:
+      'Your value in {{address}} was not saved: the sheet was restored to an earlier version.',
+    conflictManyRestored_one:
+      '{{count}} of your changes ({{cells}}) was not saved: the sheet was restored to an earlier version.',
+    conflictManyRestored_few:
+      '{{count}} of your changes ({{cells}}) were not saved: the sheet was restored to an earlier version.',
+    conflictManyRestored_many:
+      '{{count}} of your changes ({{cells}}) were not saved: the sheet was restored to an earlier version.',
+    conflictManyRestored_other:
+      '{{count}} of your changes ({{cells}}) were not saved: the sheet was restored to an earlier version.',
     conflictManyDeleted:
       '{{count}} of your changes ({{cells}}) were not saved: their rows or columns were deleted.',
     moveConflict_one:
@@ -91,10 +101,13 @@ export const en: Texts = {
       CONTENT_TOO_LONG:
         'Nothing was pasted: the text for {{address}} is longer than 2,000 characters.',
       MOVE_SOURCE_CHANGED: 'These cells have changed since, so they were not moved again.',
+      EDITED_CELL_RESTORED:
+        'The sheet was restored to an earlier version while you were editing {{address}}. Your text: {{text}}',
       EDITED_CELL_DELETED:
         'Cell {{address}} was deleted while you were editing it. Your text: {{text}}',
     },
     structure: {
+      undoTooLarge: 'Too much to undo at once. Restore the version from the history.',
       menu: 'Rows and columns',
       insertRowsAbove_one: 'Insert {{count}} row above',
       insertRowsAbove_few: 'Insert {{count}} rows above',
@@ -160,6 +173,42 @@ export const en: Texts = {
     calculationStopped:
       'Calculating the formulas took longer than 5 seconds and was stopped. Change any cell to calculate again.',
   },
+  history: {
+    open: 'Version history',
+    close: 'Close history',
+    empty: 'No changes yet',
+    more: 'Show more',
+    entry: 'Version {{version}}',
+    restored: 'restored v{{version}}',
+    undone: 'undid v{{version}}',
+    viewing: 'Viewing version {{version}}, read only',
+    back: 'Back to the sheet',
+    restore: 'Restore this version',
+    confirmTitle: 'Restore version {{version}}?',
+    confirm:
+      'The sheet changes for everyone. The current state stays in the history as v{{current}}.',
+    confirmAction: 'Restore',
+    cells_one: '{{count}} cell',
+    cells_few: '{{count}} cells',
+    cells_many: '{{count}} cells',
+    cells_other: '{{count}} cells',
+    rowsInserted_one: 'inserted row {{lines}}',
+    rowsInserted_few: 'inserted rows {{lines}}',
+    rowsInserted_many: 'inserted rows {{lines}}',
+    rowsInserted_other: 'inserted rows {{lines}}',
+    rowsDeleted_one: 'deleted row {{lines}}',
+    rowsDeleted_few: 'deleted rows {{lines}}',
+    rowsDeleted_many: 'deleted rows {{lines}}',
+    rowsDeleted_other: 'deleted rows {{lines}}',
+    columnsInserted_one: 'inserted column {{lines}}',
+    columnsInserted_few: 'inserted columns {{lines}}',
+    columnsInserted_many: 'inserted columns {{lines}}',
+    columnsInserted_other: 'inserted columns {{lines}}',
+    columnsDeleted_one: 'deleted column {{lines}}',
+    columnsDeleted_few: 'deleted columns {{lines}}',
+    columnsDeleted_many: 'deleted columns {{lines}}',
+    columnsDeleted_other: 'deleted columns {{lines}}',
+  },
   roles: {
     OWNER: 'Owner',
     EDITOR: 'Editor',
@@ -196,6 +245,7 @@ export const en: Texts = {
     FORMULA_SYNTAX: 'The formula has a mistake. Check how it is written',
     FORMULA_TOO_LONG: 'The formula is too long',
     FORMULA_TOO_DEEP: 'The formula has too many nested parentheses',
+    VERSION_TOO_FAR: 'This version is too far back to open',
     SHEET_OUTDATED: 'The sheet has changed a lot. Reload it and try again',
     RATE_LIMITED: 'Too many attempts. Wait a minute and try again',
     INTERNAL_ERROR: 'Server error. Try again',

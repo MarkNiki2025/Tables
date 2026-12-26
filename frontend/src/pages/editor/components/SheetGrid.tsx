@@ -30,6 +30,7 @@ interface SheetGridProps {
   rowCount: number;
   label: string;
   offline: boolean;
+  isHighlighted?: (row: number, column: number) => boolean;
 }
 
 const ROW_HEIGHT = 36;
@@ -45,7 +46,7 @@ function Spacer({ height }: { height: number }) {
   );
 }
 
-export function SheetGrid({ grid, rowCount, label, offline }: SheetGridProps) {
+export function SheetGrid({ grid, rowCount, label, offline, isHighlighted }: SheetGridProps) {
   const { selection, editor } = grid;
   const viewport = useRef<HTMLDivElement>(null);
   const activeRow = useSyncExternalStore(selection.subscribe, () => selection.active().row);
@@ -138,7 +139,13 @@ export function SheetGrid({ grid, rowCount, label, offline }: SheetGridProps) {
           {item.index + 1}
         </th>
         {columns.map((column) => (
-          <SheetCell key={column} grid={grid} row={item.index} column={column} />
+          <SheetCell
+            key={column}
+            grid={grid}
+            row={item.index}
+            column={column}
+            highlighted={isHighlighted?.(item.index, column) ?? false}
+          />
         ))}
       </tr>,
     );
