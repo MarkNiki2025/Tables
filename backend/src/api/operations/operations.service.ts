@@ -133,13 +133,17 @@ export class OperationsService {
     for (let from = after; from < version; from += MISSED_OPERATIONS_PAGE) {
       const upTo = Math.min(from + MISSED_OPERATIONS_PAGE, version);
       const page = await readOperations(this.prisma, sheetId, { after: from, upTo });
-      if (page.some(({ change }) => change.type === 'RESTORE')) return [];
+      if (page.some(replacesWholeSheet)) return [];
       cellCount += page.reduce((count, operation) => count + changedCellCount(operation), 0);
       if (cellCount > MISSED_CELLS_MAX) return [];
       operations.push(...page);
     }
     return operations;
   }
+}
+
+function replacesWholeSheet({ change }: LoggedOperation): boolean {
+  return change.type === 'RESTORE' || change.type === 'IMPORT';
 }
 
 function changedCellCount({ change }: LoggedOperation): number {
@@ -190,6 +194,7 @@ async function applyRequest(
     const { operationId, change } = request;
     if (saved) return repeatUndo(change.version, saved);
     const undone = await readOwnChange(transaction, sheet.id, userId, change.version);
+    if (undone.type === 'IMPORT') throw invalid('version');
     if (undone.type !== 'RESTORE') return saveUndo(transaction, sheet, userId, request, undone);
     const restoration = { operationId, userId, undoes: change.version };
     return saveRestore(transaction, sheet, restoration, requireRebuilt(rebuilt));
