@@ -29,8 +29,12 @@ const ENCODING_NAMES = {
   'windows-1251': 'Windows-1251',
 };
 
+function visible(fileName: string): string {
+  return fileName.replace(/\p{Cc}/gu, ' ').trim();
+}
+
 function sheetNameFrom(fileName: string): string {
-  return fileName
+  return visible(fileName)
     .replace(/\.[^.]*$/, '')
     .trim()
     .slice(0, SHEET_NAME_MAX_LENGTH)
@@ -67,7 +71,7 @@ export function ImportPage() {
     if (!file || !ready) return;
     const query = {
       name: name.trim(),
-      fileName: file.name.trim().slice(0, CSV_FILE_NAME_MAX_LENGTH) || 'import.csv',
+      fileName: visible(file.name).slice(0, CSV_FILE_NAME_MAX_LENGTH).trim() || 'import.csv',
       encoding: preview.encoding,
       delimiter: preview.delimiter,
     };

@@ -100,6 +100,13 @@ describe('CSV import', () => {
     expect(await get('')).toEqual([]);
   });
 
+  it('refuses a name that the database cannot store', async () => {
+    const response = await postFile('a', { fileName: 'budget\0.csv' });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+
   it('refuses a file over the size limit, announced or not', async () => {
     const line = `${'a'.repeat(1_999)}\n`;
     const file = line.repeat(Math.ceil((CSV_FILE_BYTES_MAX + 1) / line.length));
@@ -181,7 +188,7 @@ describe('CSV export', () => {
     expect(disposition).toContain("filename*=UTF-8''%D0%87%D0%B6%D0%B0%20%221%22%2F2.csv");
     const bytes = new Uint8Array(await first.arrayBuffer());
     expect(new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes)).toBe(
-      '\uFEFF\'=1+1;-5;\"12,5\";25;#DIV/0!\r\n;;;;\r\n;"a;""b""\nc";\'=x;;\r\n\'-a;\'+380;\'@me;;\r\n',
+      '\uFEFF\'=1+1;-5;12,5;25;#DIV/0!\r\n;;;;\r\n;"a;""b""\nc";\'=x;;\r\n\'-a;\'+380;\'@me;;\r\n',
     );
 
     const second = await exportFile(await importFile(bytes), olena);

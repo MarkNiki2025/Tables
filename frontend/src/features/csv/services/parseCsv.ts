@@ -35,7 +35,7 @@ export type CsvPreview =
       ok: false;
       encoding: CsvEncoding | null;
       delimiter: CsvDelimiter | null;
-      problem: CsvProblem | { code: 'CSV_TOO_LARGE' };
+      problem: CsvProblem | { code: 'CSV_TOO_LARGE' | 'FILE_CHANGED' };
     };
 
 export function tooLarge(size: number, choice: CsvChoice): CsvPreview | null {
