@@ -1,12 +1,18 @@
 import {
   cellContentSchema,
+  columnWidthsSchema,
+  loggedColumnWidthSchema,
   loggedOperationSchema,
   loggedStructureChangeSchema,
   restoredSheetSchema,
+  sheetLookSchema,
   type CellContent,
+  type ColumnWidths,
+  type FormattedCell,
   type LoggedOperation,
   type OperationResult,
   type SavedStructureChange,
+  type SheetLook,
 } from '@gridly/shared/contracts';
 import { MISSED_STRUCTURE_CHANGES_MAX, type SavedStep } from '@gridly/shared/document';
 import { z } from 'zod';
@@ -17,6 +23,12 @@ export interface LockedSheet {
   id: string;
   version: number;
   rowCount: number;
+  columnWidths: ColumnWidths;
+}
+
+export interface Replaced {
+  previous: CellContent[];
+  previousLook?: SheetLook | undefined;
 }
 
 export interface Outcome {
@@ -31,23 +43,35 @@ export interface VersionRange {
 
 export interface LoggedLines {
   version: number;
-  change: Exclude<LoggedOperation['change'], { type: 'SET_CONTENT' }>;
+  change: Exclude<LoggedOperation['change'], { type: 'SET_CONTENT' | 'SET_COLUMN_WIDTH' }>;
 }
+
+export type LoggedWidth = Extract<LoggedOperation['change'], { type: 'SET_COLUMN_WIDTH' }>;
 
 export interface Author {
   id: string;
   name: string;
 }
 
-interface NewOperation extends LoggedOperation {
+interface NewOperation extends LoggedOperation, Replaced {
   authorId: string;
   rowCount: number;
-  previous: CellContent[];
+  columnWidths?: ColumnWidths | undefined;
 }
 
+const lockedSheetSchema = z.object({
+  id: z.string(),
+  version: z.int(),
+  rowCount: z.int(),
+  columnWidths: columnWidthsSchema,
+});
 const changeSchema = loggedOperationSchema.shape.change;
 const linesSchema = z.union([loggedStructureChangeSchema, restoredSheetSchema]);
-const previousSchema = z.array(cellContentSchema);
+const replacedSchema = z.object({
+  previous: z.array(cellContentSchema),
+  previousLook: sheetLookSchema.nullable().transform((look) => look ?? undefined),
+});
+const REPLACED_FIELDS = { previous: true, previousLook: true } as const;
 
 const ofType = (type: LoggedOperation['change']['type']) => ({ path: ['type'], equals: type });
 
@@ -74,12 +98,12 @@ export async function readSteps(
 ): Promise<SavedStep[]> {
   const operations = await client.operation.findMany({
     where: { sheetId, version: { gt: after, lte: upTo } },
-    select: { change: true, previous: true },
+    select: { change: true, ...REPLACED_FIELDS },
     orderBy: { version: 'desc' },
   });
-  return operations.map(({ change, previous }) => ({
+  return operations.map(({ change, ...replaced }) => ({
     change: changeSchema.parse(change),
-    previous: previousSchema.parse(previous),
+    ...replacedSchema.parse(replaced),
   }));
 }
 
@@ -92,7 +116,11 @@ export async function countMovedLines(
     where: {
       sheetId,
       version: { gt: after, lte: upTo },
-      NOT: [{ change: ofType('SET_CONTENT') }, { change: ofType('RESTORE') }],
+      NOT: [
+        { change: ofType('SET_CONTENT') },
+        { change: ofType('SET_COLUMN_WIDTH') },
+        { change: ofType('RESTORE') },
+      ],
     },
   });
 }
@@ -126,6 +154,7 @@ export async function readStructureLog(
       version: { gt: after, lte: upTo },
       NOT: [
         { change: ofType('SET_CONTENT') },
+        { change: ofType('SET_COLUMN_WIDTH') },
         {
           AND: [{ change: ofType('RESTORE') }, { change: { path: ['movesLines'], equals: false } }],
         },
@@ -181,28 +210,60 @@ export async function readOwnChange(
   return changeSchema.parse(operation.change);
 }
 
-export async function readPrevious(
+export async function readReplaced(
   client: Prisma.TransactionClient,
   sheetId: string,
   version: number,
-): Promise<CellContent[]> {
-  const { previous } = await client.operation.findUniqueOrThrow({
+): Promise<Replaced> {
+  const replaced = await client.operation.findUniqueOrThrow({
     where: { sheetId_version: { sheetId, version } },
-    select: { previous: true },
+    select: REPLACED_FIELDS,
   });
-  return previousSchema.parse(previous);
+  return replacedSchema.parse(replaced);
 }
 
 export async function logOperation(
   transaction: Prisma.TransactionClient,
   sheetId: string,
-  { version, operationId, change, rowCount, authorId, previous }: NewOperation,
+  operation: NewOperation,
 ): Promise<LoggedOperation> {
-  await transaction.sheet.update({ where: { id: sheetId }, data: { version, rowCount } });
+  const { version, operationId, change, rowCount, columnWidths, ...saved } = operation;
+  await transaction.sheet.update({
+    where: { id: sheetId },
+    data: { version, rowCount, ...(columnWidths && { columnWidths }) },
+  });
+  const { authorId, previous, previousLook } = saved;
   await transaction.operation.create({
-    data: { sheetId, version, operationId, authorId, change, previous },
+    data: {
+      sheetId,
+      version,
+      operationId,
+      authorId,
+      change,
+      previous,
+      ...(previousLook && { previousLook }),
+    },
   });
   return { version, operationId, change };
+}
+
+export function lookOf(
+  formats: FormattedCell[],
+  columnWidths?: ColumnWidths,
+): SheetLook | undefined {
+  if (formats.length === 0 && !columnWidths) return undefined;
+  return { formats, ...(columnWidths && { columnWidths }) };
+}
+
+export async function lockSheet(
+  transaction: Prisma.TransactionClient,
+  sheetId: string,
+): Promise<LockedSheet> {
+  const [sheet] = await transaction.$queryRaw<unknown[]>`
+    SELECT "id", "version", "rowCount", "columnWidths" FROM "Sheet"
+    WHERE "id" = ${sheetId}::uuid FOR UPDATE`;
+  if (!sheet) throw new ApiException({ code: 'NOT_FOUND' });
+  return lockedSheetSchema.parse(sheet);
 }
 
 export async function readAuthors(
@@ -235,6 +296,27 @@ export async function readOtherAuthors(
     },
     select: { id: true, name: true },
   });
+}
+
+export async function readOtherWidthChanges(
+  transaction: Prisma.TransactionClient,
+  sheetId: string,
+  userId: string,
+  { after, upTo }: VersionRange,
+): Promise<{ version: number; change: LoggedWidth }[]> {
+  const operations = await transaction.operation.findMany({
+    where: {
+      sheetId,
+      version: { gt: after, lte: upTo },
+      authorId: { not: userId },
+      change: ofType('SET_COLUMN_WIDTH'),
+    },
+    select: { version: true, change: true },
+  });
+  return operations.map(({ version, change }) => ({
+    version,
+    change: loggedColumnWidthSchema.parse(change),
+  }));
 }
 
 export function invalid(path: string): ApiException {

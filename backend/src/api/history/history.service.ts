@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { CellPosition, SheetRole } from '@gridly/shared/contracts';
-import { cellAt, VERSIONS_PER_PAGE, type SavedStep } from '@gridly/shared/document';
+import { cellAt, cellKey, VERSIONS_PER_PAGE, type SavedStep } from '@gridly/shared/document';
 import { readSteps } from '#api/operations/utils/operation-log.js';
 import { rebuildVersion } from '#api/operations/utils/rebuild-version.js';
 import { readVersionEntries } from '#api/operations/utils/version-log.js';
@@ -28,15 +28,24 @@ export class HistoryService {
     const { name, state } = await rebuildVersion(this.prisma, sheetId, version, signal);
     const [step] = await readSteps(this.prisma, sheetId, { after: version - 1, upTo: version });
     if (!step) throw new Error(`No operation for version ${version}`);
+    const { rowCount, columnWidths } = state;
     const cells = [...state.cells].map(([key, content]) => ({ ...cellAt(key), content }));
+    const formats = [...state.formats].map(([key, format]) => ({ ...cellAt(key), format }));
     return {
-      sheet: { id: sheetId, name, role, version, rowCount: state.rowCount, cells },
+      sheet: { id: sheetId, name, role, version, rowCount, cells, formats, columnWidths },
       changedCells: changedCells(step),
     };
   }
 }
 
-function changedCells({ change, previous }: SavedStep): CellPosition[] {
-  const cells = change.type === 'RESTORE' ? previous : 'cells' in change ? change.cells : undefined;
-  return (cells ?? []).map(({ row, column }) => ({ row, column }));
+function changedCells(step: SavedStep): CellPosition[] {
+  return [...new Set(changedPositions(step).map(cellKey))].map(cellAt);
+}
+
+function changedPositions({ change, previous, previousLook }: SavedStep): CellPosition[] {
+  if (change.type === 'RESTORE') return [...previous, ...(previousLook?.formats ?? [])];
+  return [
+    ...('cells' in change ? (change.cells ?? []) : []),
+    ...('formats' in change ? (change.formats ?? []) : []),
+  ];
 }

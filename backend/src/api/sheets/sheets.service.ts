@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { SheetRole } from '@gridly/shared/contracts';
+import { columnWidthsSchema, type SheetRole } from '@gridly/shared/contracts';
 import { rowCellsSchema } from '@gridly/shared/document';
 import { RealtimeService } from '#api/realtime/realtime.service.js';
 import { ApiException } from '#common/filters/api.exception.js';
@@ -45,14 +45,27 @@ export class SheetsService {
             name: true,
             version: true,
             rowCount: true,
+            columnWidths: true,
             rows: { select: { position: true, cells: true }, orderBy: { position: 'asc' } },
           },
         }),
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
     if (!sheet) throw new ApiException({ code: 'NOT_FOUND' });
-    const { rows, ...properties } = sheet;
-    return { id, role, ...properties, cells: rows.flatMap(toFilledCells) };
+    const { rows, columnWidths, ...properties } = sheet;
+    const stored = rows.flatMap(toStoredCells);
+    return {
+      id,
+      role,
+      ...properties,
+      cells: stored.flatMap(({ row, column, content }) =>
+        content === '' ? [] : [{ row, column, content }],
+      ),
+      formats: stored.flatMap(({ row, column, format }) =>
+        format ? [{ row, column, format }] : [],
+      ),
+      columnWidths: columnWidthsSchema.parse(columnWidths),
+    };
   }
 
   async rename(id: string, role: SheetRole, { name }: RenameSheetDto): Promise<SheetSummaryDto> {
@@ -72,10 +85,13 @@ export class SheetsService {
   }
 }
 
-function toFilledCells({ position, cells }: { position: number; cells: Prisma.JsonValue }) {
-  return Object.entries(rowCellsSchema.parse(cells))
-    .filter(([, { content }]) => content !== '')
-    .map(([column, { content }]) => ({ row: position, column: Number(column), content }));
+function toStoredCells({ position, cells }: { position: number; cells: Prisma.JsonValue }) {
+  return Object.entries(rowCellsSchema.parse(cells)).map(([column, { content, format }]) => ({
+    row: position,
+    column: Number(column),
+    content,
+    format,
+  }));
 }
 
 function toSummary(

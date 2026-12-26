@@ -6,12 +6,13 @@ import {
   type SavedStep,
   type SheetState,
 } from '@gridly/shared/document';
+import { columnWidthsSchema } from '@gridly/shared/contracts';
 import { ApiException } from '#common/filters/api.exception.js';
 import { Prisma } from '#generated/prisma/client.js';
 import type { PrismaService } from '#infra/prisma/prisma.service.js';
 import { countMovedLines, invalid, readSteps } from './operation-log.js';
 import { rebuildInTurn } from './rebuild-line.js';
-import { countFilledCells } from './sheet-rows.js';
+import { countContentsAndFormats } from './sheet-rows.js';
 
 const REBUILT_CELLS_MAX = 3_000_000;
 const STEPS_PER_PAGE = 20;
@@ -45,7 +46,7 @@ async function estimateRebuild(
   const range = { after: version, upTo: sheet.version };
   const movedLines = await countMovedLines(prisma, sheetId, range);
   if (movedLines === 0) return 0;
-  return withinLimit((await countFilledCells(prisma, sheetId)) * movedLines);
+  return withinLimit((await countContentsAndFormats(prisma, sheetId)) * movedLines);
 }
 
 async function rebuild(
@@ -57,7 +58,7 @@ async function rebuild(
   const { name, latest, ...current } = await readSheet(prisma, sheetId);
   if (version > latest) throw invalid('version');
   const movedLines = await countMovedLines(prisma, sheetId, { after: version, upTo: latest });
-  withinLimit(current.cells.size * movedLines);
+  withinLimit((current.cells.size + current.formats.size) * movedLines);
 
   let state: SheetState = current;
   for (let upTo = latest; upTo > version; upTo -= STEPS_PER_PAGE) {
@@ -75,14 +76,18 @@ function withinLimit(size: number): number {
   return size;
 }
 
-function filledCells(rows: { position: number; cells: Prisma.JsonValue }[]): SheetState['cells'] {
-  const filled: SheetState['cells'] = new Map();
+function readCells(
+  rows: { position: number; cells: Prisma.JsonValue }[],
+): Pick<SheetState, 'cells' | 'formats'> {
+  const state: Pick<SheetState, 'cells' | 'formats'> = { cells: new Map(), formats: new Map() };
   for (const { position, cells } of rows) {
-    for (const [column, { content }] of Object.entries(rowCellsSchema.parse(cells))) {
-      if (content !== '') filled.set(cellKey({ row: position, column: Number(column) }), content);
+    for (const [column, { content, format }] of Object.entries(rowCellsSchema.parse(cells))) {
+      const key = cellKey({ row: position, column: Number(column) });
+      if (content !== '') state.cells.set(key, content);
+      if (format) state.formats.set(key, format);
     }
   }
-  return filled;
+  return state;
 }
 
 async function readSheet(prisma: PrismaService, sheetId: string) {
@@ -94,14 +99,21 @@ async function readSheet(prisma: PrismaService, sheetId: string) {
           name: true,
           version: true,
           rowCount: true,
+          columnWidths: true,
           rows: { select: { position: true, cells: true }, orderBy: { position: 'asc' } },
         },
       }),
     { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
   );
   if (!sheet) throw new ApiException({ code: 'NOT_FOUND' });
-  const { name, version: latest, rowCount, rows } = sheet;
-  return { name, latest, rowCount, cells: filledCells(rows) };
+  const { name, version: latest, rowCount, columnWidths, rows } = sheet;
+  return {
+    name,
+    latest,
+    rowCount,
+    ...readCells(rows),
+    columnWidths: columnWidthsSchema.parse(columnWidths),
+  };
 }
 
 async function stepBackInTurns(state: SheetState, step: SavedStep): Promise<SheetState> {
