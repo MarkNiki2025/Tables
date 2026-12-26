@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { errorCodeOf } from '@entities/http';
+import { importSheet } from '@entities/sheet/api';
 import { parseCsv, type CsvPreview } from '@/features/csv/services/parseCsv';
 import { startCsvPreview, type PreviewWorker } from '@/features/csv/services/startCsvPreview';
 
@@ -6,7 +8,9 @@ const AUTOMATIC = { encoding: null, delimiter: null };
 
 const utf8 = (text: string) => new TextEncoder().encode(text);
 
-describe('CSV preview', () => {
+describe('CSV import', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it('chooses the encoding by the byte order mark, then UTF-8, then Windows-1251', () => {
     const cyrillic = new Uint8Array([0xc4, 0xee, 0xf5, 0xb3, 0xe4]);
     const utf16 = new Uint8Array([0xff, 0xfe, 0x14, 0x04]);
@@ -47,5 +51,23 @@ describe('CSV preview', () => {
     answers[0]?.(older);
 
     expect(shown).toEqual([newer]);
+  });
+
+  it('reads a 413 page from the proxy as a file that is too large', async () => {
+    vi.stubGlobal('fetch', () =>
+      Promise.resolve(new Response('<html>Request Entity Too Large</html>', { status: 413 })),
+    );
+    const query = {
+      name: 'a',
+      fileName: 'a.csv',
+      encoding: 'utf-8',
+      delimiter: 'comma',
+    } as const;
+
+    const error: unknown = await importSheet({ query, file: new Blob(['a']) }).catch(
+      (reason: unknown) => reason,
+    );
+
+    expect(errorCodeOf(error)).toBe('CSV_TOO_LARGE');
   });
 });

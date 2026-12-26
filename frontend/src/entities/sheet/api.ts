@@ -40,7 +40,11 @@ export interface CsvImport {
 
 export function importSheet({ query, file }: CsvImport): Promise<SheetSummary> {
   const parameters = new URLSearchParams(query);
-  return request(`/sheets/import?${parameters}`, sheetSummarySchema, { method: 'POST', file });
+  return request(`/sheets/import?${parameters}`, sheetSummarySchema, {
+    method: 'POST',
+    file,
+    statusErrors: { 413: { code: 'CSV_TOO_LARGE' } },
+  });
 }
 
 export interface CsvExport {

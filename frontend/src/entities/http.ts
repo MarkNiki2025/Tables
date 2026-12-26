@@ -16,6 +16,7 @@ interface RequestOptions {
   body?: unknown;
   headers?: Record<string, string>;
   file?: Blob;
+  statusErrors?: Partial<Record<number, ErrorResponse>>;
   acceptedStatuses?: readonly number[];
 }
 
@@ -123,7 +124,14 @@ async function replaceTokens(): Promise<User> {
 async function send<T>(
   path: string,
   read: (response: Response) => Promise<T>,
-  { method = 'GET', body, file, headers: given, acceptedStatuses = [] }: RequestOptions,
+  {
+    method = 'GET',
+    body,
+    file,
+    headers: given,
+    statusErrors = {},
+    acceptedStatuses = [],
+  }: RequestOptions,
   token: string | null,
 ): Promise<T> {
   const headers = new Headers(given);
@@ -138,7 +146,9 @@ async function send<T>(
   });
 
   if (!response.ok && !acceptedStatuses.includes(response.status)) {
-    throw new ApiError(errorResponseSchema.parse(await response.json()));
+    throw new ApiError(
+      statusErrors[response.status] ?? errorResponseSchema.parse(await response.json()),
+    );
   }
   return read(response);
 }
