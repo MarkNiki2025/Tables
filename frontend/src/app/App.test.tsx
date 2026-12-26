@@ -6,7 +6,7 @@ import { setSession } from '@entities/http';
 import { applyTheme } from '@features/theme/services/theme';
 import { i18n } from '@i18n';
 import { openApp, signedIn, signedOut } from '@/testApp';
-import { deferred, olena, reply, replyWithError, replyWithSession, stubServer } from '@/testServer';
+import { deferred, olena, reply, replyWithError, replyWithSession, stubServer } from '@/tests/testServer';
 import { RouteError } from './routes/components/RouteError';
 
 const heading = (name: string) => screen.findByRole('heading', { name });

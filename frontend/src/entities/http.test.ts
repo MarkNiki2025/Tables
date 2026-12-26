@@ -17,7 +17,7 @@ import {
   stubServer,
   taras,
   type RecordedRequest,
-} from '@/testServer';
+} from '@/tests/testServer';
 
 const expiredSession: AuthResponse = { accessToken: 'expired', expiresIn: 900, user: olena };
 

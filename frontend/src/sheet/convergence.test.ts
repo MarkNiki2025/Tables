@@ -1,7 +1,7 @@
 import { SheetCalculator } from '@gridly/shared/calc';
 import { expect, it, vi } from 'vitest';
-import { createFakeLive, type FakeLive } from '@/testLive';
-import { createTestSheetServer, type TestSheetServer } from '@/testSheetServer';
+import { createFakeLive, type FakeLive } from '@/tests/testLive';
+import { createTestSheetServer, type TestSheetServer } from '@/tests/testSheetServer';
 import { createCalculation } from './calculation';
 import { addressOf } from './cellKey';
 import { createOpenSheet, type OpenSheet } from './openSheet';

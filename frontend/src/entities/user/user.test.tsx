@@ -11,7 +11,7 @@ import {
   replyWithSession,
   stubServer,
   taras,
-} from '@/testServer';
+} from '@/tests/testServer';
 import { request, setSession } from '@entities/http';
 import {
   connectSession,

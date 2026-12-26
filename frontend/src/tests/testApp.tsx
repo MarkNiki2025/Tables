@@ -5,7 +5,7 @@ import { createMemoryRouter, type RouteObject } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { AppProviders } from '@app/AppProviders';
 import { routes } from '@app/routes/components/routes';
-import { reply, replyWithError, replyWithSession } from './testServer';
+import { reply, replyWithError, replyWithSession } from '@/tests/testServer';
 
 export const signedOut = {
   'POST /api/auth/refresh': () => replyWithError({ code: 'REFRESH_INVALID' }),
