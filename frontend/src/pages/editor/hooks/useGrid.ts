@@ -42,7 +42,8 @@ export interface GridRefusal {
     | 'BROKEN_FORMULA'
     | 'CONTENT_TOO_LONG'
     | 'MOVE_SOURCE_CHANGED'
-    | 'EDITED_CELL_DELETED';
+    | 'EDITED_CELL_DELETED'
+    | 'EDITED_CELL_RESTORED';
   address?: string;
   text?: string;
 }
@@ -212,7 +213,30 @@ export function useGrid(
       }
     }
 
+    function forgetRestoredContent() {
+      const open = editor.current();
+      if (open) {
+        editor.close();
+        refuse({
+          code: 'EDITED_CELL_RESTORED',
+          address: cellAddress(open.row, open.column),
+          text: open.draft,
+        });
+      }
+      remembered = null;
+      selection.setCut(null);
+      for (const moves of [waitingMoves, refusedMoves]) {
+        for (const [operationId, refusable] of moves) {
+          moves.set(operationId, { ...refusable, source: null });
+        }
+      }
+    }
+
     sheet.onStructureChange(({ change }) => {
+      if (change.type === 'RESTORE') {
+        forgetRestoredContent();
+        return;
+      }
       followEditor(change);
       remembered = remembered && followCopy(remembered, change);
       followMoves(waitingMoves, change);

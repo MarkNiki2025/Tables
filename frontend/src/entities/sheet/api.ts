@@ -4,6 +4,10 @@ import {
   sheetContentSchema,
   sheetListSchema,
   sheetSummarySchema,
+  versionContentSchema,
+  versionsPageSchema,
+  type VersionContent,
+  type VersionsPage,
   type CreateSheetRequest,
   type MissedOperations,
   type SheetRequest,
@@ -47,4 +51,13 @@ export function sendOperation(id: string, operation: SheetRequest): Promise<Oper
 
 export function fetchMissedOperations(id: string, after: number): Promise<MissedOperations> {
   return request(`/sheets/${id}/operations?after=${after}`, missedOperationsSchema);
+}
+
+export function fetchVersions(id: string, before?: number): Promise<VersionsPage> {
+  const query = before === undefined ? '' : `?before=${before}`;
+  return request(`/sheets/${id}/versions${query}`, versionsPageSchema);
+}
+
+export function fetchVersion(id: string, version: number): Promise<VersionContent> {
+  return request(`/sheets/${id}/versions/${version}`, versionContentSchema);
 }

@@ -59,7 +59,8 @@ function connectClient(name: string, server: TestSheetServer, random: () => numb
       const answer = server.apply(operation, name);
       await delay();
       if (random() < 0.1) throw offlineError();
-      if (answer.rejected.length > 0) client.rejectedOperations.add(operation.operationId);
+      const isEditRejected = answer.rejected.length > 0 && operation.change.type !== 'UNDO';
+      if (isEditRejected) client.rejectedOperations.add(operation.operationId);
       else client.rejectedOperations.delete(operation.operationId);
       return answer;
     },
@@ -174,6 +175,31 @@ function randomStructureChange(client: Client, random: () => number) {
   else client.sheet.changeStructure({ type: 'DELETE_COLUMNS', at, count });
 }
 
+function randomRestore(client: Client, random: () => number) {
+  const current = client.sheet.getVersion();
+  if (current > 1) client.sheet.restoreVersion(1 + Math.floor(random() * (current - 1)));
+}
+
+async function settleAll(clients: Client[], server: TestSheetServer) {
+  for (const client of clients) if (!client.online) reconnect(client, server);
+  await vi.waitFor(
+    () => {
+      for (const client of clients) expect(client.sheet.getView().pending).toBe(0);
+    },
+    { timeout: 20_000 },
+  );
+  for (const client of clients) reconnect(client, server);
+  await vi.waitFor(
+    () => {
+      for (const client of clients) {
+        expect(client.sheet.getView().pending).toBe(0);
+        expect(client.sheet.getVersion()).toBe(server.version);
+      }
+    },
+    { timeout: 20_000 },
+  );
+}
+
 function expectedValues(server: TestSheetServer) {
   const calculator = new SheetCalculator();
   calculator.update(server.cells());
@@ -205,11 +231,16 @@ it(`brings three clients to the server's sheet (seed ${SEED})`, async () => {
     else if (choice < 0.28) randomRangeEdit(client, random);
     else if (choice < 0.4) randomMove(client, random);
     else if (choice < 0.52) randomStructureChange(client, random);
+    else if (choice < 0.55) randomRestore(client, random);
+    else if (choice < 0.62) client.sheet.undo();
+    else if (choice < 0.65) client.sheet.redo();
     else randomEdit(client, random);
     await pause(Math.floor(random() * 3));
   }
 
   disconnect(iryna);
+  await settleAll([olena, taras], server);
+
   for (let edit = 0; edit < EDITS_WHILE_ONE_IS_AWAY; edit++) {
     const editor = edit % 2 === 0 ? olena : taras;
     if (!editor.online) reconnect(editor, server);
@@ -222,23 +253,8 @@ it(`brings three clients to the server's sheet (seed ${SEED})`, async () => {
     timeout: 20_000,
   });
 
-  for (const client of clients) if (!client.online) reconnect(client, server);
-  await vi.waitFor(
-    () => {
-      for (const client of clients) expect(client.sheet.getView().pending).toBe(0);
-    },
-    { timeout: 20_000 },
-  );
-  for (const client of clients) reconnect(client, server);
-  await vi.waitFor(
-    () => {
-      for (const client of clients) {
-        expect(client.sheet.getView().pending).toBe(0);
-        expect(client.sheet.getVersion()).toBe(server.version);
-      }
-    },
-    { timeout: 20_000 },
-  );
+  expect(server.rowCount).toBeGreaterThan(1000);
+  await settleAll(clients, server);
 
   const expected = expectedValues(server);
   for (const client of clients) {
@@ -266,8 +282,10 @@ it(`brings three clients to the server's sheet (seed ${SEED})`, async () => {
       expect(cells.every(({ deleted }) => deleted)).toBe(true);
     }
   }
-  expect(server.rowCount).toBeGreaterThan(1000);
-  const structureChanges = server.fetchMissed(0).structureChanges.map(({ change }) => change.type);
+  const structureChanges = server
+    .fetchMissed(0)
+    .structureChanges.map(({ change }) => change.type)
+    .filter((type) => type !== 'RESTORE');
   expect([...new Set(structureChanges)].sort()).toEqual([
     'DELETE_COLUMNS',
     'DELETE_ROWS',
