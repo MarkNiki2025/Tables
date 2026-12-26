@@ -2,14 +2,15 @@ import { SheetCalculator } from '@gridly/shared/calc';
 import { expect, it, vi } from 'vitest';
 import { createFakeLive, type FakeLive } from '@/tests/testLive';
 import { createTestSheetServer, type TestSheetServer } from '@/tests/testSheetServer';
-import { createCalculation } from './calculation';
-import { addressOf } from './cellKey';
-import { createOpenSheet, type OpenSheet } from './openSheet';
-import { movedCells, pastedCells, type FilledCell, type Pasted } from './pasteCells';
+import { createCalculation } from '@/sheet/calc/calculation';
+import { addressOf } from '@/sheet/cell/address';
+import { createOpenSheet, type Conflict, type OpenSheet } from '@/sheet/store/openSheet';
+import { movedCells, pastedCells, type FilledCell, type Pasted } from '@/sheet/grid/pasteCells';
 
 const SEED = 20261225;
 const RANDOM_STEPS = 160;
-const EDITS_WHILE_ONE_IS_AWAY = 210;
+const EDITS_WHILE_ONE_IS_AWAY = 260;
+const ROWS_EDITED_WHILE_ONE_IS_AWAY = 3000;
 
 function randomFrom(seed: number) {
   let state = seed;
@@ -27,7 +28,7 @@ interface ClientState {
   online: boolean;
   connection: number;
   rejectedOperations: Set<string>;
-  reportedConflicts: number;
+  reportedConflicts: Map<string, Conflict[]>;
 }
 
 interface Client extends ClientState {
@@ -42,7 +43,7 @@ function connectClient(name: string, server: TestSheetServer, random: () => numb
     online: true,
     connection: 0,
     rejectedOperations: new Set(),
-    reportedConflicts: 0,
+    reportedConflicts: new Map(),
   };
   const delay = () => pause(Math.floor(random() * 4));
 
@@ -68,7 +69,17 @@ function connectClient(name: string, server: TestSheetServer, random: () => numb
       return server.fetchMissed(after);
     },
     live,
-    onConflict: () => client.reportedConflicts++,
+    onConflict: (conflict) => {
+      const reported = client.reportedConflicts.get(conflict.operationId) ?? [];
+      client.reportedConflicts.set(conflict.operationId, [...reported, conflict]);
+    },
+    onStructureRefused: ({ retry }) => {
+      if (!retry || random() < 0.2) return;
+      sheet.changeStructure(retry.change, {
+        baseVersion: retry.version,
+        addressedAt: retry.version,
+      });
+    },
     calculation: createCalculation(),
     retryDelayMs: 1,
   });
@@ -153,6 +164,16 @@ function randomMove(client: Client, random: () => number) {
   write(client, movedCells(source, to, filledCellsOf(client.sheet)), true);
 }
 
+function randomStructureChange(client: Client, random: () => number) {
+  const roll = random();
+  const count = 1 + Math.floor(random() * 2);
+  const at = Math.floor(random() * 6);
+  if (roll < 0.25) client.sheet.changeStructure({ type: 'INSERT_ROWS', at, count });
+  else if (roll < 0.5) client.sheet.changeStructure({ type: 'DELETE_ROWS', at, count });
+  else if (roll < 0.75) client.sheet.changeStructure({ type: 'INSERT_COLUMNS', at, count });
+  else client.sheet.changeStructure({ type: 'DELETE_COLUMNS', at, count });
+}
+
 function expectedValues(server: TestSheetServer) {
   const calculator = new SheetCalculator();
   calculator.update(server.cells());
@@ -168,6 +189,13 @@ it(`brings three clients to the server's sheet (seed ${SEED})`, async () => {
     reconnect(client, server);
   }
   const [olena, taras, iryna] = clients as [Client, Client, Client];
+  olena.sheet.changeStructure({ type: 'INSERT_ROWS', at: 1, count: 1 });
+  taras.sheet.changeStructure({ type: 'DELETE_COLUMNS', at: 2, count: 1 });
+  iryna.sheet.changeStructure({ type: 'INSERT_COLUMNS', at: 0, count: 2 });
+  olena.sheet.changeStructure({ type: 'DELETE_ROWS', at: 3, count: 1 });
+  await vi.waitFor(() => {
+    for (const client of clients) expect(client.sheet.getView().pending).toBe(0);
+  });
 
   for (let step = 0; step < RANDOM_STEPS; step++) {
     const client = clients[Math.floor(random() * clients.length)]!;
@@ -176,6 +204,7 @@ it(`brings three clients to the server's sheet (seed ${SEED})`, async () => {
     else if (choice < 0.16 && !client.online) reconnect(client, server);
     else if (choice < 0.28) randomRangeEdit(client, random);
     else if (choice < 0.4) randomMove(client, random);
+    else if (choice < 0.52) randomStructureChange(client, random);
     else randomEdit(client, random);
     await pause(Math.floor(random() * 3));
   }
@@ -184,12 +213,9 @@ it(`brings three clients to the server's sheet (seed ${SEED})`, async () => {
   for (let edit = 0; edit < EDITS_WHILE_ONE_IS_AWAY; edit++) {
     const editor = edit % 2 === 0 ? olena : taras;
     if (!editor.online) reconnect(editor, server);
-    editor.sheet.edit(
-      10 + edit,
-      edit % 26,
-      `${edit}`,
-      editor.sheet.versionSeenAt(10 + edit, edit % 26),
-    );
+    const row = ROWS_EDITED_WHILE_ONE_IS_AWAY + edit;
+    editor.sheet.edit(row, edit % 26, `${edit}`, editor.sheet.versionSeenAt(row, edit % 26));
+    if (edit % 30 === 0) editor.sheet.changeStructure({ type: 'INSERT_ROWS', at: 0, count: 1 });
     if (edit % 20 === 0) await pause(1);
   }
   await vi.waitFor(() => expect(server.version - iryna.sheet.getVersion()).toBeGreaterThan(200), {
@@ -231,7 +257,22 @@ it(`brings three clients to the server's sheet (seed ${SEED})`, async () => {
       ),
     );
     expect(sheet.getView().header?.rowCount).toBe(server.rowCount);
-    expect(client.reportedConflicts).toBe(client.rejectedOperations.size);
+    for (const operationId of client.rejectedOperations) {
+      expect(client.reportedConflicts.has(operationId)).toBe(true);
+    }
+    for (const [operationId, conflicts] of client.reportedConflicts) {
+      if (client.rejectedOperations.has(operationId)) continue;
+      const cells = conflicts.flatMap(({ cells }) => cells);
+      expect(cells.every(({ deleted }) => deleted)).toBe(true);
+    }
   }
   expect(server.rowCount).toBeGreaterThan(1000);
+  const structureChanges = server.fetchMissed(0).structureChanges.map(({ change }) => change.type);
+  expect([...new Set(structureChanges)].sort()).toEqual([
+    'DELETE_COLUMNS',
+    'DELETE_ROWS',
+    'INSERT_COLUMNS',
+    'INSERT_ROWS',
+  ]);
+  expect(structureChanges.length).toBeGreaterThan(10);
 }, 60_000);

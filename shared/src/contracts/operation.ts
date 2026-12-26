@@ -7,6 +7,12 @@ import {
   MISSED_OPERATIONS_MAX,
 } from '../document/limits.js';
 import { sheetRoleSchema } from './sheet.js';
+import {
+  savedStructureChangeSchema,
+  structureChangeSchema,
+  structureRefusalSchema,
+  structureRequestSchema,
+} from './structure.js';
 
 const versionSchema = z.int().nonnegative();
 
@@ -26,19 +32,29 @@ export const sheetChangeSchema = changeOf(cellContentSchema);
 export const operationRequestSchema = z.strictObject({
   operationId: z.uuid(),
   baseVersion: versionSchema,
+  addressedAt: versionSchema,
   allOrNothing: z.boolean().optional(),
   change: changeOf(requestedCellSchema),
 });
 
+export const sheetRequestSchema = z.union([operationRequestSchema, structureRequestSchema]);
+
 export const operationResultSchema = z.strictObject({
   version: versionSchema,
-  rejected: z.array(cellContentSchema.extend({ changedBy: z.string() })),
+  rejected: z.array(
+    cellContentSchema.extend({ changedBy: z.string(), reason: z.literal('DELETED').optional() }),
+  ),
+  refusal: structureRefusalSchema.optional(),
 });
 
 export const acceptedOperationSchema = z.strictObject({
   version: z.int().positive(),
   operationId: z.uuid(),
   change: sheetChangeSchema,
+});
+
+export const loggedOperationSchema = acceptedOperationSchema.extend({
+  change: z.union([sheetChangeSchema, structureChangeSchema]),
 });
 
 export const missedOperationsQuerySchema = z.strictObject({
@@ -51,8 +67,11 @@ export const missedOperationsQuerySchema = z.strictObject({
 
 export const missedOperationsSchema = z.strictObject({
   version: versionSchema,
-  operations: z.array(acceptedOperationSchema).max(MISSED_OPERATIONS_MAX),
+  operations: z.array(loggedOperationSchema).max(MISSED_OPERATIONS_MAX),
+  structureChanges: z.array(savedStructureChangeSchema),
 });
+
+export const missedLogSchema = missedOperationsSchema;
 
 export const sheetContentSchema = z.strictObject({
   id: z.uuid(),
@@ -67,10 +86,13 @@ export type CellContent = z.infer<typeof cellContentSchema>;
 export type SheetChange = z.infer<typeof sheetChangeSchema>;
 export type RequestedChange = OperationRequest['change'];
 export type OperationRequest = z.infer<typeof operationRequestSchema>;
+export type SheetRequest = z.infer<typeof sheetRequestSchema>;
 export type OperationResult = z.infer<typeof operationResultSchema>;
 export type AcceptedOperation = z.infer<typeof acceptedOperationSchema>;
+export type LoggedOperation = z.infer<typeof loggedOperationSchema>;
 export type MissedOperationsQuery = z.infer<typeof missedOperationsQuerySchema>;
 export type MissedOperations = z.infer<typeof missedOperationsSchema>;
+export type MissedLog = z.infer<typeof missedLogSchema>;
 export type SheetContent = z.infer<typeof sheetContentSchema>;
 
 function changeOf<Cell extends typeof cellContentSchema | typeof requestedCellSchema>(cell: Cell) {

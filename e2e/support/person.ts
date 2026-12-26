@@ -8,6 +8,8 @@ import {
 } from '@playwright/test';
 
 const DEFAULT_WINDOW = { width: 1280, height: 720 };
+const TOO_MANY_REQUESTS = 429;
+const SIGN_UP_WAIT_SECONDS = 60;
 
 interface SignedIn {
   accessToken: string;
@@ -32,9 +34,16 @@ export class Person {
       locale: 'uk-UA',
       permissions: ['clipboard-read', 'clipboard-write'],
     });
-    const response = await context.request.post('/api/auth/register', {
-      data: { name, email: `${randomUUID()}@example.com`, password: randomUUID(), locale: 'uk' },
-    });
+    const register = () =>
+      context.request.post('/api/auth/register', {
+        data: { name, email: `${randomUUID()}@example.com`, password: randomUUID(), locale: 'uk' },
+      });
+    let response = await register();
+    for (let retry = 0; response.status() === TOO_MANY_REQUESTS && retry < 2; retry++) {
+      const seconds = Number(response.headers()['retry-after'] ?? SIGN_UP_WAIT_SECONDS);
+      await new Promise((resolve) => setTimeout(resolve, (seconds + 1) * 1000));
+      response = await register();
+    }
     expect(response.status()).toBe(201);
     return new Person(context, await context.newPage(), (await response.json()) as SignedIn);
   }
@@ -63,7 +72,7 @@ export class Person {
   async startTyping(address: string, text: string): Promise<Locator> {
     await this.cell(address).click();
     await this.cell(address).press('Enter');
-    const editor = this.page.getByRole('textbox', { name: `Комірка ${address}`, exact: true });
+    const editor = this.cellEditor(address);
     await editor.fill(text);
     return editor;
   }
@@ -206,6 +215,18 @@ export class Person {
 
   button(name: string): Locator {
     return this.page.getByRole('button', { name });
+  }
+
+  cellEditor(address: string): Locator {
+    return this.page.getByRole('textbox', { name: `Комірка ${address}`, exact: true });
+  }
+
+  menuItem(name: string): Locator {
+    return this.page.getByRole('menuitem', { name, exact: true });
+  }
+
+  async openCellMenu(address: string): Promise<void> {
+    await this.cell(address).click({ button: 'right' });
   }
 
   async goOffline(): Promise<void> {

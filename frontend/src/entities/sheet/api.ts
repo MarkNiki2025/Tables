@@ -6,7 +6,7 @@ import {
   sheetSummarySchema,
   type CreateSheetRequest,
   type MissedOperations,
-  type OperationRequest,
+  type SheetRequest,
   type OperationResult,
   type RenameSheetRequest,
   type SheetContent,
@@ -38,7 +38,7 @@ export function fetchSheet(id: string): Promise<SheetContent> {
   return request(`/sheets/${id}`, sheetContentSchema);
 }
 
-export function sendOperation(id: string, operation: OperationRequest): Promise<OperationResult> {
+export function sendOperation(id: string, operation: SheetRequest): Promise<OperationResult> {
   return request(`/sheets/${id}/operations`, operationResultSchema, {
     method: 'POST',
     body: operation,

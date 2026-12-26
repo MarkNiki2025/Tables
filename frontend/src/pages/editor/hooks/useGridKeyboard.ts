@@ -16,7 +16,7 @@ function isCharacter(event: KeyboardEvent): boolean {
   return event.key.length === 1 && !shortcut;
 }
 
-export function useGridKeyboard(grid: Grid, rowsPerPage: () => number) {
+export function useGridKeyboard(grid: Grid, rowsPerPage: () => number, openMenu: () => void) {
   const tabLeavesGrid = useRef(false);
 
   return (event: KeyboardEvent) => {
@@ -44,6 +44,9 @@ export function useGridKeyboard(grid: Grid, rowsPerPage: () => number) {
       handled();
       if (shift) grid.moveBy(-1, 0);
       else grid.startEditing('changing');
+    } else if (event.key === 'ContextMenu' || (shift && event.key === 'F10')) {
+      handled();
+      openMenu();
     } else if (event.key === 'F2') {
       handled();
       grid.startEditing('changing');

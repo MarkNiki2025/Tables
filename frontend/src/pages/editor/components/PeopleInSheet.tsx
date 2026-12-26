@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from 'react';
 import type { Selection } from '@gridly/shared/contracts';
 import { useTranslation } from 'react-i18next';
-import { cellAddress } from '@/sheet/address';
-import type { Presence } from '@/sheet/presence';
+import { cellAddress } from '@/sheet/cell/address';
+import type { Presence } from '@/sheet/connection/presence';
 import { PRESENCE_BACKGROUNDS } from './presenceColor';
 
 function rangeAddress({ from, to }: Selection): string {

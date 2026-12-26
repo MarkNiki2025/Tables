@@ -1,23 +1,22 @@
 import {
-  acceptedOperationSchema,
+  loggedOperationSchema,
   errorResponseSchema,
   joinAnswerSchema,
   presenceSchema,
   REALTIME_PATH,
   sheetClosedSchema,
-  type AcceptedOperation,
+  type LoggedOperation,
   type ClientToServerEvents,
   type Participant,
   type Selection,
   type ServerToClientEvents,
 } from '@gridly/shared/contracts';
 import { io, type Socket } from 'socket.io-client';
-import { createPacedSelection } from './pacedSelection';
 
 export interface LiveEvents {
   joined: (version: number, participantId: string) => void;
   presence: (participants: Participant[]) => void;
-  operation: (operation: AcceptedOperation) => void;
+  operation: (operation: LoggedOperation) => void;
   lost: () => void;
   closed: () => void;
 }
@@ -118,7 +117,7 @@ export function createLiveConnection({
 
     opened.on('connect', () => join(events, opened));
     opened.on('operation', (operation) => {
-      const parsed = acceptedOperationSchema.safeParse(operation);
+      const parsed = loggedOperationSchema.safeParse(operation);
       if (parsed.success) events.operation(parsed.data);
     });
     opened.on('presence', (participants) => {
@@ -145,4 +144,47 @@ export function createLiveConnection({
   }
 
   return { open, close, select: (latest) => selection.set(latest) };
+}
+
+export interface PacedSelection {
+  set: (selection: Selection | null) => void;
+  sendLatest: () => void;
+  stop: () => void;
+}
+
+export function createPacedSelection(
+  send: (selection: Selection | null) => void,
+  canSend: () => boolean,
+  intervalMs: number,
+): PacedSelection {
+  let latest: Selection | null = null;
+  let sent: Selection | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  function sendNow() {
+    sent = latest;
+    send(latest);
+    timer = setTimeout(sendIfChanged, intervalMs);
+  }
+
+  function sendIfChanged() {
+    timer = undefined;
+    if (latest !== sent && canSend()) sendNow();
+  }
+
+  return {
+    set(selection) {
+      latest = selection;
+      if (timer === undefined && canSend()) sendNow();
+    },
+    sendLatest() {
+      clearTimeout(timer);
+      timer = undefined;
+      if (latest !== null && canSend()) sendNow();
+    },
+    stop() {
+      clearTimeout(timer);
+      timer = undefined;
+    },
+  };
 }

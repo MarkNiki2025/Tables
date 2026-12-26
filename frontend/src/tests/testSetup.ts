@@ -1,9 +1,9 @@
 import { cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
-import { createBatchCalculator } from '@/sheet/batchCalculator';
-import type { CalculationRequest } from '@/sheet/calculation';
+import { createBatchCalculator } from '@/sheet/calc/batchCalculator';
+import type { CalculationRequest } from '@/sheet/calc/calculation';
 
-vi.mock('@/sheet/liveConnection', async () => {
+vi.mock('@/sheet/connection/liveConnection', async () => {
   const { createFakeLive, rememberFakeLive } = await import('@/tests/testLive');
   return { createLiveConnection: () => rememberFakeLive(createFakeLive()) };
 });

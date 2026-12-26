@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseTsv, toTsv } from './clipboard';
+import { parseTsv, toTsv } from '@/sheet/grid/clipboard';
 
 describe('TSV', () => {
   it('quotes cells with tabs, quotes and line breaks and reads them back', () => {

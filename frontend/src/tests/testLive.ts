@@ -1,5 +1,5 @@
-import type { AcceptedOperation, Participant, Selection } from '@gridly/shared/contracts';
-import type { LiveConnection, LiveEvents } from '@/sheet/liveConnection';
+import type { LoggedOperation, Participant, Selection } from '@gridly/shared/contracts';
+import type { LiveConnection, LiveEvents } from '@/sheet/connection/liveConnection';
 
 export const OWN_PARTICIPANT_ID = '9a1f6c2e-3b7d-4e8a-9c5f-1d2e3f4a5b6c';
 
@@ -8,7 +8,7 @@ export interface FakeLive extends LiveConnection {
   join: (version: number, participantId?: string) => void;
   showPresence: (participants: Participant[]) => void;
   readonly selections: (Selection | null)[];
-  push: (operation: AcceptedOperation) => void;
+  push: (operation: LoggedOperation) => void;
   lose: () => void;
   closeSheet: () => void;
 }

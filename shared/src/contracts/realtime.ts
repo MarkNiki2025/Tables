@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { errorResponseSchema } from './errors.js';
-import { cellPositionSchema, type AcceptedOperation } from './operation.js';
+import { cellPositionSchema, type LoggedOperation } from './operation.js';
 
 export const REALTIME_PATH = '/api/socket.io';
 export const PRESENCE_COLOR_COUNT = 8;
@@ -45,7 +45,7 @@ export interface ClientToServerEvents {
 }
 
 export interface ServerToClientEvents {
-  operation: (operation: AcceptedOperation) => void;
+  operation: (operation: LoggedOperation) => void;
   presence: (participants: Participant[]) => void;
   closed: (reason: SheetClosed) => void;
 }

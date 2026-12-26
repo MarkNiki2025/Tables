@@ -1,6 +1,6 @@
 import type { CalculatedCell } from '@gridly/shared/calc';
 import { afterEach, expect, it, vi } from 'vitest';
-import { createCalculation, type CalculationWorker } from './calculation';
+import { createCalculation, type CalculationWorker } from '@/sheet/calc/calculation';
 
 const request = { contents: [{ row: 0, column: 0, content: '=1+1' }] };
 

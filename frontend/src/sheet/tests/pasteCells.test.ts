@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { copiedRange, movedCells, pastedCells, readBlock, type FilledCell } from './pasteCells';
+import {
+  copiedRange,
+  movedCells,
+  pastedCells,
+  readBlock,
+  type FilledCell,
+} from '@/sheet/grid/pasteCells';
 
 const nothing = () => '';
 const range = (top: number, left: number, bottom = top, right = left) => ({

@@ -1,4 +1,5 @@
-import { COLUMN_COUNT } from '@gridly/shared/document';
+import type { StructureChange } from '@gridly/shared/contracts';
+import { axisOf, COLUMN_COUNT, linesAfter, positionAfter } from '@gridly/shared/document';
 
 export interface CellPosition {
   row: number;
@@ -34,6 +35,7 @@ export interface SheetSelection {
   cutRange: () => CellRange | null;
   setCut: (range: CellRange | null) => void;
   cutEdgesAt: (row: number, column: number) => string;
+  follow: (change: StructureChange, rowCount: number) => void;
 }
 
 export function clampPosition({ row, column }: CellPosition, rowCount: number): CellPosition {
@@ -124,7 +126,36 @@ export function createSelection(): SheetSelection {
       cut = next;
       notify();
     },
+    follow(structureChange, rowCount) {
+      const spot = clampPosition({ row: range.top, column: range.left }, rowCount);
+      const next = rangeAfter(structureChange, range) ?? {
+        top: spot.row,
+        left: spot.column,
+        bottom: spot.row,
+        right: spot.column,
+      };
+      const moved = positionAfter(structureChange, anchor);
+      const nextAnchor =
+        moved && contains(next, moved.row, moved.column)
+          ? moved
+          : { row: next.top, column: next.left };
+      cut = cut && rangeAfter(structureChange, cut);
+      revealed = { position: nextAnchor };
+      change(nextAnchor, {
+        row: nextAnchor.row === next.top ? next.bottom : next.top,
+        column: nextAnchor.column === next.left ? next.right : next.left,
+      });
+    },
     cutEdgesAt: (row, column) =>
       cut !== null && contains(cut, row, column) ? edgesAt(cut, row, column) : '',
   };
+}
+
+export function rangeAfter(change: StructureChange, range: CellRange): CellRange | null {
+  if (axisOf(change) === 'row') {
+    const rows = linesAfter(change, { first: range.top, last: range.bottom });
+    return rows && { ...range, top: rows.first, bottom: rows.last };
+  }
+  const columns = linesAfter(change, { first: range.left, last: range.right });
+  return columns && { ...range, left: columns.first, right: columns.last };
 }

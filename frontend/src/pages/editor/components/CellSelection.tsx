@@ -1,4 +1,4 @@
-import type { CellMark } from '@/sheet/selection';
+import type { CellMark } from '@/sheet/grid/selection';
 
 function edgeClasses(edges: string): string[] {
   return [

@@ -182,5 +182,7 @@ The engine and the rules for applying changes are plain functions in `shared`, w
 
 - One action changes at most 10,000 cells. More is refused with a notice.
 - Restoring more than 10,000 refused cells at once is saved in parts, so it becomes several versions instead of one.
-- When more than about 10 very large pastes reach one sheet at the same moment, some can get a server error, and other requests may wait. Nothing is half-saved, and the browser tries again. A queue for each sheet would fix it.
+- Changes to one sheet are applied one at a time, so a very large paste or a row inserted into the largest sheet makes other edits of that sheet wait for seconds.
+- Renaming or deleting a sheet does not use that queue.
+- Edits from your own other tab can still count as a conflict.
 - The planned limit of 260,000 filled cells per sheet is not enforced yet.

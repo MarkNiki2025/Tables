@@ -60,7 +60,13 @@ function post(
 ): Promise<Response> {
   return send(`${url}/sheets/${sheetId}/operations`, 'POST', {
     accessToken,
-    body: { operationId, baseVersion, ...options, change: { type: 'SET_CONTENT', cells } },
+    body: {
+      operationId,
+      baseVersion,
+      addressedAt: baseVersion,
+      ...options,
+      change: { type: 'SET_CONTENT', cells },
+    },
   });
 }
 
@@ -592,8 +598,13 @@ describe('GET /api/sheets/:id/operations', () => {
         { version: 2, operationId: second, change: { type: 'SET_CONTENT', cells: [a1('2')] } },
         { version: 3, operationId: third, change: { type: 'SET_CONTENT', cells: [a1('3')] } },
       ],
+      structureChanges: [],
     });
-    expect(await listMissed(3, member)).toEqual({ version: 3, operations: [] });
+    expect(await listMissed(3, member)).toEqual({
+      version: 3,
+      operations: [],
+      structureChanges: [],
+    });
   });
 
   it('hides the operations from someone who is not a member', async () => {
@@ -607,7 +618,7 @@ describe('GET /api/sheets/:id/operations', () => {
     expect(listed.operations.map(({ version }) => version)).toEqual(
       Array.from({ length: 200 }, (_, index) => index + 2),
     );
-    expect(await listMissed(0)).toEqual({ version: 201, operations: [] });
+    expect(await listMissed(0)).toEqual({ version: 201, operations: [], structureChanges: [] });
   });
 
   it('lists up to 20,000 changed cells and none when more were missed', async () => {
@@ -618,7 +629,7 @@ describe('GET /api/sheets/:id/operations', () => {
     expect((await listMissed(1)).operations.map(({ version }) => version)).toEqual(
       Array.from({ length: 20 }, (_, index) => index + 2),
     );
-    expect(await listMissed(0)).toEqual({ version: 21, operations: [] });
+    expect(await listMissed(0)).toEqual({ version: 21, operations: [], structureChanges: [] });
   });
 
   it.each([1, -1, 'x', ''])('rejects after=%s in an empty sheet', async (after) => {

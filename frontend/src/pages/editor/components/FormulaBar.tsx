@@ -3,7 +3,7 @@ import { useSyncExternalStore, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { handleEditorKey } from '@pages/editor/hooks/editorKeys';
 import type { Grid } from '@pages/editor/hooks/useGrid';
-import { cellAddress } from '@/sheet/address';
+import { cellAddress } from '@/sheet/cell/address';
 
 export function FormulaBar({ grid }: { grid: Grid }) {
   const { t } = useTranslation();
