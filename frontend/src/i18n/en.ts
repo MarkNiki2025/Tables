@@ -251,7 +251,7 @@ export const en: Texts = {
     invitedAs: '{{role}}, valid until {{date}}',
     sendAgain: 'Send again',
     link: 'View-only link',
-    linkUntil: 'A link is active until {{date}}.',
+    linkUntil: 'A link is active until {{date}}',
     linkAddress: 'Link address',
     createLink: 'Create link',
     newLink: 'New link',

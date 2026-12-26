@@ -244,7 +244,7 @@ export const uk = {
     invitedAs: '{{role}}, діє до {{date}}',
     sendAgain: 'Надіслати знову',
     link: 'Посилання лише для перегляду',
-    linkUntil: 'Посилання діє до {{date}}.',
+    linkUntil: 'Посилання діє до {{date}}',
     linkAddress: 'Адреса посилання',
     createLink: 'Створити посилання',
     newLink: 'Нове посилання',
