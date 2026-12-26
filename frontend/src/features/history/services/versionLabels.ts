@@ -7,6 +7,7 @@ import { cellAddress } from '@/sheet/cell/address';
 export function summaryLabel({ summary, undoes }: VersionEntry, t: TFunction): string {
   if (undoes !== undefined) return t('history.undone', { version: undoes });
   if (summary.type === 'RESTORE') return t('history.restored', { version: summary.version });
+  if (summary.type === 'IMPORT') return t('history.imported', { file: summary.fileName });
   if ('cellCount' in summary) {
     const { type, cellCount, first } = summary;
     const cells =
