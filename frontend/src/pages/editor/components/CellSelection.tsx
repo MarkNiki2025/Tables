@@ -9,7 +9,13 @@ function edgeClasses(edges: string): string[] {
   ];
 }
 
-export function CellSelection({ mark, cutEdges }: { mark: CellMark; cutEdges: string }) {
+interface CellSelectionProps {
+  mark: CellMark;
+  cutEdges: string;
+  fillEdges: string;
+}
+
+export function CellSelection({ mark, cutEdges, fillEdges }: CellSelectionProps) {
   const [kind, edges = ''] = mark.split(' ');
   return (
     <>
@@ -20,6 +26,16 @@ export function CellSelection({ mark, cutEdges }: { mark: CellMark; cutEdges: st
             'pointer-events-none absolute inset-0 border-selection',
             kind === 'selected' ? 'bg-selection/10' : '',
             ...edgeClasses(edges),
+          ].join(' ')}
+        />
+      )}
+      {fillEdges !== '' && (
+        <span
+          aria-hidden="true"
+          data-fill-target
+          className={[
+            'pointer-events-none absolute inset-0 border-dashed border-quiet',
+            ...edgeClasses(fillEdges),
           ].join(' ')}
         />
       )}

@@ -1,5 +1,6 @@
 import type { MouseEvent as ReactMouseEvent, RefObject } from 'react';
 import { addressOf } from '@/sheet/cell/address';
+import { fillArea } from '@/sheet/grid/fillCells';
 import type { CellPosition } from '@/sheet/grid/selection';
 import type { Grid } from './useGrid';
 
@@ -33,21 +34,17 @@ function edgeStep(position: number, start: number, end: number): number {
 }
 
 export function useRangeDrag(grid: Grid, viewport: RefObject<HTMLElement | null>) {
-  return (event: ReactMouseEvent) => {
-    if (event.button !== 0) return;
-    const position = cellPositionOf(event.target);
-    if (!position || grid.editor.isEditing(position.row, position.column)) return;
-    event.preventDefault();
-    if (grid.editor.current() && grid.save()) return;
-    grid.moveTo(position, event.shiftKey);
-    grid.focusActive();
-
+  function follow(
+    event: ReactMouseEvent,
+    onOver: (position: CellPosition) => void,
+    onRelease?: () => void,
+  ) {
     let pointer = { x: event.clientX, y: event.clientY };
-    const extendToPointer = () => {
+    const reachPointer = () => {
       const { x, y } = insideCells(viewport.current, pointer);
       const target = document.elementFromPoint?.(x, y) ?? null;
       const over = cellPositionOf(target);
-      if (over) grid.selection.select(over, true);
+      if (over) onOver(over);
     };
     const scrollNearEdge = () => {
       const element = viewport.current;
@@ -55,20 +52,47 @@ export function useRangeDrag(grid: Grid, viewport: RefObject<HTMLElement | null>
       const box = element.getBoundingClientRect();
       element.scrollTop += edgeStep(pointer.y, box.top, box.bottom);
       element.scrollLeft += edgeStep(pointer.x, box.left, box.right);
-      extendToPointer();
+      reachPointer();
     };
     let timer: ReturnType<typeof setInterval> | undefined;
     const move = (moved: MouseEvent) => {
       pointer = { x: moved.clientX, y: moved.clientY };
       timer ??= setInterval(scrollNearEdge, SCROLL_INTERVAL_MS);
-      extendToPointer();
+      reachPointer();
     };
     const stop = () => {
       clearInterval(timer);
       document.removeEventListener('mousemove', move);
       document.removeEventListener('mouseup', stop);
+      onRelease?.();
     };
     document.addEventListener('mousemove', move);
     document.addEventListener('mouseup', stop);
+  }
+
+  return (event: ReactMouseEvent) => {
+    if (event.button !== 0) return;
+    if (event.target instanceof Element && event.target.closest('[data-fill-handle]')) {
+      event.preventDefault();
+      const { selection } = grid;
+      follow(
+        event,
+        (over) => selection.setFillArea(fillArea(selection.range(), over)),
+        () => {
+          const area = selection.fillArea();
+          selection.setFillArea(null);
+          if (area) grid.fill(selection.range(), area);
+        },
+      );
+      return;
+    }
+    const position = cellPositionOf(event.target);
+    if (!position || grid.editor.isEditing(position.row, position.column)) return;
+    event.preventDefault();
+    if (grid.editor.current() && grid.save()) return;
+    grid.moveTo(position, event.shiftKey);
+    grid.focusActive();
+
+    follow(event, (over) => grid.selection.select(over, true));
   };
 }
