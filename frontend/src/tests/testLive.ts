@@ -1,4 +1,4 @@
-import type { LoggedOperation, Participant, Selection } from '@gridly/shared/contracts';
+import type { LoggedOperation, Participant, Selection, SheetRole } from '@gridly/shared/contracts';
 import type { LiveConnection, LiveEvents } from '@/sheet/connection/liveConnection';
 
 export const OWN_PARTICIPANT_ID = '9a1f6c2e-3b7d-4e8a-9c5f-1d2e3f4a5b6c';
@@ -11,6 +11,7 @@ export interface FakeLive extends LiveConnection {
   push: (operation: LoggedOperation) => void;
   lose: () => void;
   closeSheet: () => void;
+  changeRole: (role: SheetRole) => void;
 }
 
 export function createFakeLive(): FakeLive {
@@ -34,6 +35,7 @@ export function createFakeLive(): FakeLive {
     push: (operation) => events?.operation(operation),
     lose: () => events?.lost(),
     closeSheet: () => events?.closed(),
+    changeRole: (role) => events?.role(role),
   };
 }
 

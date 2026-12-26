@@ -9,12 +9,13 @@ const FIELDS: readonly CredentialsField[] = [
   { name: 'password', autoComplete: 'new-password', hint: 'TOO_SHORT' },
 ];
 
-export function RegisterForm() {
+export function RegisterForm({ email }: { email?: string }) {
   const { t, i18n } = useTranslation();
 
   return (
     <CredentialsForm
       fields={FIELDS}
+      defaultValues={{ email }}
       parse={(values) => registerRequestSchema.safeParse({ ...values, locale: i18n.language })}
       mutation={useRegister()}
       submitLabel={t('register.submit')}
