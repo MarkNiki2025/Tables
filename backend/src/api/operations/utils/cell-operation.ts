@@ -1,36 +1,31 @@
+import { isDeepStrictEqual } from 'node:util';
 import type {
   LoggedOperation,
   OperationRequest,
-  OperationResult,
+  RequestedChange,
   SheetChange,
 } from '@gridly/shared/contracts';
-import {
-  applyChange,
-  grownRowCount,
-  type AppliedChange,
-  type RejectedCell,
-  type SheetRows,
-} from '@gridly/shared/document';
+import { applyChange, cellKey, grownRowCount, type AppliedChange } from '@gridly/shared/document';
 import type { Prisma } from '#generated/prisma/client.js';
 import {
+  asSent,
   carryCells,
+  carryFormats,
   type CarriedCell,
   type CarriedCells,
-  type LostCell,
-  type RequestedCell,
+  type CarriedFormats,
 } from './carry-cells.js';
+import { describeRejected, rejectionCount, type CarriedChange } from './describe-rejected.js';
 import {
   invalid,
   logOperation,
-  readAuthors,
+  lookOf,
   readChangesToCarry,
   readStructureChanges,
   type LockedSheet,
   type Outcome,
 } from './operation-log.js';
 import { readRows, writeRows } from './sheet-rows.js';
-
-type Rejection = OperationResult['rejected'][number];
 
 interface SavedCells {
   version: number;
@@ -43,33 +38,36 @@ export async function saveCells(
   authorId: string,
   request: OperationRequest,
 ): Promise<Outcome> {
-  const { operationId, baseVersion, addressedAt, allOrNothing } = request;
+  const { operationId, baseVersion, addressedAt, allOrNothing, change } = request;
   refuseUnknownVersions(request, sheet.version);
 
   const later = await readChangesToCarry(transaction, sheet.id, {
     after: addressedAt,
     upTo: sheet.version,
   });
-  const carried = carryCells(asSent(request.change.cells), later);
+  const carried = {
+    contents: carryCells(asSent(change.cells), later),
+    formats: carryFormats(asSent(change.formats ?? []), later),
+  };
   const rows = await readRows(transaction, sheet.id, rowsOf(carried));
   const version = sheet.version + 1;
-  const applied = applyChange(rows, changeOf(carried.kept), { baseVersion, version, allOrNothing });
-  const rejected = await describeRejected(transaction, sheet.id, rows, carried, applied.rejected);
+  const applied = applyChange(rows, changeOf(carried), { baseVersion, version, allOrNothing });
+  const rejections = await describeRejected(transaction, sheet.id, rows, carried, applied);
 
-  const isRefusedWhole = allOrNothing === true && carried.lost.length > 0;
-  if (isRefusedWhole || applied.accepted.length === 0) {
-    return { result: { version: sheet.version, rejected } };
+  const isRefusedWhole = allOrNothing === true && rejectionCount(rejections) > 0;
+  if (isRefusedWhole || acceptedCount(applied) === 0) {
+    return { result: { version: sheet.version, ...rejections } };
   }
 
   const accepted = await logCells(transaction, sheet, { operationId, userId: authorId }, applied);
-  return { result: { version, rejected }, accepted };
+  return { result: { version, ...rejections }, accepted };
 }
 
 export async function logCells(
   transaction: Prisma.TransactionClient,
   sheet: LockedSheet,
   { operationId, userId, undoes }: { operationId: string; userId: string; undoes?: number },
-  { changedRows, accepted, previous }: AppliedChange,
+  { changedRows, accepted, acceptedFormats, previous, previousFormats }: AppliedChange,
 ): Promise<LoggedOperation> {
   await writeRows(transaction, sheet.id, changedRows);
   return logOperation(transaction, sheet.id, {
@@ -79,13 +77,12 @@ export async function logCells(
     change: {
       type: 'SET_CONTENT',
       cells: accepted,
+      ...(acceptedFormats.length > 0 && { formats: acceptedFormats }),
       ...(undoes === undefined ? {} : { undoes }),
     },
     previous,
-    rowCount: grownRowCount(
-      sheet.rowCount,
-      accepted.map(({ row }) => row),
-    ),
+    previousLook: lookOf(previousFormats),
+    rowCount: grownRowCount(sheet.rowCount, changedRows.keys()),
   });
 }
 
@@ -101,27 +98,40 @@ export async function repeatCells(
     after: addressedAt,
     upTo: version - 1,
   });
-  const whenSaved = carryCells(asSent(request.change.cells), beforeSave);
-  const saved = new Map(change.cells.map((cell) => [addressOf(cell), cell.content]));
-  const unsaved = whenSaved.kept.filter(({ cell }) => saved.get(addressOf(cell)) !== cell.content);
   const sinceSave = await readStructureChanges(transaction, sheet.id, {
     after: version,
     upTo: sheet.version,
   });
-  const now = carryCells(unsaved.map(withoutContent), sinceSave);
-  const carried = { kept: now.kept, lost: [...whenSaved.lost, ...now.lost] };
+
+  const contentsThen = carryCells(asSent(request.change.cells), beforeSave);
+  const savedContents = new Map(change.cells.map((cell) => [cellKey(cell), cell.content]));
+  const unsavedContents = contentsThen.kept.filter(
+    ({ cell }) => savedContents.get(cellKey(cell)) !== cell.content,
+  );
+  const contentsNow = carryCells(unsavedContents.map(withoutContent), sinceSave);
+
+  const formatsThen = carryFormats(asSent(request.change.formats ?? []), beforeSave);
+  const savedFormats = new Map(change.formats?.map((cell) => [cellKey(cell), cell.format]));
+  const unsavedFormats = formatsThen.kept.filter(
+    ({ cell }) => !isDeepStrictEqual(savedFormats.get(cellKey(cell)), cell.format),
+  );
+  const formatsNow = carryFormats(unsavedFormats, sinceSave);
+
+  const carried: CarriedChange = {
+    contents: { kept: contentsNow.kept, lost: [...contentsThen.lost, ...contentsNow.lost] },
+    formats: { kept: formatsNow.kept, lost: [...formatsThen.lost, ...formatsNow.lost] },
+  };
   const rows = await readRows(transaction, sheet.id, rowsOf(carried));
-  const applied = applyChange(rows, changeOf(carried.kept), { baseVersion, version });
+  const applied = applyChange(rows, changeOf(carried), { baseVersion, version });
+  const rejections = await describeRejected(transaction, sheet.id, rows, carried, applied);
 
-  const rejectedCount = applied.rejected.length + carried.lost.length;
   const isSameRequest =
-    applied.accepted.length === 0 &&
-    whenSaved.kept.length - unsaved.length === change.cells.length &&
-    !(allOrNothing && rejectedCount > 0);
+    acceptedCount(applied) === 0 &&
+    contentsThen.kept.length - unsavedContents.length === savedContents.size &&
+    formatsThen.kept.length - unsavedFormats.length === savedFormats.size &&
+    !(allOrNothing && rejectionCount(rejections) > 0);
   if (!isSameRequest) throw invalid('operationId');
-
-  const rejected = await describeRejected(transaction, sheet.id, rows, carried, applied.rejected);
-  return { result: { version, rejected }, accepted: { version, operationId, change } };
+  return { result: { version, ...rejections }, accepted: { version, operationId, change } };
 }
 
 function refuseUnknownVersions(
@@ -130,59 +140,32 @@ function refuseUnknownVersions(
 ): void {
   if (baseVersion > latest) throw invalid('baseVersion');
   if (addressedAt > latest) throw invalid('addressedAt');
-  const unknown = change.cells.findIndex((cell) => (cell.baseVersion ?? 0) > latest);
-  if (unknown !== -1) throw invalid(`change.cells.${unknown}.baseVersion`);
-}
-
-function asSent(cells: RequestedCell[]): CarriedCell[] {
-  return cells.map((cell) => ({ sent: cell, cell }));
+  for (const list of ['cells', 'formats'] as const) {
+    const unknown = change[list]?.findIndex((cell) => (cell.baseVersion ?? 0) > latest) ?? -1;
+    if (unknown !== -1) throw invalid(`change.${list}.${unknown}.baseVersion`);
+  }
 }
 
 function withoutContent({ sent, cell }: CarriedCell): CarriedCell {
   return { sent, cell: { ...cell, content: '' } };
 }
 
-function changeOf(cells: CarriedCell[]): { type: 'SET_CONTENT'; cells: RequestedCell[] } {
-  return { type: 'SET_CONTENT', cells: cells.map(({ cell }) => cell) };
+function changeOf({ contents, formats }: CarriedChange): RequestedChange {
+  return {
+    type: 'SET_CONTENT',
+    cells: contents.kept.map(({ cell }) => cell),
+    formats: formats.kept.map(({ cell }) => cell),
+  };
 }
 
-export function rowsOf({ kept, lost }: CarriedCells): number[] {
+export function acceptedCount({ accepted, acceptedFormats }: AppliedChange): number {
+  return accepted.length + acceptedFormats.length;
+}
+
+export function rowsOf({ contents, formats }: CarriedChange): number[] {
+  return [...rowsIn(contents), ...rowsIn(formats)];
+}
+
+function rowsIn({ kept, lost }: CarriedCells | CarriedFormats): number[] {
   return [...kept, ...lost].map(({ cell }) => cell.row);
-}
-
-export async function describeRejected(
-  transaction: Prisma.TransactionClient,
-  sheetId: string,
-  rows: SheetRows,
-  { kept, lost }: CarriedCells,
-  rejected: RejectedCell[],
-): Promise<Rejection[]> {
-  if (lost.length === 0 && rejected.length === 0) return [];
-  const authorAt = await readAuthors(transaction, sheetId, [
-    ...lost.map(({ lostAt }) => lostAt),
-    ...rejected.map(({ contentVersion }) => contentVersion),
-  ]);
-  const sentAs = new Map(kept.map(({ sent, cell }) => [addressOf(cell), sent]));
-
-  const describeLost = ({ sent, cell, reason, lostAt }: LostCell): Rejection => {
-    const changedBy = authorAt(lostAt).name;
-    const { row, column } = sent;
-    if (reason !== 'TOO_LONG') return { row, column, content: '', changedBy, reason };
-    const content = rows.get(cell.row)?.[cell.column]?.content ?? '';
-    return { row, column, content, changedBy };
-  };
-  const describeConflict = (conflict: RejectedCell): Rejection => {
-    const { row, column } = sentAs.get(addressOf(conflict)) ?? conflict;
-    return {
-      row,
-      column,
-      content: conflict.content,
-      changedBy: authorAt(conflict.contentVersion).name,
-    };
-  };
-  return [...lost.map(describeLost), ...rejected.map(describeConflict)];
-}
-
-function addressOf({ row, column }: { row: number; column: number }): string {
-  return `${row}:${column}`;
 }

@@ -12,10 +12,12 @@ import type { MissedOperationsQueryDto } from './dto/missed-operations-query.dto
 import type { OperationResultDto } from './dto/operation-result.dto.js';
 import type { SheetRequestDto } from './dto/sheet-request.dto.js';
 import { repeatCells, saveCells } from './utils/cell-operation.js';
+import { repeatColumnWidth, saveColumnWidth } from './utils/column-width-operation.js';
 import { StructureRefusedError } from './utils/follow-formulas.js';
 import {
   findOwnOperation,
   invalid,
+  lockSheet,
   readOperations,
   readOwnChange,
   readStructureChanges,
@@ -33,6 +35,7 @@ const MISSED_CELLS_MAX = 20_000;
 const MISSED_OPERATIONS_PAGE = 10;
 
 type CellRequest = Extract<SheetRequestDto, { change: { type: 'SET_CONTENT' } }>;
+type ColumnWidthRequest = Extract<SheetRequestDto, { change: { type: 'SET_COLUMN_WIDTH' } }>;
 type UndoRequest = Extract<SheetRequestDto, { change: { type: 'UNDO' } }>;
 type RestoreRequest = Extract<SheetRequestDto, { change: { type: 'RESTORE' } }>;
 
@@ -140,11 +143,15 @@ export class OperationsService {
 }
 
 function changedCellCount({ change }: LoggedOperation): number {
-  return change.type === 'SET_CONTENT' ? change.cells.length : 0;
+  return change.type === 'SET_CONTENT' ? change.cells.length + (change.formats?.length ?? 0) : 0;
 }
 
 function isCellRequest(request: SheetRequestDto): request is CellRequest {
   return request.change.type === 'SET_CONTENT';
+}
+
+function isColumnWidthRequest(request: SheetRequestDto): request is ColumnWidthRequest {
+  return request.change.type === 'SET_COLUMN_WIDTH';
 }
 
 function isUndoRequest(request: SheetRequestDto): request is UndoRequest {
@@ -168,6 +175,11 @@ async function applyRequest(
     const { version, change } = saved;
     if (change.type !== 'SET_CONTENT') throw invalid('operationId');
     return repeatCells(transaction, sheet, request, { version, change });
+  }
+  if (isColumnWidthRequest(request)) {
+    return saved
+      ? repeatColumnWidth(transaction, sheet, request, saved)
+      : saveColumnWidth(transaction, sheet, userId, request);
   }
   if (isRestoreRequest(request)) {
     if (saved) return repeatRestore(request.change.version, saved);
@@ -206,14 +218,4 @@ function brokenFormula(problem: FormulaProblem): ApiException {
       ? { code: problem.code, params: { position: problem.position } }
       : { code: problem.code },
   );
-}
-
-async function lockSheet(
-  transaction: Prisma.TransactionClient,
-  sheetId: string,
-): Promise<LockedSheet> {
-  const [sheet] = await transaction.$queryRaw<LockedSheet[]>`
-    SELECT "id", "version", "rowCount" FROM "Sheet" WHERE "id" = ${sheetId}::uuid FOR UPDATE`;
-  if (!sheet) throw new ApiException({ code: 'NOT_FOUND' });
-  return sheet;
 }

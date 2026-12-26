@@ -99,6 +99,8 @@ describe('GET /api/sheets/:id', () => {
       version: 0,
       rowCount: 1000,
       cells: [],
+      formats: [],
+      columnWidths: {},
     });
   });
 

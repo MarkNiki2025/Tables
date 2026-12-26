@@ -1,9 +1,19 @@
-import type { CellContent, LoggedOperation } from '@gridly/shared/contracts';
-import { cellAt, cellKey, type RowCells, type SheetState } from '@gridly/shared/document';
+import { isDeepStrictEqual } from 'node:util';
+import type { CellContent, FormattedCell, LoggedOperation } from '@gridly/shared/contracts';
+import {
+  cellAt,
+  cellKey,
+  EMPTY_CELL,
+  withFormat,
+  type RowCells,
+  type SheetState,
+  type StoredCellContent,
+} from '@gridly/shared/document';
 import type { Prisma } from '#generated/prisma/client.js';
 import {
   invalid,
   logOperation,
+  lookOf,
   readOtherAuthors,
   readStructureLog,
   type LockedSheet,
@@ -24,6 +34,7 @@ interface Restoration {
 interface Difference {
   changedRows: Map<number, RowCells>;
   previous: CellContent[];
+  previousFormats: FormattedCell[];
 }
 
 export async function saveRestore(
@@ -43,8 +54,11 @@ export async function saveRestore(
 
   const version = sheet.version + 1;
   const rows = await readAllRows(transaction, sheet.id);
-  const { changedRows, previous } = differenceFrom(rows, state, version);
-  if (previous.length === 0) return { result: { version: sheet.version, rejected: [] } };
+  const { changedRows, previous, previousFormats } = differenceFrom(rows, state, version);
+  const hasOtherWidths = !isDeepStrictEqual(sheet.columnWidths, state.columnWidths);
+  if (changedRows.size === 0 && !hasOtherWidths) {
+    return { result: { version: sheet.version, rejected: [] } };
+  }
 
   const moved = await readStructureLog(
     transaction,
@@ -66,7 +80,9 @@ export async function saveRestore(
       ...(undoes === undefined ? {} : { undoes }),
     },
     rowCount: state.rowCount,
+    columnWidths: state.columnWidths,
     previous,
+    previousLook: lookOf(previousFormats, hasOtherWidths ? sheet.columnWidths : undefined),
   });
   return { result: { version, rejected: [] }, accepted };
 }
@@ -81,30 +97,39 @@ export function repeatRestore(version: number, saved: LoggedOperation): Outcome 
 
 function differenceFrom(
   rows: Map<number, RowCells>,
-  { cells }: SheetState,
+  { cells, formats }: SheetState,
   version: number,
 ): Difference {
-  const difference: Difference = { changedRows: new Map(), previous: [] };
-  const replace = (key: number, content: string, replaced: string) => {
-    const { row, column } = cellAt(key);
+  const difference: Difference = { changedRows: new Map(), previous: [], previousFormats: [] };
+  const rowAt = (row: number) => difference.changedRows.get(row) ?? rows.get(row) ?? {};
+  const write = (row: number, column: number, cell: StoredCellContent) => {
     const changed = difference.changedRows.get(row) ?? { ...rows.get(row) };
-    changed[column] = { content, contentVersion: version };
+    changed[column] = cell;
     difference.changedRows.set(row, changed);
-    difference.previous.push({ row, column, content: replaced });
   };
 
-  for (const [row, current] of rows) {
-    for (const [column, { content }] of Object.entries(current)) {
-      const key = cellKey({ row, column: Number(column) });
-      if (content !== '' && !cells.has(key)) replace(key, '', content);
+  for (const key of new Set([...storedKeys(rows), ...cells.keys(), ...formats.keys()])) {
+    const { row, column } = cellAt(key);
+    const current = rowAt(row)[column] ?? EMPTY_CELL;
+    const content = cells.get(key) ?? '';
+    if (content !== current.content) {
+      write(row, column, { ...current, content, contentVersion: version });
+      difference.previous.push({ row, column, content: current.content });
+    }
+    const format = formats.get(key) ?? null;
+    const currentFormat = current.format ?? null;
+    if (!isDeepStrictEqual(format, currentFormat)) {
+      write(row, column, withFormat(rowAt(row)[column] ?? EMPTY_CELL, format, version));
+      difference.previousFormats.push({ row, column, format: currentFormat });
     }
   }
-  for (const [key, content] of cells) {
-    const { row, column } = cellAt(key);
-    const current = rows.get(row)?.[column]?.content ?? '';
-    if (current !== content) replace(key, content, current);
-  }
   return difference;
+}
+
+function* storedKeys(rows: Map<number, RowCells>): Generator<number> {
+  for (const [row, cells] of rows) {
+    for (const column of Object.keys(cells)) yield cellKey({ row, column: Number(column) });
+  }
 }
 
 async function writeInBatches(
