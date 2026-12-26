@@ -10,6 +10,8 @@ import {
   type VersionContent,
   type VersionsPage,
   type CreateSheetRequest,
+  type ImportQuery,
+  type Locale,
   type MissedOperations,
   type SheetRequest,
   type OperationResult,
@@ -17,7 +19,7 @@ import {
   type SheetContent,
   type SheetSummary,
 } from '@gridly/shared/contracts';
-import { noContentSchema, publicRequest, request } from '@entities/http';
+import { noContentSchema, publicRequest, request, requestFile } from '@entities/http';
 
 export interface SheetRename extends RenameSheetRequest {
   id: string;
@@ -29,6 +31,25 @@ export function fetchSheets(): Promise<SheetSummary[]> {
 
 export function createSheet(sheet: CreateSheetRequest): Promise<SheetSummary> {
   return request('/sheets', sheetSummarySchema, { method: 'POST', body: sheet });
+}
+
+export interface CsvImport {
+  query: ImportQuery;
+  file: Blob;
+}
+
+export function importSheet({ query, file }: CsvImport): Promise<SheetSummary> {
+  const parameters = new URLSearchParams(query);
+  return request(`/sheets/import?${parameters}`, sheetSummarySchema, { method: 'POST', file });
+}
+
+export interface CsvExport {
+  id: string;
+  locale: Locale;
+}
+
+export function exportSheet({ id, locale }: CsvExport): Promise<Blob> {
+  return requestFile(`/sheets/${id}/export?locale=${locale}`);
 }
 
 export function renameSheet({ id, ...changes }: SheetRename): Promise<SheetSummary> {

@@ -15,6 +15,7 @@ interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   headers?: Record<string, string>;
+  file?: Blob;
   acceptedStatuses?: readonly number[];
 }
 
@@ -36,6 +37,12 @@ export class ApiError extends Error {
 
 export function errorCodeOf(error: unknown): ErrorCode | 'SERVER_UNAVAILABLE' {
   return error instanceof ApiError ? error.response.code : 'SERVER_UNAVAILABLE';
+}
+
+export function errorParamsOf(error: unknown): { line?: number } {
+  if (!(error instanceof ApiError) || !('params' in error.response)) return {};
+  const { params } = error.response;
+  return 'line' in params ? { line: params.line } : {};
 }
 
 export function onSessionChange(listener: SessionListener): () => void {
@@ -66,23 +73,40 @@ export function publicRequest<T>(
   schema: Schema<T>,
   options: RequestOptions = {},
 ): Promise<T> {
-  return send(path, schema, options, null);
+  return send(path, parsedBy(schema), options, null);
 }
 
-export async function request<T>(
+export function request<T>(
   path: string,
   schema: Schema<T>,
   options: RequestOptions = {},
 ): Promise<T> {
+  return authorized(path, parsedBy(schema), options);
+}
+
+export function requestFile(path: string): Promise<Blob> {
+  return authorized(path, (response) => response.blob(), {});
+}
+
+async function authorized<T>(
+  path: string,
+  read: (response: Response) => Promise<T>,
+  options: RequestOptions,
+): Promise<T> {
   const used = current;
   try {
-    return await send(path, schema, options, used?.accessToken ?? null);
+    return await send(path, read, options, used?.accessToken ?? null);
   } catch (error) {
     if (errorCodeOf(error) !== 'UNAUTHENTICATED') throw error;
     if (current === used) await refreshSession();
     if (used && current?.user.id !== used.user.id) throw error;
-    return send(path, schema, options, current?.accessToken ?? null);
+    return send(path, read, options, current?.accessToken ?? null);
   }
+}
+
+function parsedBy<T>(schema: Schema<T>) {
+  return async (response: Response): Promise<T> =>
+    schema.parse(response.status === 204 ? undefined : await response.json());
 }
 
 async function replaceTokens(): Promise<User> {
@@ -98,24 +122,25 @@ async function replaceTokens(): Promise<User> {
 
 async function send<T>(
   path: string,
-  schema: Schema<T>,
-  { method = 'GET', body, headers: given, acceptedStatuses = [] }: RequestOptions,
+  read: (response: Response) => Promise<T>,
+  { method = 'GET', body, file, headers: given, acceptedStatuses = [] }: RequestOptions,
   token: string | null,
 ): Promise<T> {
   const headers = new Headers(given);
   if (token !== null) headers.set('Authorization', `Bearer ${token}`);
   if (body !== undefined) headers.set('Content-Type', 'application/json');
+  if (file !== undefined) headers.set('Content-Type', 'text/csv');
 
   const response = await fetch(`/api${path}`, {
     method,
     headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: file ?? (body === undefined ? undefined : JSON.stringify(body)),
   });
 
   if (!response.ok && !acceptedStatuses.includes(response.status)) {
     throw new ApiError(errorResponseSchema.parse(await response.json()));
   }
-  return schema.parse(response.status === 204 ? undefined : await response.json());
+  return read(response);
 }
 
 export function currentAccessToken(): string | null {

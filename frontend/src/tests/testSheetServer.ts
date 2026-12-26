@@ -122,6 +122,7 @@ export function createTestSheetServer(): TestSheetServer {
     return log.flatMap(({ version: logged, change }): SavedStructureChange[] => {
       if (logged <= after) return [];
       if (change.type === 'SET_CONTENT' || change.type === 'SET_COLUMN_WIDTH') return [];
+      if (change.type === 'IMPORT') return [];
       if (change.type !== 'RESTORE') {
         const { type, at, count } = change;
         return [{ version: logged, change: { type, at, count } }];
@@ -464,7 +465,8 @@ export function createTestSheetServer(): TestSheetServer {
     deleted: StructureChange,
     author: string,
   ): OperationResult {
-    if (log.some(({ change }) => change.undoes === undoes)) return { version, rejected: [] };
+    if (log.some(({ change }) => 'undoes' in change && change.undoes === undoes))
+      return { version, rejected: [] };
     const previous = contentBefore(undoes).filter(
       (cell) =>
         positionAfter(deleted, cell) === null ||
@@ -521,6 +523,7 @@ export function createTestSheetServer(): TestSheetServer {
       save({ ...change, width: before, undoes: undone }, request.operationId, author);
       return { version, rejected: [] };
     }
+    if (change.type === 'IMPORT') return refused(['unknown']);
     if (change.type !== 'RESTORE') {
       const { type, at, count } = change;
       const lines = { type, at, count };
