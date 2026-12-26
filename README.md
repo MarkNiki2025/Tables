@@ -14,6 +14,8 @@ Collaborative spreadsheets, a small analogue of Google Sheets: formulas, several
 - **Grid:** 26 columns and 1,000 rows, growing up to 100,000 rows as you scroll or paste. Selecting ranges with the mouse and keyboard, a formula bar, clearing a range.
 - **Clipboard:** copy, cut and paste. The clipboard holds tab-separated text, so text in that form can be pasted in and out; this was tested with a plain text field, not with other spreadsheet programs. Copied formulas shift their references, and formulas follow cells that were cut and pasted.
 - **Filling:** drag the small square in the corner of the selection, or press `Ctrl+D` (down) and `Ctrl+R` (right). Formulas shift, and a series such as 1, 2 continues.
+- **Formatting:** bold, italic, alignment, eight fill colours, and numbers with thousands separators, in hryvnias or as percent, shown by the rules of the chosen language. `Ctrl+B` and `Ctrl+I` work too. Copying, filling and cutting carry the format.
+- **Column width:** drag the edge of a column header, or use the arrow keys on it.
 - **Formulas:** `SUM`, `AVG`, `MIN`, `MAX`, `COUNT`, `IF`, `ROUND`, `CONCAT`, ranges, `$` references, and the errors `#DIV/0!`, `#REF!`, `#NAME?`, `#VALUE!`, `#CYCLE!`.
 - **Working together:** accepted edits appear for everyone at once, each person sees who else is in the sheet and which cells they have selected, and conflicts are reported. After a lost connection the browser fetches what it missed and sends the edits that were waiting.
 - **Rows and columns:** inserting and deleting them from the menu that opens with a right click on a cell. Formulas follow the shift.
@@ -26,8 +28,7 @@ Collaborative spreadsheets, a small analogue of Google Sheets: formulas, several
 
 Planned, but not in the code:
 
-- column resizing and formatting: bold, alignment, number formats, fill colour
-- currency, thousands separators, and dates as cell values
+- dates as cell values, and currencies other than the hryvnia
 - CSV import and export
 - tooltips, coloured references in formulas, inserting a reference by clicking a cell, and function hints
 - the optional extras: charts, conditional formatting, localized function names, cell comments
@@ -219,7 +220,7 @@ The engine and the rules for applying changes are plain functions in `shared`, w
 - A very old version of a very large sheet cannot be opened or restored: the filled cells multiplied by the row and column changes since then may be at most 3,000,000. In the largest sheet that is 11 such changes back.
 - An old version can show a few extra empty rows at the bottom. Its content is exact.
 - Deleting rows or columns with more than 10,000 saved cells and formulas cannot be undone, only restored from the history.
-- Undoing an insert is an ordinary delete, so a range that reached the edge of the sheet can become shorter. Restoring a version keeps it exact.
+- Undoing an insert is an ordinary delete, so a range that reached the edge of the sheet can become shorter, and formats or widths pushed over that edge do not return. Restoring a version keeps it exact.
 - Renaming or deleting a sheet does not use that queue.
 - The open sharing window does not update by itself when someone joins. Open it again to see them.
 - Sending an invitation again always makes it valid for 7 days.
