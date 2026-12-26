@@ -218,6 +218,7 @@ export function SheetGrid({
               <th
                 key={column}
                 scope="col"
+                aria-label={columnName(column)}
                 className="sticky top-0 z-20 border-r border-b border-line bg-canvas px-2 py-1 font-semibold text-quiet"
               >
                 {columnName(column)}
