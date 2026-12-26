@@ -110,6 +110,7 @@ export interface OpenSheetDependencies {
   onConflict: (conflict: Conflict) => void;
   onStructureRefused: (refused: StructureRefused) => void;
   onUndoIncomplete?: (outcome: UndoOutcome) => void;
+  onEditsForbidden?: (cells: EditedCell[]) => void;
   calculation: Calculation;
   retryDelayMs: number;
 }
@@ -218,6 +219,7 @@ export function createOpenSheet({
   onConflict,
   onStructureRefused,
   onUndoIncomplete,
+  onEditsForbidden,
   calculation,
   retryDelayMs,
 }: OpenSheetDependencies): OpenSheet {
@@ -562,6 +564,8 @@ export function createOpenSheet({
     history.discard(dropped.operationId);
     values.markChanged(keysOf(drawnCellsOf(dropped)));
     publish({ offline: false, error: code });
+    const forbidden = code === 'FORBIDDEN' ? drawnCellsOf(dropped) : [];
+    if (forbidden.length > 0) onEditsForbidden?.(forbidden);
   }
 
   async function drain() {
@@ -679,6 +683,15 @@ export function createOpenSheet({
         if (!isCurrent()) return;
         presence.clear();
         publish({ liveDown: true });
+      },
+      role: (role) => {
+        if (!isCurrent() || meta === null || meta.role === role) return;
+        meta = { ...meta, role };
+        if (role === 'VIEWER') {
+          selected = null;
+          live.select(null);
+        }
+        publish();
       },
       closed: () => {
         if (!isCurrent()) return;

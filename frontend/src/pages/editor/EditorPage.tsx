@@ -20,6 +20,7 @@ import { linesLabel } from './components/StructureMenu';
 import { useBrowserOnline } from './hooks/useBrowserOnline';
 import { useDelayedFlag } from './hooks/useDelayedFlag';
 import { localeOf, useGrid, type GridRefusal } from './hooks/useGrid';
+import type { EditedCell } from '@/sheet/store/editQueue';
 import { useOpenSheet } from './hooks/useOpenSheet';
 import { useUndoKeys } from './hooks/useUndoKeys';
 import { useSession } from '@entities/user/hooks/useUser';
@@ -167,6 +168,15 @@ export function EditorPage() {
       showRefusedCells({ cells: [], changedBy: first.changedBy, moved: false, operationId: '' });
   }
 
+  function showForbiddenEdits(cells: EditedCell[]) {
+    const addresses = cells.map(({ row, column }) => cellAddress(row, column));
+    const text = cells.map(({ content }) => content).join(', ');
+    showToast(t('editor.editsForbidden', { cells: listed(addresses), text }), undefined, {
+      ...backToGrid,
+      keep: true,
+    });
+  }
+
   function showStructureRefusal({ refusal, change, retry }: StructureRefused) {
     const axis = axisOf(change);
     if (refusal.code === 'LAST_LINE_NOT_EMPTY') {
@@ -277,10 +287,11 @@ export function EditorPage() {
     },
     showStructureRefusal,
     showUndoIncomplete,
+    showForbiddenEdits,
   );
   const view = useSyncExternalStore(sheet.subscribe, sheet.getView);
   const { header } = view;
-  const grid = useGrid(sheet, header !== null && header.role !== 'VIEWER', showRefusal);
+  const grid = useGrid(sheet, true, showRefusal);
   useEffect(() => sheet.subscribe(forgetChangedRefusedCells));
   useEffect(() => sheet.onStructureChange(({ change }) => followRefusedCells(change)));
   const browserOnline = useBrowserOnline();

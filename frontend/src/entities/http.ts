@@ -14,6 +14,7 @@ interface Schema<T> {
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
+  headers?: Record<string, string>;
   acceptedStatuses?: readonly number[];
 }
 
@@ -98,10 +99,10 @@ async function replaceTokens(): Promise<User> {
 async function send<T>(
   path: string,
   schema: Schema<T>,
-  { method = 'GET', body, acceptedStatuses = [] }: RequestOptions,
+  { method = 'GET', body, headers: given, acceptedStatuses = [] }: RequestOptions,
   token: string | null,
 ): Promise<T> {
-  const headers = new Headers();
+  const headers = new Headers(given);
   if (token !== null) headers.set('Authorization', `Bearer ${token}`);
   if (body !== undefined) headers.set('Content-Type', 'application/json');
 

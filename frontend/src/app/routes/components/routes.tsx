@@ -3,6 +3,7 @@ import { EditorPage } from '@pages/editor/EditorPage';
 import { InvitePage } from '@pages/invite/InvitePage';
 import { LoginPage } from '@pages/login/LoginPage';
 import { RegisterPage } from '@pages/register/RegisterPage';
+import { SharedPage } from '@pages/shared/SharedPage';
 import { SheetsPage } from '@pages/sheets/SheetsPage';
 import { StatusPage } from '@pages/status/StatusPage';
 import { AppLayout } from './AppLayout';
@@ -29,6 +30,7 @@ export const routes: RouteObject[] = [
         ],
       },
       { path: '/invite', Component: InvitePage },
+      { path: '/s', Component: SharedPage },
       { path: '/status', Component: StatusPage },
       { path: '*', element: <Navigate to="/" replace /> },
     ],

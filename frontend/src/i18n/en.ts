@@ -103,6 +103,8 @@ export const en: Texts = {
       MOVE_SOURCE_CHANGED: 'These cells have changed since, so they were not moved again.',
       EDITED_CELL_RESTORED:
         'The sheet was restored to an earlier version while you were editing {{address}}. Your text: {{text}}',
+      EDITED_CELL_FORBIDDEN:
+        'You can no longer edit this sheet. Your text for {{address}} was not saved: {{text}}',
       EDITED_CELL_DELETED:
         'Cell {{address}} was deleted while you were editing it. Your text: {{text}}',
     },
@@ -186,7 +188,11 @@ export const en: Texts = {
     liveDown: 'Changes from other people are not arriving. Reconnecting…',
     peopleHere: 'Also in this sheet',
     personAt: 'in {{address}}',
-    sheetDeleted: 'This sheet was deleted. Changes to it are no longer saved.',
+    sheetDeleted:
+      'This sheet was deleted or your access to it was removed. Changes to it are no longer saved.',
+    editsForbidden:
+      'Not saved, because you can no longer edit this sheet: {{cells}}. Your text: {{text}}',
+    viewOnly: 'View only',
     calculationStopped:
       'Calculating the formulas took longer than 5 seconds and was stopped. Change any cell to calculate again.',
   },
