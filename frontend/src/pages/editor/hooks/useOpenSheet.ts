@@ -6,6 +6,7 @@ import { createLiveConnection } from '@/sheet/connection/liveConnection';
 import {
   createOpenSheet,
   type Conflict,
+  type FormatsRefused,
   type OpenSheet,
   type StructureRefused,
   type UndoOutcome,
@@ -18,11 +19,13 @@ export function useOpenSheet(
   onConflict: (conflict: Conflict) => void,
   onStructureRefused: (refused: StructureRefused) => void,
   onUndoIncomplete: (outcome: UndoOutcome) => void,
+  onFormatsRefused: (refused: FormatsRefused) => void,
 ): OpenSheet {
   const reportConflict = useEffectEvent(onConflict);
   const reportStructureRefused = useEffectEvent(onStructureRefused);
 
   const reportUndoIncomplete = useEffectEvent(onUndoIncomplete);
+  const reportFormatsRefused = useEffectEvent(onFormatsRefused);
 
   const sheet = useMemo(
     () =>
@@ -39,6 +42,7 @@ export function useOpenSheet(
         onConflict: (conflict) => reportConflict(conflict),
         onStructureRefused: (refused) => reportStructureRefused(refused),
         onUndoIncomplete: (outcome) => reportUndoIncomplete(outcome),
+        onFormatsRefused: (refused) => reportFormatsRefused(refused),
         calculation: createCalculation(),
         retryDelayMs: RETRY_DELAY_MS,
       }),

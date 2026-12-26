@@ -1,4 +1,5 @@
 import type {
+  CellFormat,
   LoggedOperation,
   MissedOperations,
   OperationResult,
@@ -27,6 +28,7 @@ import {
   createEditQueue,
   drawnCellsOf,
   type EditedCell,
+  type EditedFormat,
   type LostCell,
   type QueuedEdit,
 } from './editQueue';
@@ -78,6 +80,17 @@ export interface CellEdit {
   openedAt?: number;
 }
 
+export interface FormatEdit {
+  row: number;
+  column: number;
+  format: CellFormat | null;
+}
+
+export interface FormatsRefused {
+  count: number;
+  changedBy: string[];
+}
+
 export type EditRefusal = 'TOO_MANY_CELLS' | 'REQUEST_TOO_LARGE';
 
 export interface StructureRetry {
@@ -93,7 +106,7 @@ export interface StructureRefused {
 
 export interface UndoOutcome {
   direction: Direction;
-  skipped: OperationResult['rejected'];
+  skipped: { changedBy: string }[];
   refusal?: StructureRefusal;
 }
 
@@ -110,6 +123,7 @@ export interface OpenSheetDependencies {
   onConflict: (conflict: Conflict) => void;
   onStructureRefused: (refused: StructureRefused) => void;
   onUndoIncomplete?: (outcome: UndoOutcome) => void;
+  onFormatsRefused?: (refused: FormatsRefused) => void;
   calculation: Calculation;
   retryDelayMs: number;
 }
@@ -122,12 +136,17 @@ export interface OpenSheet {
   versionSeenAt: (row: number, column: number) => number;
   getCell: (row: number, column: number) => string;
   getValue: (row: number, column: number) => CellValue | undefined;
+  getFormat: (row: number, column: number) => CellFormat | null;
+  getColumnWidth: (column: number) => number | undefined;
+  formatCells: (formats: FormatEdit[]) => EditRefusal | null;
+  setColumnWidth: (column: number, width: number | null) => void;
   start: () => Promise<void>;
   edit: (row: number, column: number, content: string, openedAt?: number) => void;
   editCells: (
     cells: CellEdit[],
     allOrNothing?: boolean,
     operationId?: string,
+    formats?: FormatEdit[],
   ) => EditRefusal | null;
   contentKeys: () => Iterable<string>;
   restore: (conflict: Conflict) => EditRefusal | null;
@@ -163,17 +182,32 @@ function pause(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function acceptedPart(
-  edit: QueuedEdit,
-  result: OperationResult,
-): { row: number; column: number; content: string }[] {
-  if (result.rejected.length > 0 && edit.allOrNothing) return [];
-  const lost = new Set(result.rejected.map(({ row, column }) => keyOf(row, column)));
-  return edit.sent.flatMap((sent, index) => {
-    const drawn = edit.drawn[index];
-    if (!drawn || lost.has(keyOf(sent.row, sent.column))) return [];
-    return [{ row: drawn.row, column: drawn.column, content: drawn.content }];
-  });
+function acceptedPart(edit: QueuedEdit, result: OperationResult) {
+  const { rejected, rejectedFormats = [] } = result;
+  if (edit.allOrNothing && rejected.length + rejectedFormats.length > 0) {
+    return { cells: [], formats: [] };
+  }
+  const acceptedOf = <Cell extends { row: number; column: number }>(
+    sent: Cell[],
+    drawn: (Cell | null)[],
+    refused: { row: number; column: number }[],
+  ) => {
+    const lost = new Set(keysOf(refused));
+    return sent.flatMap((cell, index) => {
+      const shown = drawn[index];
+      return !shown || lost.has(keyOf(cell.row, cell.column)) ? [] : [shown];
+    });
+  };
+  return {
+    cells: acceptedOf(edit.sent, edit.drawn, rejected).map(({ row, column, content }) => ({
+      row,
+      column,
+      content,
+    })),
+    formats: acceptedOf(edit.sentFormats, edit.drawnFormats, rejectedFormats).map(
+      ({ row, column, format }) => ({ row, column, format }),
+    ),
+  };
 }
 
 function conflictOf(
@@ -200,11 +234,9 @@ function keysOf(cells: { row: number; column: number }[]): string[] {
   return cells.map(({ row, column }) => keyOf(row, column));
 }
 
-function requestBytes(cells: EditedCell[]): number {
-  const sent = cells.map(({ row, column, content, openedAt }) => ({
-    row,
-    column,
-    content,
+function requestBytes(cells: EditedCell[], formats: EditedFormat[]): number {
+  const sent = [...cells, ...formats].map(({ openedAt, ...cell }) => ({
+    ...cell,
     baseVersion: openedAt,
   }));
   return new TextEncoder().encode(JSON.stringify(sent)).length;
@@ -218,6 +250,7 @@ export function createOpenSheet({
   onConflict,
   onStructureRefused,
   onUndoIncomplete,
+  onFormatsRefused,
   calculation,
   retryDelayMs,
 }: OpenSheetDependencies): OpenSheet {
@@ -458,7 +491,8 @@ export function createOpenSheet({
     edits.settleFirst(result);
     const direction = directions.get(operationId) ?? 'undo';
     directions.delete(operationId);
-    const { rejected: skipped, refusal } = result;
+    const { rejected, rejectedFormats = [], refusal } = result;
+    const skipped = [...rejected, ...rejectedFormats];
     if (refusal || skipped.length > 0) onUndoIncomplete?.({ direction, skipped, refusal });
     if (refusal) {
       discardAction(operationId);
@@ -467,6 +501,7 @@ export function createOpenSheet({
     const operation = await confirmSaved(edit, result.version);
     if (operation?.change.type === 'SET_CONTENT') {
       edits.acceptOwn(operation.change.cells, operation.version);
+      edits.acceptOwnFormats(operation.change.formats ?? [], operation.version);
     }
   }
 
@@ -478,7 +513,18 @@ export function createOpenSheet({
     } else void confirmSaved(edit, result.version);
   }
 
+  function reportRefusedFormats({ rejectedFormats = [] }: OperationResult) {
+    if (rejectedFormats.length === 0) return;
+    const changedBy = [...new Set(rejectedFormats.map(({ changedBy }) => changedBy))];
+    onFormatsRefused?.({ count: rejectedFormats.length, changedBy: changedBy.filter(Boolean) });
+  }
+
   function settle(edit: QueuedEdit, result: OperationResult) {
+    if (edit.width) {
+      edits.settleFirst(result);
+      void confirmSaved(edit, result.version);
+      return;
+    }
     if (edit.structure) {
       settleStructure(edit, edit.structure.change, result);
       return;
@@ -490,19 +536,21 @@ export function createOpenSheet({
     }
     const lost = edits.settleFirst(result);
     const changed = new Set(keysOf(drawnCellsOf(edit)));
-    const accepted = acceptedPart(edit, result);
-    if (accepted.length > 0 && result.version === server.version + 1) {
+    const { cells, formats } = acceptedPart(edit, result);
+    const acceptedAny = cells.length + formats.length > 0;
+    if (acceptedAny && result.version === server.version + 1) {
       server.receive(
         {
           version: result.version,
           operationId: edit.operationId,
-          change: { type: 'SET_CONTENT', cells: accepted },
+          change: { type: 'SET_CONTENT', cells, ...(formats.length > 0 && { formats }) },
         },
         changed,
       );
     }
     showChanges(changed);
-    if (accepted.length > 0) void confirmSaved(edit, result.version);
+    reportRefusedFormats(result);
+    if (acceptedAny) void confirmSaved(edit, result.version);
     else {
       discardAction(edit.operationId);
       if (result.version > server.version) void catchUp();
@@ -585,28 +633,65 @@ export function createOpenSheet({
     return edits.waitingOpenedAt(key) ?? Math.max(server.version, edits.answeredVersionAt(key));
   }
 
+  function formatSeenAt(row: number, column: number) {
+    const key = keyOf(row, column);
+    return (
+      edits.waitingFormatOpenedAt(key) ??
+      Math.max(server.version, edits.answeredFormatVersionAt(key))
+    );
+  }
+
   function editCells(
     cells: CellEdit[],
     allOrNothing = false,
     operationId?: string,
+    formats: FormatEdit[] = [],
   ): EditRefusal | null {
-    if (meta === null || meta.role === 'VIEWER' || view.deleted || cells.length === 0) return null;
-    if (cells.length > CHANGED_CELLS_MAX) return 'TOO_MANY_CELLS';
+    if (meta === null || meta.role === 'VIEWER' || view.deleted) return null;
+    if (cells.length + formats.length === 0) return null;
+    if (cells.length > CHANGED_CELLS_MAX || formats.length > CHANGED_CELLS_MAX) {
+      return 'TOO_MANY_CELLS';
+    }
+    const formatted = formats.map(({ row, column, format }) => ({
+      row,
+      column,
+      format,
+      openedAt: formatSeenAt(row, column),
+    }));
     const edited = cells.map(({ row, column, content, openedAt }) => ({
       row,
       column,
       content,
       openedAt: openedAt ?? versionSeenAt(row, column),
     }));
-    if (requestBytes(edited) > REQUEST_BYTES_MAX) return 'REQUEST_TOO_LARGE';
+    if (requestBytes(edited, formatted) > REQUEST_BYTES_MAX) return 'REQUEST_TOO_LARGE';
     values.resume();
-    history.record(edits.add(edited, allOrNothing, server.version, operationId), allOrNothing);
+    const edit = { cells: edited, formats: formatted, allOrNothing };
+    history.record(edits.add(edit, server.version, operationId), allOrNothing);
     ownEdits++;
     for (const { row, column } of cells) ownEditAt.set(keyOf(row, column), ownEdits);
     values.markChanged(keysOf(cells));
     publish({ calculationStopped: false });
     void drain();
     return null;
+  }
+
+  function setColumnWidth(column: number, width: number | null) {
+    if (meta === null || meta.role === 'VIEWER' || view.deleted) return;
+    if (widthOf(column) === (width ?? undefined)) return;
+    history.record(edits.addWidth(column, width, server.version), false);
+    publish();
+    void drain();
+  }
+
+  function widthOf(column: number): number | undefined {
+    const drawn = edits.drawnWidthOf(column);
+    return drawn === undefined ? server.widthOf(column) : (drawn ?? undefined);
+  }
+
+  function formatAt(key: string): CellFormat | null {
+    const drawn = edits.drawnFormatAt(key);
+    return drawn === undefined ? (server.formatAt(key) ?? null) : drawn;
   }
 
   function changeStructure(change: StructureChange, seen?: StructureSeen): boolean {
@@ -708,6 +793,10 @@ export function createOpenSheet({
     getVersion: () => server.version,
     versionSeenAt,
     getCell: (row, column) => contentAt(keyOf(row, column)),
+    getFormat: (row, column) => formatAt(keyOf(row, column)),
+    getColumnWidth: widthOf,
+    formatCells: (formats) => editCells([], false, undefined, formats),
+    setColumnWidth,
     getValue: (row, column) => values.valueAt(keyOf(row, column)),
     async start() {
       stopped = false;

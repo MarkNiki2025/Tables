@@ -7,11 +7,16 @@ import { cellAddress } from '@/sheet/cell/address';
 export function summaryLabel({ summary, undoes }: VersionEntry, t: TFunction): string {
   if (undoes !== undefined) return t('history.undone', { version: undoes });
   if (summary.type === 'RESTORE') return t('history.restored', { version: summary.version });
-  if (summary.type === 'SET_CONTENT') {
-    const { cellCount, first } = summary;
-    return cellCount === 1
-      ? cellAddress(first.row, first.column)
-      : t('history.cells', { count: cellCount });
+  if ('cellCount' in summary) {
+    const { type, cellCount, first } = summary;
+    const cells =
+      cellCount === 1
+        ? cellAddress(first.row, first.column)
+        : t('history.cells', { count: cellCount });
+    return type === 'SET_FORMAT' ? t('history.formatted', { cells }) : cells;
+  }
+  if (summary.type === 'SET_COLUMN_WIDTH') {
+    return t('history.columnWidth', { column: columnName(summary.column) });
   }
   const isRow = axisOf(summary) === 'row';
   const name = (line: number) => (isRow ? String(line + 1) : columnName(line));

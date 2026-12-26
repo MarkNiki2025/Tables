@@ -35,6 +35,8 @@ function sheet(overrides: Partial<SheetContent> = {}): SheetContent {
     version: 3,
     rowCount: 1000,
     cells: [{ row: 0, column: 0, content: 'Дохід' }],
+    formats: [],
+    columnWidths: {},
     ...overrides,
   };
 }

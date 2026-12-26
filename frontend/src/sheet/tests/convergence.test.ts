@@ -175,6 +175,22 @@ function randomStructureChange(client: Client, random: () => number) {
   else client.sheet.changeStructure({ type: 'DELETE_COLUMNS', at, count });
 }
 
+const FORMATS = [{ bold: true }, { number: 'CURRENCY' }, { fill: 'GREEN' }, null] as const;
+
+function randomFormat(client: Client, random: () => number) {
+  const { top, left, bottom, right } = randomRange(random);
+  const format = FORMATS[Math.floor(random() * FORMATS.length)] ?? null;
+  client.sheet.formatCells([
+    { row: top, column: left, format },
+    ...(top === bottom && left === right ? [] : [{ row: bottom, column: right, format }]),
+  ]);
+}
+
+function randomWidth(client: Client, random: () => number) {
+  const column = Math.floor(random() * 6);
+  client.sheet.setColumnWidth(column, random() < 0.3 ? null : 40 + Math.floor(random() * 200));
+}
+
 function randomRestore(client: Client, random: () => number) {
   const current = client.sheet.getVersion();
   if (current > 1) client.sheet.restoreVersion(1 + Math.floor(random() * (current - 1)));
@@ -234,6 +250,8 @@ it(`brings three clients to the server's sheet (seed ${SEED})`, async () => {
     else if (choice < 0.55) randomRestore(client, random);
     else if (choice < 0.62) client.sheet.undo();
     else if (choice < 0.65) client.sheet.redo();
+    else if (choice < 0.73) randomFormat(client, random);
+    else if (choice < 0.77) randomWidth(client, random);
     else randomEdit(client, random);
     await pause(Math.floor(random() * 3));
   }
@@ -273,6 +291,18 @@ it(`brings three clients to the server's sheet (seed ${SEED})`, async () => {
       ),
     );
     expect(sheet.getView().header?.rowCount).toBe(server.rowCount);
+    const formats = new Map(
+      server.formats().map(({ row, column, format }) => [`${row}:${column}`, format]),
+    );
+    for (let row = 0; row < 8; row++) {
+      for (let column = 0; column < 8; column++) {
+        expect(sheet.getFormat(row, column)).toEqual(formats.get(`${row}:${column}`) ?? null);
+      }
+    }
+    for (let column = 0; column < 26; column++) {
+      expect(sheet.getColumnWidth(column)).toBe(server.columnWidths()[column]);
+    }
+    expect(formats.size).toBeGreaterThan(0);
     for (const operationId of client.rejectedOperations) {
       expect(client.reportedConflicts.has(operationId)).toBe(true);
     }

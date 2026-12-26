@@ -1,11 +1,20 @@
 import type {
+  CellFormat,
+  ColumnWidths,
+  FormattedCell,
   LoggedOperation,
   SavedStructureChange,
   SheetChange,
   SheetContent,
   StructureChange,
 } from '@gridly/shared/contracts';
-import { grownRowCount, positionAfter, rowCountAfter } from '@gridly/shared/document';
+import {
+  grownRowCount,
+  positionAfter,
+  rowCountAfter,
+  widthsAfter,
+  withColumnWidth,
+} from '@gridly/shared/document';
 import { followStructureChange } from '@gridly/shared/formula';
 import { addressOf, keyOf } from '@/sheet/cell/address';
 
@@ -15,6 +24,8 @@ export interface ServerCopy {
   readonly version: number;
   readonly rowCount: number;
   contentAt: (key: string) => string | undefined;
+  formatAt: (key: string) => CellFormat | undefined;
+  widthOf: (column: number) => number | undefined;
   keys: () => IterableIterator<string>;
   reset: (sheet: SheetContent, changed: Set<string>) => void;
   receive: (operation: LoggedOperation, changed: Set<string>) => Arrival;
@@ -32,6 +43,8 @@ export function createServerCopy(
   let version = 0;
   let rowCount = 0;
   let contents = new Map<string, string>();
+  let formats = new Map<string, CellFormat>();
+  let columnWidths: ColumnWidths = {};
   const waiting = new Map<number, LoggedOperation>();
   const received = new Map<number, LoggedOperation>();
 
@@ -57,6 +70,18 @@ export function createServerCopy(
     );
   }
 
+  function setFormats(cells: FormattedCell[]) {
+    for (const { row, column, format } of cells) {
+      const key = keyOf(row, column);
+      if (format) formats.set(key, format);
+      else formats.delete(key);
+    }
+    rowCount = grownRowCount(
+      rowCount,
+      cells.map(({ row }) => row),
+    );
+  }
+
   function shiftContents(change: StructureChange, changed: Set<string>) {
     const shifted = new Map<string, string>();
     for (const [key, content] of contents) {
@@ -68,17 +93,39 @@ export function createServerCopy(
       changed.add(movedKey);
     }
     contents = shifted;
+    formats = shiftedFormats(change);
+    columnWidths = widthsAfter(columnWidths, change);
     rowCount = rowCountAfter(change, rowCount);
+  }
+
+  function shiftedFormats(change: StructureChange) {
+    const shifted = new Map<string, CellFormat>();
+    for (const [key, format] of formats) {
+      const moved = positionAfter(change, addressOf(key));
+      if (moved) shifted.set(keyOf(moved.row, moved.column), format);
+    }
+    return shifted;
   }
 
   function apply({ version: operationVersion, change }: LoggedOperation, changed: Set<string>) {
     version = operationVersion;
-    if (change.type === 'SET_CONTENT') setContents(change.cells, changed);
-    else if (change.type !== 'RESTORE') {
-      shiftContents(change, changed);
-      structureChanges.set(operationVersion, change);
-      onStructureChange({ version: operationVersion, change });
-      if ('cells' in change && change.cells) setContents(change.cells, changed);
+    switch (change.type) {
+      case 'SET_CONTENT':
+        setContents(change.cells, changed);
+        setFormats(change.formats ?? []);
+        break;
+      case 'SET_COLUMN_WIDTH':
+        columnWidths = withColumnWidth(columnWidths, change.column, change.width);
+        break;
+      case 'RESTORE':
+        break;
+      default:
+        shiftContents(change, changed);
+        structureChanges.set(operationVersion, change);
+        onStructureChange({ version: operationVersion, change });
+        if ('cells' in change && change.cells) setContents(change.cells, changed);
+        if ('formats' in change && change.formats) setFormats(change.formats);
+        if ('columnWidths' in change) columnWidths = { ...columnWidths, ...change.columnWidths };
     }
   }
 
@@ -101,6 +148,8 @@ export function createServerCopy(
       return rowCount;
     },
     contentAt: (key) => contents.get(key),
+    formatAt: (key) => formats.get(key),
+    widthOf: (column) => columnWidths[column],
     keys: () => contents.keys(),
     reset(sheet, changed) {
       for (const key of contents.keys()) changed.add(key);
@@ -108,6 +157,12 @@ export function createServerCopy(
         sheet.cells.map(({ row, column, content }) => [keyOf(row, column), content]),
       );
       for (const key of contents.keys()) changed.add(key);
+      formats = new Map(
+        sheet.formats.flatMap(({ row, column, format }) =>
+          format ? [[keyOf(row, column), format]] : [],
+        ),
+      );
+      columnWidths = sheet.columnWidths;
       version = sheet.version;
       rowCount = sheet.rowCount;
       applyWaiting(changed);

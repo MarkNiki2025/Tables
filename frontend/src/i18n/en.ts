@@ -68,6 +68,21 @@ export const en: Texts = {
       'Your {{count}} changes ({{cells}}) were not saved because they were just changed by: {{author}}.',
     restore: 'Restore my value',
     restoreMany: 'Restore my values',
+    formatConflict_one:
+      'Formatting of {{count}} cell was not saved because it was just changed by: {{author}}.',
+    formatConflict_few:
+      'Formatting of {{count}} cells was not saved because it was just changed by: {{author}}.',
+    formatConflict_many:
+      'Formatting of {{count}} cells was not saved because it was just changed by: {{author}}.',
+    formatConflict_other:
+      'Formatting of {{count}} cells was not saved because it was just changed by: {{author}}.',
+    formatDeleted_one: 'Formatting of {{count}} cell was not saved: its row or column was deleted.',
+    formatDeleted_few:
+      'Formatting of {{count}} cells was not saved: their rows or columns were deleted.',
+    formatDeleted_many:
+      'Formatting of {{count}} cells was not saved: their rows or columns were deleted.',
+    formatDeleted_other:
+      'Formatting of {{count}} cells was not saved: their rows or columns were deleted.',
     conflictDeleted: 'Your change in {{address}} was not saved: its row or column was deleted.',
     conflictRestored:
       'Your value in {{address}} was not saved: the sheet was restored to an earlier version. Your text: {{text}}',
@@ -190,6 +205,30 @@ export const en: Texts = {
     calculationStopped:
       'Calculating the formulas took longer than 5 seconds and was stopped. Change any cell to calculate again.',
   },
+  format: {
+    toolbar: 'Formatting',
+    bold: 'Bold',
+    italic: 'Italic',
+    alignLeft: 'Align left',
+    alignCenter: 'Align center',
+    alignRight: 'Align right',
+    number: 'Number with thousands separators',
+    currency: 'Currency',
+    percent: 'Percent',
+    fill: 'Fill color',
+    noFill: 'No fill',
+    width: 'Width of column {{column}}',
+    colors: {
+      RED: 'Red',
+      ORANGE: 'Orange',
+      YELLOW: 'Yellow',
+      GREEN: 'Green',
+      TEAL: 'Teal',
+      BLUE: 'Blue',
+      PURPLE: 'Purple',
+      GRAY: 'Gray',
+    },
+  },
   history: {
     open: 'Version history',
     close: 'Close history',
@@ -209,6 +248,8 @@ export const en: Texts = {
     cells_few: '{{count}} cells',
     cells_many: '{{count}} cells',
     cells_other: '{{count}} cells',
+    formatted: 'format: {{cells}}',
+    columnWidth: 'width of column {{column}}',
     rowsInserted_one: 'inserted row {{lines}}',
     rowsInserted_few: 'inserted rows {{lines}}',
     rowsInserted_many: 'inserted rows {{lines}}',
