@@ -16,6 +16,7 @@ import type {
   StructureRefused,
   UndoOutcome,
 } from '@/sheet/store/openSheet';
+import { FormatToolbar } from './components/FormatToolbar';
 import { FormulaBar } from './components/FormulaBar';
 import { PeopleInSheet } from './components/PeopleInSheet';
 import { SheetGrid } from './components/SheetGrid';
@@ -355,7 +356,7 @@ export function EditorPage() {
         <Link to="/">
           <Button>{t('editor.back')}</Button>
         </Link>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           {canRestore && (
             <>
               <Button
@@ -374,6 +375,7 @@ export function EditorPage() {
               >
                 <Redo2 aria-hidden="true" className="size-5" />
               </Button>
+              {!preview && <FormatToolbar grid={grid} />}
             </>
           )}
           <Button aria-expanded={historyOpen} onClick={() => setHistoryOpen((open) => !open)}>

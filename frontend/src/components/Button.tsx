@@ -30,7 +30,7 @@ export function Button({
       type={type}
       aria-disabled={loading || undefined}
       onClick={loading ? (event) => event.preventDefault() : onClick}
-      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-4 py-2 disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-progress aria-disabled:opacity-60 ${VARIANT_CLASSES[variant]}`}
+      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-4 py-2 disabled:cursor-not-allowed disabled:opacity-60 aria-pressed:border-accent aria-pressed:bg-highlight aria-disabled:cursor-progress aria-disabled:opacity-60 ${VARIANT_CLASSES[variant]}`}
     >
       {loading && (
         <span

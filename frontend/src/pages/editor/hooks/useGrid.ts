@@ -1,4 +1,4 @@
-import type { StructureChange } from '@gridly/shared/contracts';
+import type { CellFormat, StructureChange } from '@gridly/shared/contracts';
 import { CONTENT_MAX_LENGTH, positionAfter } from '@gridly/shared/document';
 import { localeSchema, type Locale } from '@gridly/shared/contracts';
 import {
@@ -15,6 +15,7 @@ import { addressOf, cellAddress } from '@/sheet/cell/address';
 import { parseTsv, toTsv } from '@/sheet/grid/clipboard';
 import { displayCell } from '@/sheet/cell/displayValue';
 import { fillCells } from '@/sheet/grid/fillCells';
+import { formattedRange } from '@/sheet/grid/formatCells';
 import {
   copiedRange,
   movedCells,
@@ -85,6 +86,8 @@ export interface Grid {
   moveTo: (position: CellPosition, extend?: boolean) => void;
   moveBy: (rows: number, columns: number, extend?: boolean) => void;
   clearSelected: () => void;
+  formatSelection: <Key extends keyof CellFormat>(key: Key, value: CellFormat[Key]) => void;
+  toggleFormat: <Key extends keyof CellFormat>(key: Key, value: CellFormat[Key]) => void;
   fill: (source: CellRange, area: CellRange) => void;
   fillSelection: (direction: 'down' | 'right') => void;
   lastFilledCell: () => CellPosition;
@@ -284,6 +287,19 @@ export function useGrid(
       return null;
     }
 
+    function formatSelection<Key extends keyof CellFormat>(key: Key, value: CellFormat[Key]) {
+      if (!canEdit()) return;
+      const edits = formattedRange(selection.range(), sheet.getFormat, key, value);
+      const refusal = typeof edits === 'string' ? edits : sheet.formatCells(edits);
+      if (refusal) refuse({ code: refusal });
+    }
+
+    function toggleFormat<Key extends keyof CellFormat>(key: Key, value: CellFormat[Key]) {
+      const { row, column } = selection.active();
+      const isActive = sheet.getFormat(row, column)?.[key] === value;
+      formatSelection(key, isActive ? undefined : value);
+    }
+
     function moveTo(position: CellPosition, extend = false) {
       selection.setWantsFocus(true);
       selection.select(clampPosition(position, rowCount), extend);
@@ -408,6 +424,8 @@ export function useGrid(
       save,
       cancel: () => editor.close(),
       moveTo,
+      formatSelection,
+      toggleFormat,
       moveBy(rows, columns, extend = false) {
         const from = extend ? selection.corner() : selection.active();
         moveTo({ row: from.row + rows, column: from.column + columns }, extend);
