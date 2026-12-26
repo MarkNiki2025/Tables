@@ -210,6 +210,17 @@ describe('shifting a sheet', () => {
     ]);
   });
 
+  it('keeps formulas that reach the edge, because shifting back would shorten them', async () => {
+    const toLastRow = cell('A1', `=SUM(B2:B${MAX_ROW_COUNT})`);
+    const toLastColumn = cell('A2', '=SUM(B1:Z1)');
+    await edit(olena, 0, [toLastRow, toLastColumn, cell('A3', '=B1')]);
+    await restructure(taras, 1, change('INSERT_ROWS', 4));
+    await restructure(taras, 2, change('INSERT_COLUMNS', 4));
+
+    expect((await savedOperation(2)).previous).toEqual([toLastRow]);
+    expect((await savedOperation(3)).previous).toEqual([toLastColumn]);
+  });
+
   it('stores no empty row after its only column is deleted', async () => {
     await edit(olena, 0, [cell('B1', '1'), cell('A2', '2')]);
     await restructure(olena, 1, change('DELETE_COLUMNS', 1));

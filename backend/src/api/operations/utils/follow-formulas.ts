@@ -49,12 +49,12 @@ function followInRow(
     if (!content.startsWith('=') || !positionAfter(change, { row, column })) continue;
 
     const followed = followStructureChange(content, change);
+    if (followStructureChange(followed, reverse) !== content) {
+      notRestorable.push({ row, column, content });
+    }
     if (followed === content) continue;
     if (followed.length > CONTENT_MAX_LENGTH) {
       throw new StructureRefusedError({ code: 'FORMULA_TOO_LONG', row, column });
-    }
-    if (followStructureChange(followed, reverse) !== content) {
-      notRestorable.push({ row, column, content });
     }
     cell.content = followed;
     isChanged = true;
