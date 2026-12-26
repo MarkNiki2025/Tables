@@ -56,17 +56,17 @@ Code: `frontend/src/sheet/grid/fillCells.ts` for the rules, next to `pasteCells.
 
 No format is `null`. Fill is a name, not a code, so each colour has a light and a dark value in `index.css`.
 
-**Stored cell**: `{ content, contentVersion, format?, formatVersion? }`. `contentVersion` may be 0 for a cell that has only a format. The conflict and undo code looks up an author by this number, so it must skip 0. Old rows stay valid, so existing data needs no conversion.
+**Stored cell**: `{ content, contentVersion, format?, formatVersion? }`. `contentVersion` is 0 for a cell that has only a format. The conflict and undo code looks up an author by this number, so it must skip 0. Old rows stay valid, so existing data needs no conversion.
 
-**Operations**
+**Operations** (changed while building: formats travel in their own list beside the contents, so every place that reads contents stays as it was)
 
-- `SET_CONTENT` cells get an optional `format`, and `content` becomes optional; at least one is required. Pasting and filling then write content and format as one action.
-- Content and format are checked for conflicts separately, as `CLAUDE.md` requires: a cell can have its format accepted and its content rejected. A format conflict is reported without "Show mine".
-- New `SET_COLUMN_WIDTH { column, width }`, 40 to 600 pixels. The last accepted width wins: no data is lost.
-- `previous` gets the same optional halves. A missing half means "not changed", `null` means "had no format". Old log entries have no format half and stay readable.
-- The body limit for operations becomes 2 MB: 10,000 fully formatted cells take about 1.1 MB.
+- `SET_CONTENT` gets an optional `formats` list next to `cells`; at least one of them has entries. Pasting and filling write both as one action.
+- Content and format are checked for conflicts separately, as `CLAUDE.md` requires: a cell can have its format accepted and its content rejected. Rejected formats come back in `rejectedFormats`, without "Show mine".
+- New `SET_COLUMN_WIDTH { column, width }`, 40 to 600 pixels, `null` for the default. The last accepted width wins: no data is lost.
+- `Operation.previous` keeps the old contents. A new column `previousLook` keeps the old formats of the changed or deleted cells and, when widths change, all widths before the change.
+- The body limit becomes 2 MB in the backend and in nginx: 10,000 fully formatted cells take about 1.1 MB.
 
-**Database**: one migration adds `Sheet.columnWidths Json @default("{}")`, for example `{"2": 180}`. A missing column has the default width of 112.
+**Database**: one migration adds `Sheet.columnWidths Json @default("{}")`, for example `{"2": 180}`, and `Operation.previousLook Json?`. A missing column has the default width of 112.
 
 ## 5. Part B: history, undo, structure
 
