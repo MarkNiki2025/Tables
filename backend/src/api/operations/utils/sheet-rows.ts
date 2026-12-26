@@ -96,6 +96,16 @@ export async function readCellsIn(
   );
 }
 
+export async function countFilledCells(
+  client: Prisma.TransactionClient,
+  sheetId: string,
+): Promise<number> {
+  const [counted] = await client.$queryRaw<{ count: number }[]>`
+    SELECT count(*)::int AS "count" FROM "SheetRow", jsonb_each("cells")
+    WHERE "sheetId" = ${sheetId}::uuid AND "value"->>'content' <> ''`;
+  return counted?.count ?? 0;
+}
+
 export async function readFormulaRows(
   transaction: Prisma.TransactionClient,
   sheetId: string,

@@ -19,8 +19,13 @@ export class HistoryService {
     return { versions: entries.slice(0, VERSIONS_PER_PAGE), hasMore: entries.length === limit };
   }
 
-  async open(sheetId: string, role: SheetRole, version: number): Promise<VersionContentDto> {
-    const { name, state } = await rebuildVersion(this.prisma, sheetId, version);
+  async open(
+    sheetId: string,
+    role: SheetRole,
+    version: number,
+    signal: AbortSignal,
+  ): Promise<VersionContentDto> {
+    const { name, state } = await rebuildVersion(this.prisma, sheetId, version, signal);
     const [step] = await readSteps(this.prisma, sheetId, { after: version - 1, upTo: version });
     if (!step) throw new Error(`No operation for version ${version}`);
     const cells = [...state.cells].map(([key, content]) => ({ ...cellAt(key), content }));

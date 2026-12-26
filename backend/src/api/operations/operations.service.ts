@@ -24,7 +24,7 @@ import {
 } from './utils/operation-log.js';
 import { rebuildVersion, type RebuiltVersion } from './utils/rebuild-version.js';
 import { repeatRestore, saveRestore } from './utils/restore-operation.js';
-import { SheetQueue } from './utils/sheet-queue.js';
+import { KeyedQueue } from './utils/keyed-queue.js';
 import { repeatStructure, saveStructure } from './utils/structure-operation.js';
 import { repeatUndo, saveUndo } from './utils/undo-operation.js';
 
@@ -38,7 +38,7 @@ type RestoreRequest = Extract<SheetRequestDto, { change: { type: 'RESTORE' } }>;
 
 @Injectable()
 export class OperationsService {
-  private readonly queue = new SheetQueue();
+  private readonly queue = new KeyedQueue();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -70,10 +70,11 @@ export class OperationsService {
     sheetId: string,
     userId: string,
     request: SheetRequestDto,
+    signal: AbortSignal,
   ): Promise<OperationResultDto> {
     if (isCellRequest(request)) refuseBrokenFormulas(request);
 
-    const rebuilt = await this.rebuildFor(sheetId, userId, request);
+    const rebuilt = await this.rebuildFor(sheetId, userId, request, signal);
     const { result, accepted } = await this.queue.run(sheetId, () =>
       this.applyInTransaction(sheetId, userId, request, rebuilt),
     );
@@ -85,13 +86,15 @@ export class OperationsService {
     sheetId: string,
     userId: string,
     { operationId, change }: SheetRequestDto,
+    signal: AbortSignal,
   ): Promise<RebuiltVersion | null> {
     if (change.type !== 'UNDO' && change.type !== 'RESTORE') return null;
     if (await findOwnOperation(this.prisma, sheetId, userId, operationId)) return null;
-    if (change.type === 'RESTORE') return rebuildVersion(this.prisma, sheetId, change.version);
+    if (change.type === 'RESTORE')
+      return rebuildVersion(this.prisma, sheetId, change.version, signal);
     const undone = await readOwnChange(this.prisma, sheetId, userId, change.version);
     if (undone.type !== 'RESTORE') return null;
-    return rebuildVersion(this.prisma, sheetId, change.version - 1);
+    return rebuildVersion(this.prisma, sheetId, change.version - 1, signal);
   }
 
   private async applyInTransaction(
