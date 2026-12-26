@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  SHARE_TOKEN_HEADER,
   authResponseSchema,
   type AuthResponse,
   type RegisterRequest,
@@ -9,6 +10,7 @@ export interface RequestOptions {
   body?: unknown;
   accessToken?: string;
   refreshToken?: string;
+  shareToken?: string;
 }
 
 export interface SignedIn extends AuthResponse {
@@ -20,6 +22,7 @@ export function send(url: string, method: string, options: RequestOptions = {}):
   if (options.body !== undefined) headers.set('Content-Type', 'application/json');
   if (options.accessToken) headers.set('Authorization', `Bearer ${options.accessToken}`);
   if (options.refreshToken) headers.set('Cookie', `refreshToken=${options.refreshToken}`);
+  if (options.shareToken) headers.set(SHARE_TOKEN_HEADER, options.shareToken);
   return fetch(url, {
     method,
     headers,
