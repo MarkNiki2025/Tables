@@ -2,6 +2,7 @@ import { Controller, Get, Param, Query } from '@nestjs/common';
 import type { SheetRole } from '@gridly/shared/contracts';
 import { z } from 'zod';
 import { CurrentSheetRole, RequireRole } from '#api/access/utils/require-role.js';
+import { ClientSignal } from '#common/decorators/client-signal.decorator.js';
 import { ZodValidationPipe } from '#common/pipes/zod-validation.pipe.js';
 import type { VersionContentDto } from './dto/version-content.dto.js';
 import type { VersionsPageDto } from './dto/versions-page.dto.js';
@@ -35,7 +36,8 @@ export class HistoryController {
     @Param('id') sheetId: string,
     @CurrentSheetRole() role: SheetRole,
     @Param(new ZodValidationPipe(versionParamsSchema)) { version }: { version: number },
+    @ClientSignal() signal: AbortSignal,
   ): Promise<VersionContentDto> {
-    return this.history.open(sheetId, role, version);
+    return this.history.open(sheetId, role, version, signal);
   }
 }
