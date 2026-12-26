@@ -1,7 +1,7 @@
 import { memo, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import { displayCell } from '@/sheet/displayValue';
-import type { OpenSheet } from '@/sheet/openSheet';
+import { displayCell } from '@/sheet/cell/displayValue';
+import type { OpenSheet } from '@/sheet/store/openSheet';
 import { localeOf } from '@pages/editor/hooks/useGrid';
 
 interface CellContentProps {

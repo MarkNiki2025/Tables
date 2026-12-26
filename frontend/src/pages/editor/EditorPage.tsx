@@ -5,8 +5,8 @@ import { Button } from '@components/Button';
 import { useDismissToast, useToast } from '@components/Toast';
 import type { StructureChange } from '@gridly/shared/contracts';
 import { axisOf, CHANGED_CELLS_MAX, positionAfter } from '@gridly/shared/document';
-import { cellAddress } from '@/sheet/address';
-import type { Conflict, StructureRefused } from '@/sheet/openSheet';
+import { cellAddress } from '@/sheet/cell/address';
+import type { Conflict, StructureRefused } from '@/sheet/store/openSheet';
 import { FormulaBar } from './components/FormulaBar';
 import { PeopleInSheet } from './components/PeopleInSheet';
 import { SheetGrid } from './components/SheetGrid';
@@ -247,16 +247,12 @@ export function EditorPage() {
     <main className="flex max-w-none min-w-0 flex-col gap-2 ">
       <title>{`${header.name} – Gridly`}</title>
       <Link to="/" className="self-start">
-        <Button>
-          {t('editor.back')}
-        </Button>
+        <Button>{t('editor.back')}</Button>
       </Link>
       <div className="flex flex-wrap items-baseline justify-between gap-3 ">
-        <h1 className="wrap-anywhere ">
-          {header.name}
-        </h1>
+        <h1 className="wrap-anywhere ">{header.name}</h1>
         <p role="status" className="text-sm text-quiet">
-        {saving}
+          {saving}
         </p>
         <span className="rounded-full border border-control-line px-2.5 py-0.5 text-sm">
           {t(`roles.${header.role}`)}

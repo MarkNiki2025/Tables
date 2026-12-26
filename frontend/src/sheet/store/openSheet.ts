@@ -20,9 +20,9 @@ import {
   type Lines,
 } from '@gridly/shared/document';
 import { errorCodeOf } from '@entities/http';
-import { addressOf, keyOf } from './cellKey';
-import { createCellValues } from './cellValues';
-import type { Calculation } from './calculation';
+import { addressOf, keyOf } from '@/sheet/cell/address';
+import { createCellValues } from '@/sheet/calc/cellValues';
+import type { Calculation } from '@/sheet/calc/calculation';
 import {
   createEditQueue,
   drawnCellsOf,
@@ -30,8 +30,8 @@ import {
   type LostCell,
   type QueuedEdit,
 } from './editQueue';
-import type { LiveConnection } from './liveConnection';
-import { createPresence, type Presence } from './presence';
+import type { LiveConnection } from '@/sheet/connection/liveConnection';
+import { createPresence, type Presence } from '@/sheet/connection/presence';
 import { createServerCopy } from './serverCopy';
 
 type FailureCode = ReturnType<typeof errorCodeOf>;

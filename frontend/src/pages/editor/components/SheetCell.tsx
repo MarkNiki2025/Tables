@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Grid } from '@pages/editor/hooks/useGrid';
-import { cellAddress } from '@/sheet/address';
+import { cellAddress } from '@/sheet/cell/address';
 import { CellContent } from './CellContent';
 import { CellInput } from './CellInput';
 import { CellSelection } from './CellSelection';

@@ -1,7 +1,7 @@
 import type { CalculatedCell, CellValue } from '@gridly/shared/calc';
 import type { StructureChange } from '@gridly/shared/contracts';
 import { positionAfter } from '@gridly/shared/document';
-import { addressOf, keyOf } from './cellKey';
+import { addressOf, keyOf } from '@/sheet/cell/address';
 import type { Calculation, CalculationRequest } from './calculation';
 
 export interface CellValuesSource {

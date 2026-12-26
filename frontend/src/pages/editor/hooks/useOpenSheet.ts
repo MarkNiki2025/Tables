@@ -1,14 +1,14 @@
 import { useEffect, useEffectEvent, useMemo } from 'react';
 import { currentAccessToken, refreshSession } from '@entities/http';
 import { fetchMissedOperations, fetchSheet, sendOperation } from '@entities/sheet/api';
-import { createCalculation } from '@/sheet/calculation';
-import { createLiveConnection } from '@/sheet/liveConnection';
+import { createCalculation } from '@/sheet/calc/calculation';
+import { createLiveConnection } from '@/sheet/connection/liveConnection';
 import {
   createOpenSheet,
   type Conflict,
   type OpenSheet,
   type StructureRefused,
-} from '@/sheet/openSheet';
+} from '@/sheet/store/openSheet';
 
 const RETRY_DELAY_MS = 2000;
 

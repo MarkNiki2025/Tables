@@ -8,13 +8,13 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setSession } from '@entities/http';
 import { i18n } from '@i18n';
-import { openApp, signedIn } from '@/testApp';
-import { displayCell } from '@/sheet/displayValue';
+import { openApp, signedIn } from '@/tests/testApp';
+import { displayCell } from '@/sheet/cell/displayValue';
 import { latestFakeLive } from '@/tests/testLive';
 import { deferred, reply, stubServer, type RecordedRequest } from '@/tests/testServer';
 
-vi.mock('@/sheet/displayValue', async (importOriginal) => {
-  const original = await importOriginal<typeof import('@/sheet/displayValue')>();
+vi.mock('@/sheet/cell/displayValue', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/sheet/cell/displayValue')>();
   return { ...original, displayCell: vi.fn(original.displayCell) };
 });
 

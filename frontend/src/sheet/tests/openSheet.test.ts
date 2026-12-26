@@ -10,13 +10,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@entities/http';
 import { createFakeLive, OWN_PARTICIPANT_ID } from '@/tests/testLive';
 import { createTestSheetServer, type TestSheetServer } from '@/tests/testSheetServer';
-import { createCalculation, type Calculation } from './calculation';
+import { createCalculation, type Calculation } from '@/sheet/calc/calculation';
 import {
   createOpenSheet,
   INTERNAL_ERROR_RETRIES,
   type Conflict,
   type StructureRefused,
-} from './openSheet';
+} from '@/sheet/store/openSheet';
 
 type Send = (operation: SheetRequest) => Promise<OperationResult>;
 

@@ -7,7 +7,7 @@ import type {
 } from '@gridly/shared/contracts';
 import { carryCell, carryStructureChange, positionAfter } from '@gridly/shared/document';
 import { followStructureChange } from '@gridly/shared/formula';
-import { addressOf, keyOf } from './cellKey';
+import { addressOf, keyOf } from '@/sheet/cell/address';
 
 export interface EditedCell {
   row: number;

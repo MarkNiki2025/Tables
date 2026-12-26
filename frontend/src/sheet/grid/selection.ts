@@ -1,6 +1,5 @@
 import type { StructureChange } from '@gridly/shared/contracts';
-import { COLUMN_COUNT, positionAfter } from '@gridly/shared/document';
-import { rangeAfter } from './structureShift';
+import { axisOf, COLUMN_COUNT, linesAfter, positionAfter } from '@gridly/shared/document';
 
 export interface CellPosition {
   row: number;
@@ -150,4 +149,13 @@ export function createSelection(): SheetSelection {
     cutEdgesAt: (row, column) =>
       cut !== null && contains(cut, row, column) ? edgesAt(cut, row, column) : '',
   };
+}
+
+export function rangeAfter(change: StructureChange, range: CellRange): CellRange | null {
+  if (axisOf(change) === 'row') {
+    const rows = linesAfter(change, { first: range.top, last: range.bottom });
+    return rows && { ...range, top: rows.first, bottom: rows.last };
+  }
+  const columns = linesAfter(change, { first: range.left, last: range.right });
+  return columns && { ...range, left: columns.first, right: columns.last };
 }

@@ -23,7 +23,7 @@ import { isFormulaBar } from './CellInput';
 import { revealCell } from './revealCell';
 import { SheetCell } from './SheetCell';
 import { StructureMenu, type MenuPlace } from './StructureMenu';
-import { contains } from '@/sheet/selection';
+import { contains } from '@/sheet/grid/selection';
 
 interface SheetGridProps {
   grid: Grid;

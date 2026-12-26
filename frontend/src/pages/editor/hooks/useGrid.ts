@@ -11,10 +11,9 @@ import {
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DEFAULT_LOCALE } from '@i18n/guestLocale';
-import { cellAddress } from '@/sheet/address';
-import { addressOf } from '@/sheet/cellKey';
-import { parseTsv, toTsv } from '@/sheet/clipboard';
-import { displayCell } from '@/sheet/displayValue';
+import { addressOf, cellAddress } from '@/sheet/cell/address';
+import { parseTsv, toTsv } from '@/sheet/grid/clipboard';
+import { displayCell } from '@/sheet/cell/displayValue';
 import {
   copiedRange,
   movedCells,
@@ -23,9 +22,9 @@ import {
   type FilledCell,
   type PasteRefusal,
   type Pasted,
-} from '@/sheet/pasteCells';
-import { createCellEditor, type CellEditor, type EditorMode } from '@/sheet/cellEditor';
-import type { EditRefusal, OpenSheet } from '@/sheet/openSheet';
+} from '@/sheet/grid/pasteCells';
+import { createCellEditor, type CellEditor, type EditorMode } from '@/sheet/grid/cellEditor';
+import type { EditRefusal, OpenSheet } from '@/sheet/store/openSheet';
 import {
   clampPosition,
   contains,
@@ -33,8 +32,8 @@ import {
   type CellPosition,
   type CellRange,
   type SheetSelection,
-} from '@/sheet/selection';
-import { rangeAfter } from '@/sheet/structureShift';
+} from '@/sheet/grid/selection';
+import { rangeAfter } from '@/sheet/grid/selection';
 
 export interface GridRefusal {
   code:

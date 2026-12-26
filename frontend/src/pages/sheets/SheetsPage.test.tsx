@@ -8,7 +8,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { setSession } from '@entities/http';
 import { i18n } from '@i18n';
-import { openApp, signedIn } from '@/testApp';
+import { openApp, signedIn } from '@/tests/testApp';
 import { reply, replyWithError, replyWithSession, stubServer, taras } from '@/tests/testServer';
 
 const budget: SheetSummary = {
