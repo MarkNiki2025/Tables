@@ -23,13 +23,13 @@ Collaborative spreadsheets, a small analogue of Google Sheets: formulas, several
 - **Undo and redo:** buttons, `Ctrl+Z`, and `Ctrl+Y` or `Ctrl+Shift+Z` (`Cmd` on a Mac), for up to 100 of your own actions. Other people's changes are not undone.
 - **Roles:** the server checks Owner, Editor and Viewer on every request.
 - **Sharing:** the owner invites people by email as an editor or viewer, changes their role or removes them, and can create a view-only link that works without an account. A changed role or removed access takes effect in open tabs at once. Emails need [Gmail settings](#emails-through-gmail).
+- **CSV:** importing a file as a new sheet, with a preview where the encoding and the delimiter can be changed, and exporting a sheet's values. Any member can export; guests with a link cannot.
 
 ## Not built yet
 
 Planned, but not in the code:
 
 - dates as cell values, and currencies other than the hryvnia
-- CSV import and export
 - tooltips, coloured references in formulas, inserting a reference by clicking a cell, and function hints
 - the optional extras: charts, conditional formatting, localized function names, cell comments
 
@@ -161,6 +161,8 @@ The server runs with `NODE_ENV=production` there, so the sign-in cookie is `Secu
 
 **One path for every edit.** The browser sends an edit over HTTP as an operation: a unique id, the sheet version the author saw, and the new contents. The server locks the sheet, checks the role again, applies the operation, gives it the next version number and stores it, all in one transaction. After the commit it sends the operation to everyone in the sheet over Socket.IO. An operation sent twice is applied once.
 
+**CSV.** The preview is read in a Web Worker, and the server then reads the original file again as a stream, so it does not trust the browser. The import is version 1 of the new sheet. Text that starts with `=`, `+` or `@` is stored with a leading apostrophe, which marks it as text, so a file never brings formulas in. Export is the only place where the server calculates: in a worker thread, stopped after 5 seconds, one sheet at a time.
+
 **The conflict rule.** The edit the server accepted first wins. A cell is in conflict when somebody changed it after the version the author saw. In a change of many cells only the conflicting ones are refused, except when cells are moved: a move is saved whole or not at all, so nothing can be lost. The author gets a notice with the name of the other person and can restore their value with one button. Conflicts that arrive while the notice is shown join it, and the button restores them all. The offer stays for 15 seconds after the last conflict that joined it, and longer while the notice has focus or the pointer is on it. This is simpler to explain than merging, and nobody's value disappears silently.
 
 **Old versions.** No copies of the sheet are kept. Each operation stores the content it replaced, so an old version is rebuilt by walking back from the current sheet, newest change first. Restoring writes the old content as a new version and never removes anything from the history. Large old versions are rebuilt one at a time, so that other sheets stay responsive.
@@ -180,7 +182,7 @@ Every cell of the cycle shows `#CYCLE!`, whatever its length. The formulas are s
 The engine remembers which formulas use each cell and each range. After a change it follows these links to collect the affected formulas, then calculates each one after the formulas it depends on. The rest is not touched. A chain of 10,000 formulas is covered by a test.
 
 **What travels between client and server, values or formulas, and where is the calculation?**
-Only what was typed: text, numbers and formulas. Results are never sent or stored. Each browser calculates in a Web Worker, so the page stays responsive, and a calculation longer than 5 seconds is stopped with a notice. The server only checks that a formula is written correctly. All browsers use the same engine, so they get the same results.
+Only what was typed: text, numbers and formulas. Results are never sent or stored. Each browser calculates in a Web Worker, so the page stays responsive, and a calculation longer than 5 seconds is stopped with a notice. Outside CSV export, the server only checks that a formula is written correctly. All browsers use the same engine, so they get the same results.
 
 **Two people change `C4` at the same moment. Who wins, and how does the other one learn about it?**
 The one whose edit reached the server first. The other gets a notice with that person's name, sees the winning value and can restore their own with a button. The button stays for 15 seconds after the last conflict in the notice, and longer while the notice has focus or the pointer is on it. While someone is typing in a cell, another person's change does not replace the text.
@@ -225,4 +227,8 @@ The engine and the rules for applying changes are plain functions in `shared`, w
 - The open sharing window does not update by itself when someone joins. Open it again to see them.
 - Sending an invitation again always makes it valid for 7 days.
 - Edits from your own other tab can still count as a conflict.
-- The planned limit of 260,000 filled cells per sheet is not enforced yet.
+- The limit of 260,000 filled cells per sheet is checked when a CSV file is imported, but not yet when cells are edited.
+- A CSV file may have up to 20 MB, 100,000 rows, 26 columns and 2,000 characters in a cell. A larger file is refused whole.
+- CSV carries values only: no formulas, formats or column widths. Numbers are written with 15 significant digits. Text that looks like a number, such as `'007`, becomes a number when the file is imported again.
+- To keep other programs from running text as a formula, export puts an apostrophe before text that starts with `=`, `+`, `-` or `@`. Those programs show the apostrophe.
+- In a Ukrainian export with a single column, decimal commas can be taken for delimiters. Choose the semicolon in the preview.
