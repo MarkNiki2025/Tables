@@ -19,7 +19,7 @@ interface SignedIn {
 export class Person {
   readonly id: string;
   private readonly context: BrowserContext;
-  private readonly page: Page;
+  readonly page: Page;
   private readonly accessToken: string;
 
   private constructor(context: BrowserContext, page: Page, { accessToken, user }: SignedIn) {

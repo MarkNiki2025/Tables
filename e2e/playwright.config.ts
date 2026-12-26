@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
 import { readSettings } from './support/settings.ts';
 
-const { databaseUrl, accessSecret, backendPort, frontendPort } = readSettings();
+const { databaseUrl, accessSecret, backendPort, frontendPort, serverLog } = readSettings();
 const pathOf = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
 export default defineConfig({
@@ -18,7 +18,7 @@ export default defineConfig({
   webServer: [
     {
       name: 'backend',
-      command: 'node dist/main.js',
+      command: 'exec node dist/main.js > "$SERVER_LOG"',
       cwd: pathOf('../backend'),
       url: `http://127.0.0.1:${backendPort}/api/health`,
       env: {
@@ -26,6 +26,10 @@ export default defineConfig({
         JWT_ACCESS_SECRET: accessSecret,
         PORT: String(backendPort),
         NODE_ENV: 'test',
+        APP_URL: `http://127.0.0.1:${frontendPort}`,
+        SMTP_USER: '',
+        SMTP_PASS: '',
+        SERVER_LOG: serverLog,
       },
     },
     {

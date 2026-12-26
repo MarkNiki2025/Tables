@@ -3,6 +3,7 @@ import { currentAccessToken, refreshSession } from '@entities/http';
 import { fetchMissedOperations, fetchSheet, sendOperation } from '@entities/sheet/api';
 import { createCalculation } from '@/sheet/calc/calculation';
 import { createLiveConnection } from '@/sheet/connection/liveConnection';
+import type { EditedCell } from '@/sheet/store/editQueue';
 import {
   createOpenSheet,
   type Conflict,
@@ -18,11 +19,13 @@ export function useOpenSheet(
   onConflict: (conflict: Conflict) => void,
   onStructureRefused: (refused: StructureRefused) => void,
   onUndoIncomplete: (outcome: UndoOutcome) => void,
+  onEditsForbidden: (cells: EditedCell[]) => void,
 ): OpenSheet {
   const reportConflict = useEffectEvent(onConflict);
   const reportStructureRefused = useEffectEvent(onStructureRefused);
 
   const reportUndoIncomplete = useEffectEvent(onUndoIncomplete);
+  const reportEditsForbidden = useEffectEvent(onEditsForbidden);
 
   const sheet = useMemo(
     () =>
@@ -39,6 +42,7 @@ export function useOpenSheet(
         onConflict: (conflict) => reportConflict(conflict),
         onStructureRefused: (refused) => reportStructureRefused(refused),
         onUndoIncomplete: (outcome) => reportUndoIncomplete(outcome),
+        onEditsForbidden: (cells) => reportEditsForbidden(cells),
         calculation: createCalculation(),
         retryDelayMs: RETRY_DELAY_MS,
       }),

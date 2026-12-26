@@ -584,8 +584,23 @@ describe('sheet editor', () => {
     latestFakeLive().closeSheet();
 
     expect(
-      await screen.findByText('Цю таблицю видалили. Зміни в ній більше не зберігаються.'),
+      await screen.findByText(
+        'Цю таблицю видалили або ваш доступ до неї забрали. Зміни в ній більше не зберігаються.',
+      ),
     ).toBeTruthy();
+  });
+
+  it('closes an open edit and keeps its text when the role drops to viewer', async () => {
+    editorServer(sheet, nextVersions());
+    const user = openApp(editorPath);
+    const editor = await openEditor(user, 'B2');
+    await user.type(editor, 'чернетка');
+
+    act(() => latestFakeLive().changeRole('VIEWER'));
+
+    expect(screen.queryByRole('textbox', { name: 'Комірка B2' })).toBeNull();
+    expect((await screen.findByText(/чернетка/)).textContent).toContain('B2');
+    expect(screen.getByRole('grid').getAttribute('aria-readonly')).toBe('true');
   });
 
   it('recalculates a dependent formula before the server answers', async () => {

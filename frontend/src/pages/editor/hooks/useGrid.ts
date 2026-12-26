@@ -44,7 +44,8 @@ export interface GridRefusal {
     | 'CONTENT_TOO_LONG'
     | 'MOVE_SOURCE_CHANGED'
     | 'EDITED_CELL_DELETED'
-    | 'EDITED_CELL_RESTORED';
+    | 'EDITED_CELL_RESTORED'
+    | 'EDITED_CELL_FORBIDDEN';
   address?: string;
   text?: string;
 }
@@ -149,15 +150,18 @@ function brokenFormulaIn(cells: Pasted['cells']): string | null {
 
 export function useGrid(
   sheet: OpenSheet,
-  editable: boolean,
+  allowsEditing: boolean,
   onRefused: (refusal: GridRefusal) => void,
 ): Grid {
   const { i18n } = useTranslation();
-  const latest = useRef({ onRefused, editable, language: i18n.language });
+  const latest = useRef({ onRefused, allowsEditing, language: i18n.language });
   useLayoutEffect(() => {
-    latest.current = { onRefused, editable, language: i18n.language };
+    latest.current = { onRefused, allowsEditing, language: i18n.language };
   });
-  const canEdit = () => latest.current.editable;
+  const canEdit = () => {
+    const role = sheet.getView().header?.role;
+    return latest.current.allowsEditing && role !== undefined && role !== 'VIEWER';
+  };
   const refuse = (refusal: GridRefusal) => latest.current.onRefused(refusal);
   const currentLocale = () => localeOf(latest.current.language);
 
@@ -234,6 +238,18 @@ export function useGrid(
         }
       }
     }
+
+    sheet.subscribe(() => {
+      const open = editor.current();
+      if (!open || sheet.getView().header?.role !== 'VIEWER') return;
+      editor.close();
+      if (open.draft === open.openedDraft) return;
+      refuse({
+        code: 'EDITED_CELL_FORBIDDEN',
+        address: cellAddress(open.row, open.column),
+        text: open.draft,
+      });
+    });
 
     sheet.onStructureChange(({ change }) => {
       if (change.type === 'RESTORE') {

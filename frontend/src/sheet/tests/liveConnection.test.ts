@@ -9,6 +9,7 @@ interface FakeSocket {
   connects: number;
   emitted: { event: string; payload: unknown }[];
   token: () => string;
+  handshake: () => unknown;
   answerJoin: JoinAnswerer;
   fire: (event: string, ...args: unknown[]) => void;
   connect: () => void;
@@ -25,6 +26,13 @@ vi.mock('socket.io-client', () => ({
     const socket: FakeSocket = {
       active: true,
       connects: 0,
+      handshake: () => {
+        let sent: unknown;
+        options.auth((data) => {
+          sent = data;
+        });
+        return sent;
+      },
       emitted: [],
       token: () => {
         let token = '';
@@ -83,6 +91,7 @@ function openConnection() {
     operation: vi.fn<LiveEvents['operation']>(),
     lost: vi.fn<LiveEvents['lost']>(),
     closed: vi.fn<LiveEvents['closed']>(),
+    role: vi.fn<LiveEvents['role']>(),
   };
   const connection = createLiveConnection({
     sheetId: SHEET_ID,
@@ -210,5 +219,34 @@ describe('live connection', () => {
     await vi.advanceTimersByTimeAsync(RETRY_DELAY_MS);
 
     expect(selectionsSent(socket)).toEqual([cell(4, 4), cell(5, 5)]);
+  });
+
+  it('reconnects a guest with the link token and stops once the link is refused', async () => {
+    const refreshToken = vi.fn(() => Promise.resolve());
+    const closed = vi.fn();
+    const connection = createLiveConnection({
+      sheetId: () => SHEET_ID,
+      shareToken: 'a'.repeat(43),
+      accessToken: () => null,
+      refreshToken,
+      retryDelayMs: RETRY_DELAY_MS,
+    });
+    connection.open({
+      joined: () => {},
+      presence: () => {},
+      operation: () => {},
+      lost: () => {},
+      role: () => {},
+      closed,
+    });
+    const socket = sockets.at(-1);
+
+    socket?.fire('disconnect', 'io server disconnect');
+    await vi.advanceTimersByTimeAsync(RETRY_DELAY_MS);
+
+    expect(socket?.connects).toBe(2);
+    expect(socket?.handshake()).toEqual({ shareToken: 'a'.repeat(43) });
+    socket?.fire('connect_error', Object.assign(new Error(), { data: { code: 'LINK_INVALID' } }));
+    expect(closed).toHaveBeenCalledOnce();
   });
 });

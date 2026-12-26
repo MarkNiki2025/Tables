@@ -30,6 +30,7 @@ interface CredentialsFormProps<T> {
   parse: (values: Record<string, unknown>) => ParseResult<T>;
   mutation: UseMutationResult<User, Error, T>;
   submitLabel: string;
+  defaultValues?: Partial<Record<FieldName, string>>;
 }
 
 const INPUT_TYPES: Record<FieldName, string> = {
@@ -50,6 +51,7 @@ export function CredentialsForm<T>({
   parse,
   mutation,
   submitLabel,
+  defaultValues,
 }: CredentialsFormProps<T>) {
   const { t } = useTranslation();
   const form = useRef<HTMLFormElement>(null);
@@ -93,6 +95,7 @@ export function CredentialsForm<T>({
           name={name}
           type={name === 'password' && passwordVisible ? 'text' : INPUT_TYPES[name]}
           autoComplete={autoComplete}
+          defaultValue={defaultValues?.[name]}
           hint={noteText(name, hint)}
           error={noteText(name, errorCodes.get(name))}
           trailing={

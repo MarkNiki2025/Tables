@@ -8,12 +8,13 @@ const FIELDS: readonly CredentialsField[] = [
   { name: 'password', autoComplete: 'current-password' },
 ];
 
-export function LoginForm() {
+export function LoginForm({ email }: { email?: string }) {
   const { t } = useTranslation();
 
   return (
     <CredentialsForm
       fields={FIELDS}
+      defaultValues={{ email }}
       parse={(values) => loginRequestSchema.safeParse(values)}
       mutation={useLogin()}
       submitLabel={t('login.submit')}

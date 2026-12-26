@@ -1,7 +1,9 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { existsSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createDatabase, dropDatabase, newDatabaseUrl } from './support/database.ts';
 import { findFreePorts } from './support/ports.ts';
@@ -20,6 +22,7 @@ async function newSettings(): Promise<Settings> {
     accessSecret: randomBytes(48).toString('base64'),
     backendPort,
     frontendPort,
+    serverLog: join(tmpdir(), `gridly-e2e-${backendPort}.log`),
   };
 }
 
@@ -47,4 +50,5 @@ try {
   process.exitCode = await runPlaywright(settings);
 } finally {
   dropDatabase(settings.databaseUrl);
+  rmSync(settings.serverLog, { force: true });
 }

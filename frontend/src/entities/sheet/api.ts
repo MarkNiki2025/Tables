@@ -6,6 +6,7 @@ import {
   sheetSummarySchema,
   versionContentSchema,
   versionsPageSchema,
+  SHARE_TOKEN_HEADER,
   type VersionContent,
   type VersionsPage,
   type CreateSheetRequest,
@@ -16,7 +17,7 @@ import {
   type SheetContent,
   type SheetSummary,
 } from '@gridly/shared/contracts';
-import { noContentSchema, request } from '@entities/http';
+import { noContentSchema, publicRequest, request } from '@entities/http';
 
 export interface SheetRename extends RenameSheetRequest {
   id: string;
@@ -60,4 +61,19 @@ export function fetchVersions(id: string, before?: number): Promise<VersionsPage
 
 export function fetchVersion(id: string, version: number): Promise<VersionContent> {
   return request(`/sheets/${id}/versions/${version}`, versionContentSchema);
+}
+
+export function fetchSharedSheet(token: string): Promise<SheetContent> {
+  return publicRequest('/shared', sheetContentSchema, {
+    headers: { [SHARE_TOKEN_HEADER]: token },
+  });
+}
+
+export function fetchSharedMissedOperations(
+  token: string,
+  after: number,
+): Promise<MissedOperations> {
+  return publicRequest(`/shared/operations?after=${after}`, missedOperationsSchema, {
+    headers: { [SHARE_TOKEN_HEADER]: token },
+  });
 }
