@@ -1,3 +1,4 @@
+import { localeSchema, type Locale } from '@gridly/shared/contracts';
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import { en } from './en';
@@ -17,3 +18,8 @@ void i18n.use(initReactI18next).init({
 });
 
 export { i18n };
+
+export function localeOf(language: string): Locale {
+  const parsed = localeSchema.safeParse(language);
+  return parsed.success ? parsed.data : DEFAULT_LOCALE;
+}

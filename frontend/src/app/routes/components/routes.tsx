@@ -1,5 +1,6 @@
 import { Navigate, type RouteObject } from 'react-router';
 import { EditorPage } from '@pages/editor/EditorPage';
+import { ImportPage } from '@pages/import/ImportPage';
 import { InvitePage } from '@pages/invite/InvitePage';
 import { LoginPage } from '@pages/login/LoginPage';
 import { RegisterPage } from '@pages/register/RegisterPage';
@@ -20,6 +21,7 @@ export const routes: RouteObject[] = [
         children: [
           { path: '/', Component: SheetsPage },
           { path: '/sheets/:id', Component: EditorPage },
+          { path: '/import', Component: ImportPage },
         ],
       },
       {

@@ -1,5 +1,6 @@
 import { isError, toText, type CellValue } from '@gridly/shared/calc';
 import type { CellFormat, Locale } from '@gridly/shared/contracts';
+import { typedText } from '@gridly/shared/document';
 import { toLocalContent } from '@gridly/shared/formula';
 
 export const VALUE_PENDING = '…';
@@ -44,5 +45,7 @@ export function displayCell(
 ): string {
   if (content === '') return '';
   if (value !== undefined) return displayValue(value, locale, format);
-  return content.startsWith('=') ? VALUE_PENDING : toLocalContent(content, locale);
+  return content.startsWith('=')
+    ? VALUE_PENDING
+    : (typedText(content) ?? toLocalContent(content, locale));
 }

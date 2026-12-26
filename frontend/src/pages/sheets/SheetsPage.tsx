@@ -2,6 +2,7 @@ import type { SheetSummary } from '@gridly/shared/contracts';
 import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router';
 import { Button } from '@components/Button';
 import { useToast } from '@components/Toast';
 import { errorCodeOf } from '@entities/http';
@@ -21,6 +22,7 @@ type OpenDialog = { kind: 'create' } | { kind: 'rename' | 'delete'; sheet: Sheet
 export function SheetsPage() {
   const { t } = useTranslation();
   const showToast = useToast();
+  const navigate = useNavigate();
   const title = useRef<HTMLHeadingElement>(null);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const sheets = useSheets();
@@ -78,6 +80,7 @@ export function SheetsPage() {
             <span aria-hidden="true">+</span>
             {t('sheets.create')}
           </Button>
+          <Button onClick={() => void navigate('/import')}>{t('csv.import.title')}</Button>
           <SignOutButton />
         </div>
       </div>

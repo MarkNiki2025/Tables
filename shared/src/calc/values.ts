@@ -1,3 +1,4 @@
+import { typedText } from '../document/typed-text.js';
 import type { CellError } from '../formula/errors.js';
 
 export interface ErrorValue {
@@ -17,6 +18,8 @@ export function isError(value: CellValue): value is ErrorValue {
 
 export function readTypedValue(content: string): CellValue {
   if (content === '') return null;
+  const text = typedText(content);
+  if (text !== null) return text;
   const number = toNumber(content);
   if (!isError(number)) return number;
   const boolean = toBoolean(content);

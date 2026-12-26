@@ -1,7 +1,7 @@
 import { ACCESS_DAYS, type AccessDays } from '@gridly/shared/contracts';
 import { useTranslation } from 'react-i18next';
 import { formatDays } from '@features/sharing/services/formats';
-import { Select } from './Select';
+import { Select } from '@components/Select';
 
 export function DaysSelect({
   value,

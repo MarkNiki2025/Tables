@@ -23,6 +23,10 @@ export const errorResponseSchema = z.discriminatedUnion('code', [
     params: z.strictObject({ position: z.int().nonnegative() }),
   }),
   z.strictObject({
+    code: z.enum(['CSV_TOO_MANY_COLUMNS', 'CSV_CELL_TOO_LONG', 'CSV_BROKEN_QUOTES']),
+    params: z.strictObject({ line: z.int().positive() }),
+  }),
+  z.strictObject({
     code: z.enum([
       'INVALID_CREDENTIALS',
       'UNAUTHENTICATED',
@@ -38,6 +42,11 @@ export const errorResponseSchema = z.discriminatedUnion('code', [
       'INVITATION_OTHER_EMAIL',
       'ALREADY_MEMBER',
       'LINK_INVALID',
+      'CSV_NOT_TEXT',
+      'CSV_TOO_LARGE',
+      'CSV_TOO_MANY_ROWS',
+      'CSV_TOO_MANY_CELLS',
+      'EXPORT_TOO_SLOW',
       'RATE_LIMITED',
       'INTERNAL_ERROR',
     ]),
