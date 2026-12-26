@@ -1384,3 +1384,21 @@ it('rolls a rejected format back and reports who changed the cell', async () => 
   expect(conflicts).toEqual([]);
   expect(sheet.getView().canUndo).toBe(false);
 });
+
+it('saves values and formats as one version that one undo removes', async () => {
+  const { server, sheet, answers } = await openSheet();
+  answers.release();
+
+  sheet.editCells([{ row: 1, column: 0, content: '5' }], false, undefined, [
+    { row: 1, column: 0, format: { number: 'CURRENCY' } },
+  ]);
+  await vi.waitFor(() => expect(sheet.getView().pending).toBe(0));
+  expect(server.version).toBe(1);
+  expect(server.formats()).toHaveLength(1);
+
+  sheet.undo();
+
+  await vi.waitFor(() => expect(server.version).toBe(2));
+  await vi.waitFor(() => expect(sheet.getFormat(1, 0)).toBeNull());
+  expect(sheet.getCell(1, 0)).toBe('');
+});

@@ -27,6 +27,7 @@ export interface ServerCopy {
   formatAt: (key: string) => CellFormat | undefined;
   widthOf: (column: number) => number | undefined;
   keys: () => IterableIterator<string>;
+  formatKeys: () => IterableIterator<string>;
   reset: (sheet: SheetContent, changed: Set<string>) => void;
   receive: (operation: LoggedOperation, changed: Set<string>) => Arrival;
   isAhead: () => boolean;
@@ -151,6 +152,7 @@ export function createServerCopy(
     formatAt: (key) => formats.get(key),
     widthOf: (column) => columnWidths[column],
     keys: () => contents.keys(),
+    formatKeys: () => formats.keys(),
     reset(sheet, changed) {
       for (const key of contents.keys()) changed.add(key);
       contents = new Map(

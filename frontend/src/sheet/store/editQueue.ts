@@ -115,6 +115,7 @@ export interface EditQueue {
   waitingFormatOpenedAt: (key: string) => number | undefined;
   forgetAnsweredUpTo: (version: number, changed: Set<string>) => void;
   drawnKeys: () => Set<string>;
+  drawnFormatKeys: () => Set<string>;
   waitingRows: () => number[];
 }
 
@@ -558,6 +559,7 @@ export function createEditQueue(
       }
     },
     drawnKeys: () => new Set([...latestWaiting.keys(), ...answered.keys()]),
+    drawnFormatKeys: () => new Set([...latestFormats.keys(), ...answeredFormats.keys()]),
     waitingRows: () =>
       waiting.flatMap((edit) =>
         [...drawnCellsOf(edit), ...drawnFormatsOf(edit)].map(({ row }) => row),

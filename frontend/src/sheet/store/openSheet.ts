@@ -149,6 +149,7 @@ export interface OpenSheet {
     formats?: FormatEdit[],
   ) => EditRefusal | null;
   contentKeys: () => Iterable<string>;
+  formatKeys: () => Iterable<string>;
   restore: (conflict: Conflict) => EditRefusal | null;
   changeStructure: (change: StructureChange, seen?: StructureSeen) => boolean;
   restoreVersion: (version: number) => boolean;
@@ -174,6 +175,7 @@ function sameSelection(left: Selection | null, right: Selection | null): boolean
 
 export const INTERNAL_ERROR_RETRIES = 5;
 export const REQUEST_BYTES_MAX = 900_000;
+const FORMATTED_REQUEST_BYTES_MAX = 1_900_000;
 const LONGEST_CATCH_UP_BACKOFF = 4;
 
 type SheetMeta = Omit<SheetHeader, 'rowCount'>;
@@ -234,12 +236,17 @@ function keysOf(cells: { row: number; column: number }[]): string[] {
   return cells.map(({ row, column }) => keyOf(row, column));
 }
 
-function requestBytes(cells: EditedCell[], formats: EditedFormat[]): number {
-  const sent = [...cells, ...formats].map(({ openedAt, ...cell }) => ({
-    ...cell,
-    baseVersion: openedAt,
-  }));
+function requestBytes(cells: (EditedCell | EditedFormat)[]): number {
+  const sent = cells.map(({ openedAt, ...cell }) => ({ ...cell, baseVersion: openedAt }));
   return new TextEncoder().encode(JSON.stringify(sent)).length;
+}
+
+function isTooLarge(cells: EditedCell[], formats: EditedFormat[]): boolean {
+  const contentBytes = requestBytes(cells);
+  return (
+    contentBytes > REQUEST_BYTES_MAX ||
+    contentBytes + requestBytes(formats) > FORMATTED_REQUEST_BYTES_MAX
+  );
 }
 
 export function createOpenSheet({
@@ -519,6 +526,27 @@ export function createOpenSheet({
     onFormatsRefused?.({ count: rejectedFormats.length, changedBy: changedBy.filter(Boolean) });
   }
 
+  function movedRefusal(
+    { allOrNothing, operationId, sent }: QueuedEdit,
+    { rejectedFormats = [] }: OperationResult,
+    lost: LostCell[],
+  ): Conflict | null {
+    if (!allOrNothing || sent.length === 0 || lost.length > 0) return null;
+    if (rejectedFormats.length === 0) return null;
+    return {
+      moved: true,
+      operationId,
+      cells: rejectedFormats.map(({ row, column }) => ({
+        row,
+        column,
+        yourContent: '',
+        refusedAt: ownEdits,
+        deleted: false,
+      })),
+      changedBy: [...new Set(rejectedFormats.map(({ changedBy }) => changedBy))],
+    };
+  }
+
   function settle(edit: QueuedEdit, result: OperationResult) {
     if (edit.width) {
       edits.settleFirst(result);
@@ -549,7 +577,9 @@ export function createOpenSheet({
       );
     }
     showChanges(changed);
-    reportRefusedFormats(result);
+    const refusedMove = movedRefusal(edit, result, lost);
+    if (refusedMove) onConflict(refusedMove);
+    else reportRefusedFormats(result);
     if (acceptedAny) void confirmSaved(edit, result.version);
     else {
       discardAction(edit.operationId);
@@ -664,7 +694,7 @@ export function createOpenSheet({
       content,
       openedAt: openedAt ?? versionSeenAt(row, column),
     }));
-    if (requestBytes(edited, formatted) > REQUEST_BYTES_MAX) return 'REQUEST_TOO_LARGE';
+    if (isTooLarge(edited, formatted)) return 'REQUEST_TOO_LARGE';
     values.resume();
     const edit = { cells: edited, formats: formatted, allOrNothing };
     history.record(edits.add(edit, server.version, operationId), allOrNothing);
@@ -824,6 +854,10 @@ export function createOpenSheet({
       };
     },
     contentKeys: allKeys,
+    *formatKeys() {
+      yield* server.formatKeys();
+      yield* edits.drawnFormatKeys();
+    },
     isWaiting: (operationId) => edits.isWaiting(operationId),
     editedSince,
     restore: ({ cells }) => {
