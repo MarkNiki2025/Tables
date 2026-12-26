@@ -1,4 +1,5 @@
-import type { CellContent, RequestedChange } from '../contracts/operation.js';
+import type { CellContent } from '../contracts/cell.js';
+import type { RequestedChange } from '../contracts/operation.js';
 import type { RowCells } from './cells.js';
 
 export type SheetRows = ReadonlyMap<number, RowCells>;

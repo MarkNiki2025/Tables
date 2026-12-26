@@ -1,4 +1,4 @@
-import type { CellContent } from '../contracts/operation.js';
+import type { CellContent } from '../contracts/cell.js';
 import type { FormulaNode } from '../formula/ast.js';
 import { parseFormula } from '../formula/parse-formula.js';
 import type { CellAddress } from '../formula/references.js';

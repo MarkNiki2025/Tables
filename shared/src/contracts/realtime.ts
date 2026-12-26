@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { errorResponseSchema } from './errors.js';
-import { cellPositionSchema, type LoggedOperation } from './operation.js';
+import { cellPositionSchema } from './cell.js';
+import type { LoggedOperation } from './operation.js';
 
 export const REALTIME_PATH = '/api/socket.io';
 export const PRESENCE_COLOR_COUNT = 8;
