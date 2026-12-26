@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { History, Redo2, Undo2 } from 'lucide-react';
+import { History, Redo2, Undo2, Share2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { Button } from '@components/Button';
+import { ShareDialog } from '@features/sharing/components/ShareDialog';
 import { useDismissToast, useToast } from '@components/Toast';
 import type { SavedStructureChange, VersionEntry } from '@gridly/shared/contracts';
 import { HistoryPanel } from '@features/history/components/HistoryPanel';
@@ -19,6 +20,7 @@ import { linesLabel } from './components/StructureMenu';
 import { useBrowserOnline } from './hooks/useBrowserOnline';
 import { useDelayedFlag } from './hooks/useDelayedFlag';
 import { localeOf, useGrid, type GridRefusal } from './hooks/useGrid';
+import type { EditedCell } from '@/sheet/store/editQueue';
 import { useOpenSheet } from './hooks/useOpenSheet';
 import { useUndoKeys } from './hooks/useUndoKeys';
 import { useSession } from '@entities/user/hooks/useUser';
@@ -166,6 +168,15 @@ export function EditorPage() {
       showRefusedCells({ cells: [], changedBy: first.changedBy, moved: false, operationId: '' });
   }
 
+  function showForbiddenEdits(cells: EditedCell[]) {
+    const addresses = cells.map(({ row, column }) => cellAddress(row, column));
+    const text = cells.map(({ content }) => content).join(', ');
+    showToast(t('editor.editsForbidden', { cells: listed(addresses), text }), undefined, {
+      ...backToGrid,
+      keep: true,
+    });
+  }
+
   function showStructureRefusal({ refusal, change, retry }: StructureRefused) {
     const axis = axisOf(change);
     if (refusal.code === 'LAST_LINE_NOT_EMPTY') {
@@ -276,14 +287,16 @@ export function EditorPage() {
     },
     showStructureRefusal,
     showUndoIncomplete,
+    showForbiddenEdits,
   );
   const view = useSyncExternalStore(sheet.subscribe, sheet.getView);
   const { header } = view;
-  const grid = useGrid(sheet, header !== null && header.role !== 'VIEWER', showRefusal);
+  const grid = useGrid(sheet, true, showRefusal);
   useEffect(() => sheet.subscribe(forgetChangedRefusedCells));
   useEffect(() => sheet.onStructureChange(({ change }) => followRefusedCells(change)));
   const browserOnline = useBrowserOnline();
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [sharingOpen, setSharingOpen] = useState(false);
   const [preview, setPreview] = useState<VersionEntry | null>(null);
   const [confirming, setConfirming] = useState(false);
   const closePreview = useCallback(() => setPreview(null), []);
@@ -336,6 +349,13 @@ export function EditorPage() {
   return (
     <main className="mb-4 flex max-w-none min-w-0 flex-col gap-2">
       <title>{`${header.name} – Gridly`}</title>
+      {sharingOpen && header.role === 'OWNER' && (
+        <ShareDialog
+          sheetId={header.id}
+          sheetName={header.name}
+          onClose={() => setSharingOpen(false)}
+        />
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Link to="/">
           <Button>{t('editor.back')}</Button>
@@ -360,6 +380,12 @@ export function EditorPage() {
                 <Redo2 aria-hidden="true" className="size-5" />
               </Button>
             </>
+          )}
+          {header.role === 'OWNER' && (
+            <Button onClick={() => setSharingOpen(true)}>
+              <Share2 aria-hidden="true" className="size-5" />
+              {t('sharing.open')}
+            </Button>
           )}
           <Button aria-expanded={historyOpen} onClick={() => setHistoryOpen((open) => !open)}>
             <History aria-hidden="true" className="size-5" />

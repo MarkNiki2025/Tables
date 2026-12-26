@@ -13,19 +13,20 @@ Collaborative spreadsheets, a small analogue of Google Sheets: formulas, several
 - **Sheets:** a list of your sheets; creating, renaming and deleting them.
 - **Grid:** 26 columns and 1,000 rows, growing up to 100,000 rows as you scroll or paste. Selecting ranges with the mouse and keyboard, a formula bar, clearing a range.
 - **Clipboard:** copy, cut and paste. The clipboard holds tab-separated text, so text in that form can be pasted in and out; this was tested with a plain text field, not with other spreadsheet programs. Copied formulas shift their references, and formulas follow cells that were cut and pasted.
+- **Filling:** drag the small square in the corner of the selection, or press `Ctrl+D` (down) and `Ctrl+R` (right). Formulas shift, and a series such as 1, 2 continues.
 - **Formulas:** `SUM`, `AVG`, `MIN`, `MAX`, `COUNT`, `IF`, `ROUND`, `CONCAT`, ranges, `$` references, and the errors `#DIV/0!`, `#REF!`, `#NAME?`, `#VALUE!`, `#CYCLE!`.
 - **Working together:** accepted edits appear for everyone at once, each person sees who else is in the sheet and which cells they have selected, and conflicts are reported. After a lost connection the browser fetches what it missed and sends the edits that were waiting.
 - **Rows and columns:** inserting and deleting them from the menu that opens with a right click on a cell. Formulas follow the shift.
 - **Version history:** every saved action is a version with its author and time. Any member can open a version, with its changes highlighted; owners and editors can restore it.
 - **Undo and redo:** buttons, `Ctrl+Z`, and `Ctrl+Y` or `Ctrl+Shift+Z` (`Cmd` on a Mac), for up to 100 of your own actions. Other people's changes are not undone.
 - **Roles:** the server checks Owner, Editor and Viewer on every request.
+- **Sharing:** the owner invites people by email as an editor or viewer, changes their role or removes them, and can create a view-only link that works without an account. A changed role or removed access takes effect in open tabs at once. Emails need [Gmail settings](#emails-through-gmail).
 
 ## Not built yet
 
 Planned, but not in the code:
 
-- inviting people by email, and view-only links. Until then only the test data has sheets with several members
-- column resizing, the fill handle, and formatting: bold, alignment, number formats, fill colour
+- column resizing and formatting: bold, alignment, number formats, fill colour
 - currency, thousands separators, and dates as cell values
 - CSV import and export
 - tooltips, coloured references in formulas, inserting a reference by clicking a cell, and function hints
@@ -49,6 +50,26 @@ npm run dev
 Open http://localhost:5173. The `/status` page shows whether the server and the database work. The server listens on port 3000, and Vite passes requests to `/api` on to it.
 
 If port 5432 is taken, change it in three places in `docker/.env`: `POSTGRES_PORT`, `DATABASE_URL` and `TEST_DATABASE_URL`.
+
+### Emails through Gmail
+
+Invitations are emailed through a Gmail account. Without these settings everything else works, and `npm run dev` writes each invitation link to the server log, so you can open it yourself: look for `Email is not configured, open the link yourself`.
+
+To send real emails:
+
+1. Turn on [2-Step Verification](https://myaccount.google.com/signinoptions/twosv) for the Google account.
+2. Create an [app password](https://myaccount.google.com/apppasswords). It is 16 letters; the usual account password does not work here.
+3. Put the values in `docker/.env`, which git ignores, and restart the project:
+
+```
+SMTP_USER=you@gmail.com
+SMTP_PASS=the app password
+MAIL_FROM=Gridly <you@gmail.com>
+```
+
+`MAIL_FROM` may stay empty; then the sender is `SMTP_USER`. Links in emails start with `APP_URL`.
+
+The containers started with `npm run docker:up` read the same settings, but they run in production mode and never write invitation links to the log. Without Gmail settings an invitation cannot be opened there; a view-only link still works.
 
 ### Test accounts
 
@@ -99,7 +120,9 @@ docker exec -it gridly-postgres-1 psql -U gridly -d gridly
 - `shared`: the formula engine, references, languages and the rules for applying changes. No browser or database.
 - `backend`: the API and live updates against a real PostgreSQL and real sockets, in a separate test database.
 - `frontend`: the sheet store, clipboard and pages in a simulated browser.
-- `e2e`: Playwright, two people in one sheet in a real browser.
+- `e2e`: Playwright, several people in one sheet in a real browser.
+
+No test sends real email, even when Gmail is set up.
 
 The browser tests need Chromium, downloaded once:
 
@@ -198,5 +221,7 @@ The engine and the rules for applying changes are plain functions in `shared`, w
 - Deleting rows or columns with more than 10,000 saved cells and formulas cannot be undone, only restored from the history.
 - Undoing an insert is an ordinary delete, so a range that reached the edge of the sheet can become shorter. Restoring a version keeps it exact.
 - Renaming or deleting a sheet does not use that queue.
+- The open sharing window does not update by itself when someone joins. Open it again to see them.
+- Sending an invitation again always makes it valid for 7 days.
 - Edits from your own other tab can still count as a conflict.
 - The planned limit of 260,000 filled cells per sheet is not enforced yet.

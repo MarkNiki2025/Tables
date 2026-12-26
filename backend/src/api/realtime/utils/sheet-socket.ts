@@ -1,8 +1,11 @@
 import type { ClientToServerEvents, ServerToClientEvents } from '@gridly/shared/contracts';
 import type { DefaultEventsMap, Server, Socket } from 'socket.io';
-import type { AccessToken } from '#common/guards/access-token.js';
 
-export interface SocketData extends AccessToken {
+export type Visitor = { userId: string } | { shareToken: string };
+
+export interface SocketData {
+  visitor: Visitor;
+  expiresAt: number;
   participantId: string;
   sheetId?: string;
 }

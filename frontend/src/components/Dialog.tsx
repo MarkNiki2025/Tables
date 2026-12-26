@@ -23,7 +23,7 @@ export function Dialog({ title, busy = false, onClose, children }: DialogProps) 
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
-        if (!busy) onClose();
+        if (!busy && event.target === event.currentTarget) onClose();
       }}
       onClose={(event) => {
         if (!event.currentTarget.open) onClose();

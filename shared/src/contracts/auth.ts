@@ -5,7 +5,7 @@ export const PASSWORD_MIN_LENGTH = 8;
 export const PASSWORD_MAX_LENGTH = 128;
 export const NAME_MAX_LENGTH = 80;
 
-const emailInputSchema = z.string().trim().toLowerCase().pipe(z.email());
+export const emailInputSchema = z.string().trim().toLowerCase().pipe(z.email());
 
 export const registerRequestSchema = z.strictObject({
   email: emailInputSchema,

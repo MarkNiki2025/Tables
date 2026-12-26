@@ -5,6 +5,8 @@ import {
   presenceSchema,
   REALTIME_PATH,
   sheetClosedSchema,
+  roleChangeSchema,
+  type SheetRole,
   type LoggedOperation,
   type ClientToServerEvents,
   type Participant,
@@ -19,6 +21,7 @@ export interface LiveEvents {
   operation: (operation: LoggedOperation) => void;
   lost: () => void;
   closed: () => void;
+  role: (role: SheetRole) => void;
 }
 
 export interface LiveConnection {
@@ -28,7 +31,8 @@ export interface LiveConnection {
 }
 
 export interface LiveConnectionOptions {
-  sheetId: string;
+  sheetId: string | (() => string);
+  shareToken?: string;
   accessToken: () => string | null;
   refreshToken: () => Promise<unknown>;
   retryDelayMs: number;
@@ -43,12 +47,18 @@ function isTokenRefusal(data: unknown): boolean {
   return parsed.success && parsed.data.code === 'UNAUTHENTICATED';
 }
 
+function isLinkRefusal(data: unknown): boolean {
+  const parsed = errorResponseSchema.safeParse(data);
+  return parsed.success && parsed.data.code === 'LINK_INVALID';
+}
+
 function refusalOf(error: Error): unknown {
   return 'data' in error ? error.data : undefined;
 }
 
 export function createLiveConnection({
   sheetId,
+  shareToken,
   accessToken,
   refreshToken,
   retryDelayMs,
@@ -84,7 +94,8 @@ export function createLiveConnection({
   }
 
   function join(events: LiveEvents, opened: SheetSocket) {
-    opened.emit('join', { sheetId }, (reply) => {
+    const request = { sheetId: typeof sheetId === 'string' ? sheetId : sheetId() };
+    opened.emit('join', request, (reply) => {
       const parsed = joinAnswerSchema.safeParse(reply);
       const answer = parsed.success ? parsed.data : null;
       if (answer?.ok) {
@@ -111,7 +122,7 @@ export function createLiveConnection({
     const opened: SheetSocket = io({
       path: REALTIME_PATH,
       autoConnect: false,
-      auth: (give) => give({ token: accessToken() ?? '' }),
+      auth: (give) => give(shareToken ? { shareToken } : { token: accessToken() ?? '' }),
     });
     socket = opened;
 
@@ -123,6 +134,10 @@ export function createLiveConnection({
     opened.on('presence', (participants) => {
       const parsed = presenceSchema.safeParse(participants);
       if (parsed.success) events.presence(parsed.data);
+    });
+    opened.on('role', (change) => {
+      const parsed = roleChangeSchema.safeParse(change);
+      if (parsed.success) events.role(parsed.data.role);
     });
     opened.on('closed', (reason) => {
       if (!sheetClosedSchema.safeParse(reason).success) return;
@@ -137,6 +152,11 @@ export function createLiveConnection({
     });
     opened.on('connect_error', (error) => {
       if (closed) return;
+      if (isLinkRefusal(refusalOf(error))) {
+        events.closed();
+        close();
+        return;
+      }
       events.lost();
       if (!opened.active) connectLater(isTokenRefusal(refusalOf(error)));
     });

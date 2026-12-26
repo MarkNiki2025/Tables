@@ -11,20 +11,22 @@ import {
   type OnGatewayInit,
 } from '@nestjs/websockets';
 import { REALTIME_PATH } from '@gridly/shared/contracts';
-import { z } from 'zod';
+import { AccessService } from '#api/access/access.service.js';
 import { Public } from '#common/decorators/public.decorator.js';
+import { ApiException } from '#common/filters/api.exception.js';
 import { reportFailure } from '#common/filters/error.filter.js';
 import { readAccessToken } from '#common/guards/access-token.js';
 import { ZodValidationPipe } from '#common/pipes/zod-validation.pipe.js';
+import { handshakeDtoSchema } from './dto/handshake.dto.js';
 import type { JoinAnswerDto } from './dto/join-answer.dto.js';
 import { joinRequestDtoSchema } from './dto/join-request.dto.js';
 import { selectionUpdateDtoSchema } from './dto/selection-update.dto.js';
 import { RealtimeService } from './realtime.service.js';
-import type { SheetServer, SheetSocket } from './utils/sheet-socket.js';
+import type { SheetServer, SheetSocket, SocketData } from './utils/sheet-socket.js';
 
 const MESSAGE_MAX_BYTES = 10 * 1024;
+const GUEST_SESSION_MS = 15 * 60 * 1000;
 
-const handshakeSchema = z.object({ token: z.string() });
 const joinRequestPipe = new ZodValidationPipe(joinRequestDtoSchema);
 
 @Public()
@@ -40,6 +42,7 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
   constructor(
     private readonly realtime: RealtimeService,
     private readonly jwt: JwtService,
+    private readonly access: AccessService,
   ) {}
 
   afterInit(server: SheetServer): void {
@@ -47,7 +50,7 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
     server.use((socket, next) => {
       this.authenticate(socket).then(
         () => next(),
-        () => next(unauthenticated()),
+        (failure: unknown) => next(this.refuse(failure)),
       );
     });
   }
@@ -85,11 +88,25 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
   }
 
   private async authenticate(socket: SheetSocket): Promise<void> {
-    const { token } = handshakeSchema.parse(socket.handshake.auth);
-    socket.data = { ...(await readAccessToken(this.jwt, token)), participantId: randomUUID() };
+    socket.data = { ...(await this.identify(socket.handshake.auth)), participantId: randomUUID() };
   }
-}
 
-function unauthenticated(): Error {
-  return Object.assign(new Error('UNAUTHENTICATED'), { data: { code: 'UNAUTHENTICATED' } });
+  private async identify(auth: unknown): Promise<Pick<SocketData, 'visitor' | 'expiresAt'>> {
+    const handshake = handshakeDtoSchema.safeParse(auth).data;
+    if (!handshake) throw new ApiException({ code: 'UNAUTHENTICATED' });
+    if ('token' in handshake) {
+      const { userId, expiresAt } = await readAccessToken(this.jwt, handshake.token);
+      return { visitor: { userId }, expiresAt };
+    }
+    const link = await this.access.requireLink(handshake.shareToken);
+    return {
+      visitor: { shareToken: handshake.shareToken },
+      expiresAt: Math.min(link.expiresAt.getTime(), Date.now() + GUEST_SESSION_MS),
+    };
+  }
+
+  private refuse(failure: unknown): Error {
+    const { error } = reportFailure(failure, this.logger);
+    return Object.assign(new Error(error.code), { data: { code: error.code } });
+  }
 }

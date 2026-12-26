@@ -1,7 +1,8 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ApiException } from '#common/filters/api.exception.js';
+import { generateToken, hashToken } from '#common/secret-token.js';
 import { Prisma } from '#generated/prisma/client.js';
 import { PrismaService } from '#infra/prisma/prisma.service.js';
 import type { AuthResponseDto } from './dto/auth-response.dto.js';
@@ -14,7 +15,6 @@ import { hashPassword, verifyPassword } from './utils/password.js';
 export const REFRESH_TOKEN_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
 
 const ACCESS_TOKEN_LIFETIME_SECONDS = 15 * 60;
-const REFRESH_TOKEN_BYTES = 32;
 const UNIQUE_VIOLATION = 'P2002';
 const USER_FIELDS = { id: true, email: true, name: true, locale: true } as const;
 
@@ -106,7 +106,7 @@ export class AuthService {
   }
 
   private async startFamily(userId: string): Promise<string> {
-    const token = generateRefreshToken();
+    const token = generateToken();
     await this.prisma.refreshToken.create({
       data: describeToken(token, userId, randomUUID()),
     });
@@ -123,7 +123,7 @@ export class AuthService {
       if (current.revokedAt !== null || current.expiresAt <= new Date()) {
         throw new ApiException({ code: 'REFRESH_INVALID' });
       }
-      const refreshToken = generateRefreshToken();
+      const refreshToken = generateToken();
       if (await this.replace(current, refreshToken)) {
         return { userId: current.userId, refreshToken };
       }
@@ -167,14 +167,6 @@ export class AuthService {
       }));
     } while (revoked > 0);
   }
-}
-
-function generateRefreshToken(): string {
-  return randomBytes(REFRESH_TOKEN_BYTES).toString('base64url');
-}
-
-function hashToken(token: string): string {
-  return createHash('sha256').update(token).digest('hex');
 }
 
 function describeToken(token: string, userId: string, familyId: string) {
