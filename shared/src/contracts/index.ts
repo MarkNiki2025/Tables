@@ -1,6 +1,7 @@
 export * from './cell.js';
 export * from './auth.js';
 export * from './errors.js';
+export * from './format.js';
 export * from './health.js';
 export * from './operation.js';
 export * from './realtime.js';

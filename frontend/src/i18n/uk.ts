@@ -65,6 +65,22 @@ export const uk = {
       'Не збережено {{count}} ваших змін ({{cells}}), бо їх щойно змінили: {{author}}.',
     restore: 'Відновити моє значення',
     restoreMany: 'Відновити мої значення',
+    formatConflict_one:
+      'Не збережено оформлення {{count}} клітинки, бо її щойно змінили: {{author}}.',
+    formatConflict_few:
+      'Не збережено оформлення {{count}} клітинок, бо їх щойно змінили: {{author}}.',
+    formatConflict_many:
+      'Не збережено оформлення {{count}} клітинок, бо їх щойно змінили: {{author}}.',
+    formatConflict_other:
+      'Не збережено оформлення {{count}} клітинки, бо її щойно змінили: {{author}}.',
+    formatDeleted_one:
+      'Не збережено оформлення {{count}} клітинки: її рядок або стовпець видалили.',
+    formatDeleted_few:
+      'Не збережено оформлення {{count}} клітинок: їхні рядки або стовпці видалили.',
+    formatDeleted_many:
+      'Не збережено оформлення {{count}} клітинок: їхні рядки або стовпці видалили.',
+    formatDeleted_other:
+      'Не збережено оформлення {{count}} клітинки: її рядок або стовпець видалили.',
     conflictDeleted: 'Не збережено вашу зміну в {{address}}: її рядок або стовпець видалили.',
     conflictRestored:
       'Ваше значення в {{address}} не збережено: таблицю відновили до попередньої версії. Ваш текст: {{text}}',
@@ -190,6 +206,30 @@ export const uk = {
     calculationStopped:
       'Обчислення формул тривало понад 5 секунд і зупинилося. Змініть будь-яку комірку, щоб обчислити знову.',
   },
+  format: {
+    toolbar: 'Оформлення',
+    bold: 'Жирний',
+    italic: 'Курсив',
+    alignLeft: 'Вирівняти ліворуч',
+    alignCenter: 'Вирівняти по центру',
+    alignRight: 'Вирівняти праворуч',
+    number: 'Число з розділювачами тисяч',
+    currency: 'Валюта',
+    percent: 'Відсотки',
+    fill: 'Колір заливки',
+    noFill: 'Без заливки',
+    width: 'Ширина стовпця {{column}}',
+    colors: {
+      RED: 'Червоний',
+      ORANGE: 'Помаранчевий',
+      YELLOW: 'Жовтий',
+      GREEN: 'Зелений',
+      TEAL: 'Бірюзовий',
+      BLUE: 'Синій',
+      PURPLE: 'Фіолетовий',
+      GRAY: 'Сірий',
+    },
+  },
   history: {
     open: 'Історія змін',
     close: 'Закрити історію',
@@ -208,6 +248,8 @@ export const uk = {
     cells_few: '{{count}} клітинки',
     cells_many: '{{count}} клітинок',
     cells_other: '{{count}} клітинки',
+    formatted: 'оформлення: {{cells}}',
+    columnWidth: 'ширина стовпця {{column}}',
     rowsInserted_one: 'вставлено рядок {{lines}}',
     rowsInserted_few: 'вставлено рядки {{lines}}',
     rowsInserted_many: 'вставлено рядки {{lines}}',

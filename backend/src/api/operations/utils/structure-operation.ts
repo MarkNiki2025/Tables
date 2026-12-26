@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import type {
   CellContent,
+  ColumnWidths,
   LoggedOperation,
   LoggedStructureChange,
   StructureChange,
@@ -15,6 +16,7 @@ import {
   lineCountOf,
   MAX_ROW_COUNT,
   rowCountAfter,
+  widthsAfter,
 } from '@gridly/shared/document';
 import type { Prisma } from '#generated/prisma/client.js';
 import { followFormulas } from './follow-formulas.js';
@@ -22,6 +24,7 @@ import { versionThatSplit } from './later-changes.js';
 import {
   invalid,
   logOperation,
+  lookOf,
   readAuthors,
   readChangesToCarry,
   type Author,
@@ -29,6 +32,7 @@ import {
   type Outcome,
 } from './operation-log.js';
 import {
+  formatsOf,
   readCellsIn,
   shiftColumns,
   shiftRows,
@@ -80,20 +84,32 @@ export async function saveLines(
 ): Promise<Outcome> {
   const notRestorable = await moveLines(transaction, sheet.id, change);
   const version = sheet.version + 1;
+  const columnWidths = widthsAfter(sheet.columnWidths, change);
   const accepted = await logOperation(transaction, sheet.id, {
     version,
     operationId,
     authorId: userId,
     change,
     rowCount: rowCountAfter(change, sheet.rowCount),
+    columnWidths,
     previous: [
       ...removed
         .filter(({ content }) => content !== '')
         .map(({ row, column, content }) => ({ row, column, content })),
       ...notRestorable,
     ],
+    previousLook: lookOf(formatsOf(removed), replacedWidths(change, sheet, columnWidths)),
   });
   return { result: { version, rejected: [] }, accepted };
+}
+
+export function replacedWidths(
+  change: StructureChange,
+  { columnWidths: before }: LockedSheet,
+  after: ColumnWidths,
+): ColumnWidths | undefined {
+  const hasWidths = Object.keys(before).length + Object.keys(after).length > 0;
+  return axisOf(change) === 'column' && hasWidths ? before : undefined;
 }
 
 export async function moveLines(
@@ -172,7 +188,7 @@ async function findUnseenEdits(
   removed: StoredCell[],
 ): Promise<StructureRefusal | null> {
   const unseen = removed
-    .map(({ contentVersion }) => contentVersion)
+    .flatMap(({ contentVersion, formatVersion }) => [contentVersion, formatVersion ?? 0])
     .filter((version) => version > baseVersion);
   if (unseen.length === 0) return null;
   const authorAt = await readAuthors(transaction, sheetId, unseen);

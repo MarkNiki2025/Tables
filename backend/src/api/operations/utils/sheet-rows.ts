@@ -1,3 +1,4 @@
+import { cellFormatSchema, type FormattedCell } from '@gridly/shared/contracts';
 import { rowCellsSchema, type RowCells, type SheetRows } from '@gridly/shared/document';
 import { z } from 'zod';
 import type { Prisma } from '#generated/prisma/client.js';
@@ -22,6 +23,8 @@ const storedCellsSchema = z.array(
     column: z.int(),
     content: z.string(),
     contentVersion: z.int(),
+    format: cellFormatSchema.nullable(),
+    formatVersion: z.int().nullable(),
   }),
 );
 
@@ -87,7 +90,8 @@ export async function readCellsIn(
   return storedCellsSchema.parse(
     await transaction.$queryRaw`
       SELECT "position" AS "row", "key"::int AS "column", "value"->>'content' AS "content",
-        ("value"->>'contentVersion')::int AS "contentVersion"
+        ("value"->>'contentVersion')::int AS "contentVersion", "value"->'format' AS "format",
+        ("value"->>'formatVersion')::int AS "formatVersion"
       FROM "SheetRow", jsonb_each("cells")
       WHERE "sheetId" = ${sheetId}::uuid
         AND "position" BETWEEN ${firstRow}::int AND ${lastRow}::int
@@ -96,13 +100,21 @@ export async function readCellsIn(
   );
 }
 
-export async function countFilledCells(
+export function formatsOf(cells: StoredCell[]): FormattedCell[] {
+  return cells
+    .filter(({ format }) => format !== null)
+    .map(({ row, column, format }) => ({ row, column, format }));
+}
+
+export async function countContentsAndFormats(
   client: Prisma.TransactionClient,
   sheetId: string,
 ): Promise<number> {
   const [counted] = await client.$queryRaw<{ count: number }[]>`
-    SELECT count(*)::int AS "count" FROM "SheetRow", jsonb_each("cells")
-    WHERE "sheetId" = ${sheetId}::uuid AND "value"->>'content' <> ''`;
+    SELECT (count(*) FILTER (WHERE "value"->>'content' <> '') + count("value"->'format'))::int
+      AS "count"
+    FROM "SheetRow", jsonb_each("cells")
+    WHERE "sheetId" = ${sheetId}::uuid`;
   return counted?.count ?? 0;
 }
 

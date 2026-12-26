@@ -19,6 +19,14 @@
   --color-highlight: light-dark(#dcfce7, #14532d);
   --color-toast: light-dark(#1f2937, #f3f4f6);
   --color-on-toast: light-dark(#ffffff, #1f2937);
+  --color-fill-red: light-dark(#fecaca, #7f1d1d);
+  --color-fill-orange: light-dark(#fed7aa, #7c2d12);
+  --color-fill-yellow: light-dark(#fef08a, #713f12);
+  --color-fill-green: light-dark(#bbf7d0, #14532d);
+  --color-fill-teal: light-dark(#99f6e4, #134e4a);
+  --color-fill-blue: light-dark(#bfdbfe, #1e3a8a);
+  --color-fill-purple: light-dark(#e9d5ff, #581c87);
+  --color-fill-gray: light-dark(#e5e7eb, #4b5563);
   --color-presence-0: light-dark(#1d4ed8, #93c5fd);
   --color-presence-1: light-dark(#b91c1c, #fca5a5);
   --color-presence-2: light-dark(#a16207, #fde047);

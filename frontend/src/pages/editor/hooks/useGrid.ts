@@ -1,4 +1,4 @@
-import type { StructureChange } from '@gridly/shared/contracts';
+import type { CellFormat, FormattedCell, StructureChange } from '@gridly/shared/contracts';
 import { CONTENT_MAX_LENGTH, positionAfter } from '@gridly/shared/document';
 import { localeSchema, type Locale } from '@gridly/shared/contracts';
 import {
@@ -15,6 +15,7 @@ import { addressOf, cellAddress } from '@/sheet/cell/address';
 import { parseTsv, toTsv } from '@/sheet/grid/clipboard';
 import { displayCell } from '@/sheet/cell/displayValue';
 import { fillCells } from '@/sheet/grid/fillCells';
+import { formattedRange, movedFormats, repeatedFormats } from '@/sheet/grid/formatCells';
 import {
   copiedRange,
   movedCells,
@@ -25,7 +26,7 @@ import {
   type Pasted,
 } from '@/sheet/grid/pasteCells';
 import { createCellEditor, type CellEditor, type EditorMode } from '@/sheet/grid/cellEditor';
-import type { EditRefusal, OpenSheet } from '@/sheet/store/openSheet';
+import type { EditRefusal, FormatEdit, OpenSheet } from '@/sheet/store/openSheet';
 import {
   clampPosition,
   contains,
@@ -53,6 +54,7 @@ export interface GridRefusal {
 interface RememberedCopy {
   text: string;
   block: string[][];
+  formats: (CellFormat | null)[][];
   origin: CellPosition;
   cut: CellRange | null;
 }
@@ -86,6 +88,8 @@ export interface Grid {
   moveTo: (position: CellPosition, extend?: boolean) => void;
   moveBy: (rows: number, columns: number, extend?: boolean) => void;
   clearSelected: () => void;
+  formatSelection: <Key extends keyof CellFormat>(key: Key, value: CellFormat[Key]) => void;
+  toggleFormat: <Key extends keyof CellFormat>(key: Key, value: CellFormat[Key]) => void;
   fill: (source: CellRange, area: CellRange) => void;
   fillSelection: (direction: 'down' | 'right') => void;
   lastFilledCell: () => CellPosition;
@@ -116,6 +120,16 @@ function filledCells(sheet: OpenSheet): FilledCell[] {
     const { row, column } = addressOf(key);
     const content = sheet.getCell(row, column);
     if (content !== '') cells.set(key, { row, column, content });
+  }
+  return [...cells.values()];
+}
+
+function formattedCells(sheet: OpenSheet): FormattedCell[] {
+  const cells = new Map<string, FormattedCell>();
+  for (const key of sheet.formatKeys()) {
+    const { row, column } = addressOf(key);
+    const format = sheet.getFormat(row, column);
+    if (format) cells.set(key, { row, column, format });
   }
   return [...cells.values()];
 }
@@ -300,6 +314,19 @@ export function useGrid(
       return null;
     }
 
+    function formatSelection<Key extends keyof CellFormat>(key: Key, value: CellFormat[Key]) {
+      if (!canEdit()) return;
+      const edits = formattedRange(selection.range(), sheet.getFormat, key, value);
+      const refusal = typeof edits === 'string' ? edits : sheet.formatCells(edits);
+      if (refusal) refuse({ code: refusal });
+    }
+
+    function toggleFormat<Key extends keyof CellFormat>(key: Key, value: CellFormat[Key]) {
+      const { row, column } = selection.active();
+      const isActive = sheet.getFormat(row, column)?.[key] === value;
+      formatSelection(key, isActive ? undefined : value);
+    }
+
     function moveTo(position: CellPosition, extend = false) {
       selection.setWantsFocus(true);
       selection.select(clampPosition(position, rowCount), extend);
@@ -307,7 +334,7 @@ export function useGrid(
 
     function copy(): string {
       const range = selection.range();
-      const copied = copiedRange(range, filledCells(sheet));
+      const copied = copiedRange(range, [...filledCells(sheet), ...formattedCells(sheet)]);
       const locale = currentLocale();
       const shown = readBlock(copied, (row, column) =>
         displayCell(sheet.getCell(row, column), sheet.getValue(row, column), locale),
@@ -316,6 +343,7 @@ export function useGrid(
       remembered = {
         text,
         block: readBlock(copied, sheet.getCell),
+        formats: readBlock(copied, sheet.getFormat),
         origin: { row: copied.top, column: copied.left },
         cut: null,
       };
@@ -326,6 +354,7 @@ export function useGrid(
     function write(
       result: Pasted | PasteRefusal,
       allOrNothing: boolean,
+      formats: FormatEdit[],
       operationId?: string,
     ): boolean {
       if (typeof result === 'string') {
@@ -342,7 +371,7 @@ export function useGrid(
         refuse({ code: 'CONTENT_TOO_LONG', address: cellAddress(tooLong.row, tooLong.column) });
         return false;
       }
-      const refusal = sheet.editCells(result.cells, allOrNothing, operationId);
+      const refusal = sheet.editCells(result.cells, allOrNothing, operationId, formats);
       if (refusal) {
         refuse({ code: refusal });
         return false;
@@ -363,13 +392,26 @@ export function useGrid(
         bottom: Math.max(source.bottom, area.bottom),
         right: Math.max(source.right, area.right),
       };
-      write({ cells: fillCells(source, area, sheet.getCell), area: filled }, false);
+      const size = {
+        height: source.bottom - source.top + 1,
+        width: source.right - source.left + 1,
+      };
+      const formats = repeatedFormats(
+        area,
+        { row: source.top, column: source.left },
+        size,
+        (row, column) => sheet.getFormat(source.top + row, source.left + column),
+        sheet.getFormat,
+      );
+      write({ cells: fillCells(source, area, sheet.getCell), area: filled }, false, formats);
     }
 
     function move(source: CellRange, to: CellPosition) {
       const operationId = crypto.randomUUID();
       const contents = readBlock(source, sheet.getCell);
-      const moved = write(movedCells(source, to, filledCells(sheet)), true, operationId);
+      const result = movedCells(source, to, filledCells(sheet));
+      const formats = movedFormats(source, to, formattedCells(sheet), sheet.getFormat);
+      const moved = write(result, true, formats, operationId);
       forgetAnsweredMoves();
       if (moved) waitingMoves.set(operationId, { source, to, contents });
       return moved;
@@ -379,6 +421,21 @@ export function useGrid(
       const locale = currentLocale();
       return parseTsv(text).map((row) =>
         row.map((cell) => toCanonicalContent(cell.replace(LINE_BREAK, ' '), locale)),
+      );
+    }
+
+    function copiedFormats(
+      { formats }: RememberedCopy,
+      result: Pasted | PasteRefusal,
+    ): FormatEdit[] {
+      if (typeof result === 'string') return [];
+      const { area } = result;
+      return repeatedFormats(
+        area,
+        { row: area.top, column: area.left },
+        { height: formats.length, width: formats[0]?.length ?? 1 },
+        (row, column) => formats[row]?.[column] ?? null,
+        sheet.getFormat,
       );
     }
 
@@ -395,7 +452,8 @@ export function useGrid(
       }
       const block = own ? own.block : textToBlock(text);
       if (block.length === 0) return;
-      write(pastedCells(block, own ? own.origin : null, target, sheet.getCell), false);
+      const result = pastedCells(block, own ? own.origin : null, target, sheet.getCell);
+      write(result, false, own ? copiedFormats(own, result) : []);
     }
 
     return {
@@ -424,6 +482,8 @@ export function useGrid(
       save,
       cancel: () => editor.close(),
       moveTo,
+      formatSelection,
+      toggleFormat,
       moveBy(rows, columns, extend = false) {
         const from = extend ? selection.corner() : selection.active();
         moveTo({ row: from.row + rows, column: from.column + columns }, extend);

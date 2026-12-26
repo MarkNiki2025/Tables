@@ -77,6 +77,16 @@ export function useGridKeyboard(grid: Grid, rowsPerPage: () => number, openMenu:
     ) {
       handled();
       grid.fillSelection(event.code === 'KeyD' ? 'down' : 'right');
+    } else if (
+      command &&
+      !shift &&
+      !event.altKey &&
+      (event.code === 'KeyB' || event.code === 'KeyI') &&
+      grid.canEdit()
+    ) {
+      handled();
+      if (event.code === 'KeyB') grid.toggleFormat('bold', true);
+      else grid.toggleFormat('italic', true);
     } else if (event.key === 'Delete' || event.key === 'Backspace') {
       handled();
       grid.clearSelected();

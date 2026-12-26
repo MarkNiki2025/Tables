@@ -7,6 +7,7 @@ import type { EditedCell } from '@/sheet/store/editQueue';
 import {
   createOpenSheet,
   type Conflict,
+  type FormatsRefused,
   type OpenSheet,
   type StructureRefused,
   type UndoOutcome,
@@ -20,12 +21,14 @@ export function useOpenSheet(
   onStructureRefused: (refused: StructureRefused) => void,
   onUndoIncomplete: (outcome: UndoOutcome) => void,
   onEditsForbidden: (cells: EditedCell[]) => void,
+  onFormatsRefused: (refused: FormatsRefused) => void,
 ): OpenSheet {
   const reportConflict = useEffectEvent(onConflict);
   const reportStructureRefused = useEffectEvent(onStructureRefused);
 
   const reportUndoIncomplete = useEffectEvent(onUndoIncomplete);
   const reportEditsForbidden = useEffectEvent(onEditsForbidden);
+  const reportFormatsRefused = useEffectEvent(onFormatsRefused);
 
   const sheet = useMemo(
     () =>
@@ -43,6 +46,7 @@ export function useOpenSheet(
         onStructureRefused: (refused) => reportStructureRefused(refused),
         onUndoIncomplete: (outcome) => reportUndoIncomplete(outcome),
         onEditsForbidden: (cells) => reportEditsForbidden(cells),
+        onFormatsRefused: (refused) => reportFormatsRefused(refused),
         calculation: createCalculation(),
         retryDelayMs: RETRY_DELAY_MS,
       }),

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@components/Button';
 import { useVersion } from '@entities/sheet/hooks/useVersions';
 import type { VersionEntry } from '@gridly/shared/contracts';
-import { axisOf, isInsert } from '@gridly/shared/document';
+import { axisOf } from '@gridly/shared/document';
 import { keyOf } from '@/sheet/cell/address';
 import { useGrid } from '@pages/editor/hooks/useGrid';
 import { useVersionSheet } from '@pages/editor/hooks/useVersionSheet';
@@ -37,9 +37,7 @@ export function VersionPreview({
   const isHighlighted = useMemo(() => {
     const changed = new Set(changedCells?.map(({ row, column }) => keyOf(row, column)));
     const inserted =
-      summary.type !== 'SET_CONTENT' && summary.type !== 'RESTORE' && isInsert(summary)
-        ? summary
-        : null;
+      summary.type === 'INSERT_ROWS' || summary.type === 'INSERT_COLUMNS' ? summary : null;
     return (row: number, column: number) => {
       if (changed.has(keyOf(row, column))) return true;
       if (!inserted) return false;

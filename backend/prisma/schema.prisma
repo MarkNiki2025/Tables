@@ -46,17 +46,18 @@ enum SheetRole {
 }
 
 model Sheet {
-  id          String        @id @default(uuid()) @db.Uuid
-  name        String
-  createdAt   DateTime      @default(now()) @db.Timestamptz(3)
-  updatedAt   DateTime      @updatedAt @db.Timestamptz(3)
-  version     Int           @default(0)
-  rowCount    Int           @default(1000)
-  members     SheetMember[]
-  rows        SheetRow[]
-  operations  Operation[]
-  invitations Invitation[]
-  shareLink   ShareLink?
+  id           String        @id @default(uuid()) @db.Uuid
+  name         String
+  createdAt    DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
+  version      Int           @default(0)
+  rowCount     Int           @default(1000)
+  columnWidths Json          @default("{}")
+  members      SheetMember[]
+  rows         SheetRow[]
+  operations   Operation[]
+  invitations  Invitation[]
+  shareLink    ShareLink?
 }
 
 model SheetMember {
@@ -80,15 +81,16 @@ model SheetRow {
 }
 
 model Operation {
-  sheetId     String   @db.Uuid
-  version     Int
-  operationId String   @db.Uuid
-  authorId    String   @db.Uuid
-  createdAt   DateTime @default(now()) @db.Timestamptz(3)
-  change      Json
-  previous    Json
-  sheet       Sheet    @relation(fields: [sheetId], references: [id], onDelete: Cascade)
-  author      User     @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  sheetId      String   @db.Uuid
+  version      Int
+  operationId  String   @db.Uuid
+  authorId     String   @db.Uuid
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  change       Json
+  previous     Json
+  previousLook Json?
+  sheet        Sheet    @relation(fields: [sheetId], references: [id], onDelete: Cascade)
+  author       User     @relation(fields: [authorId], references: [id], onDelete: Restrict)
 
   @@id([sheetId, version])
   @@unique([sheetId, operationId])

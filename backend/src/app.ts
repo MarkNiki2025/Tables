@@ -7,7 +7,7 @@ import { AppModule } from './app.module.js';
 import { ErrorFilter } from './common/filters/error.filter.js';
 import type { Env } from './infra/config/env.js';
 
-const JSON_BODY_LIMIT = '1mb';
+const JSON_BODY_LIMIT = '2mb';
 
 export async function createApp(
   env: Env,

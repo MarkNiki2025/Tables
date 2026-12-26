@@ -22,6 +22,7 @@ import { useClipboard } from '@pages/editor/hooks/useClipboard';
 import { useGridKeyboard } from '@pages/editor/hooks/useGridKeyboard';
 import { cellPositionOf, useRangeDrag } from '@pages/editor/hooks/useRangeDrag';
 import { isFormulaBar } from './CellInput';
+import { ColumnResizer, ColumnSize } from './ColumnSizing';
 import { revealCell } from './revealCell';
 import { SheetCell } from './SheetCell';
 import { StructureMenu, type MenuPlace } from './StructureMenu';
@@ -39,6 +40,9 @@ interface SheetGridProps {
 const ROW_HEIGHT = 36;
 const OVERSCAN_ROWS = 10;
 const ROWS_LEFT_BEFORE_GROWING = 50;
+const ROW_HEADER_MIN_WIDTH = 48;
+const DIGIT_WIDTH = 9;
+const ROW_HEADER_PADDING = 17;
 const columns = Array.from({ length: COLUMN_COUNT }, (_, column) => column);
 
 function Spacer({ height }: { height: number }) {
@@ -61,10 +65,15 @@ export function SheetGrid({
   const viewport = useRef<HTMLDivElement>(null);
   const activeRow = useSyncExternalStore(selection.subscribe, () => selection.active().row);
   const revealRequest = useSyncExternalStore(selection.subscribe, selection.revealRequest);
+  const activeColumn = useSyncExternalStore(selection.subscribe, () => selection.active().column);
   const editedRow = useSyncExternalStore(editor.subscribe, () => editor.current()?.row ?? null);
   const [scrolledRowCount, setScrolledRowCount] = useState(0);
   const [menuAt, setMenuAt] = useState<MenuPlace | null>(null);
   const shownRowCount = Math.max(rowCount, scrolledRowCount);
+  const rowHeaderWidth = Math.max(
+    ROW_HEADER_MIN_WIDTH,
+    String(shownRowCount).length * DIGIT_WIDTH + ROW_HEADER_PADDING,
+  );
 
   const keepActiveRow = useCallback(
     (range: Range) => {
@@ -152,7 +161,7 @@ export function SheetGrid({
       >
         <th
           scope="row"
-          className="sticky left-0 z-10 w-12 min-w-12 border-r border-b border-line bg-canvas px-2 font-semibold text-quiet"
+          className="sticky left-0 z-10 border-r border-b border-line bg-canvas px-2 font-semibold text-quiet"
         >
           {item.index + 1}
         </th>
@@ -194,18 +203,32 @@ export function SheetGrid({
         aria-multiselectable="true"
         aria-readonly={!grid.canEdit()}
         aria-rowcount={shownRowCount + 1}
-        className="border-separate border-spacing-0 text-sm"
+        className="w-0 table-fixed border-separate border-spacing-0 text-sm"
       >
+        <colgroup>
+          <col style={{ width: rowHeaderWidth }} />
+          {columns.map((column) => (
+            <ColumnSize key={column} sheet={grid.sheet} column={column} />
+          ))}
+        </colgroup>
         <thead>
           <tr aria-rowindex={1}>
-            <td className="sticky top-0 left-0 z-30 w-12 min-w-12 border-r border-b border-line bg-canvas" />
+            <td className="sticky top-0 left-0 z-30 border-r border-b border-line bg-canvas" />
             {columns.map((column) => (
               <th
                 key={column}
                 scope="col"
+                aria-label={columnName(column)}
                 className="sticky top-0 z-20 border-r border-b border-line bg-canvas px-2 py-1 font-semibold text-quiet"
               >
                 {columnName(column)}
+                {grid.canEdit() && (
+                  <ColumnResizer
+                    sheet={grid.sheet}
+                    column={column}
+                    tabIndex={column === activeColumn ? 0 : -1}
+                  />
+                )}
               </th>
             ))}
           </tr>
