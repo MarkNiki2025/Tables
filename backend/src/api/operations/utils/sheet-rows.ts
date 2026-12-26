@@ -42,6 +42,18 @@ export async function readRows(
   return new Map(rows.map((row) => [row.position, rowCellsSchema.parse(row.cells)]));
 }
 
+export async function readAllRows(
+  transaction: Prisma.TransactionClient,
+  sheetId: string,
+): Promise<Map<number, RowCells>> {
+  const rows = await transaction.sheetRow.findMany({
+    where: { sheetId },
+    select: { position: true, cells: true },
+    orderBy: { position: 'asc' },
+  });
+  return new Map(rows.map((row) => [row.position, rowCellsSchema.parse(row.cells)]));
+}
+
 export async function writeRows(
   transaction: Prisma.TransactionClient,
   sheetId: string,
@@ -53,6 +65,18 @@ export async function writeRows(
   await transaction.sheetRow.createMany({
     data: [...rows].map(([position, cells]) => ({ sheetId, position, cells })),
   });
+}
+
+export async function writeManyRows(
+  transaction: Prisma.TransactionClient,
+  sheetId: string,
+  rows: StoredRow[],
+): Promise<void> {
+  await transaction.$executeRaw`
+    INSERT INTO "SheetRow" ("sheetId", "position", "cells")
+    SELECT ${sheetId}::uuid, "position", "cells"
+    FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS "written"("position" int, "cells" jsonb)
+    ON CONFLICT ("sheetId", "position") DO UPDATE SET "cells" = EXCLUDED."cells"`;
 }
 
 export async function readCellsIn(

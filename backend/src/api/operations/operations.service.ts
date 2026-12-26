@@ -17,18 +17,24 @@ import {
   findOwnOperation,
   invalid,
   readOperations,
+  readOwnChange,
   readStructureChanges,
   type LockedSheet,
   type Outcome,
 } from './utils/operation-log.js';
+import { rebuildVersion, type RebuiltVersion } from './utils/rebuild-version.js';
+import { repeatRestore, saveRestore } from './utils/restore-operation.js';
 import { SheetQueue } from './utils/sheet-queue.js';
 import { repeatStructure, saveStructure } from './utils/structure-operation.js';
+import { repeatUndo, saveUndo } from './utils/undo-operation.js';
 
 const OPERATION_TIMEOUT_MS = 20_000;
 const MISSED_CELLS_MAX = 20_000;
 const MISSED_OPERATIONS_PAGE = 10;
 
 type CellRequest = Extract<SheetRequestDto, { change: { type: 'SET_CONTENT' } }>;
+type UndoRequest = Extract<SheetRequestDto, { change: { type: 'UNDO' } }>;
+type RestoreRequest = Extract<SheetRequestDto, { change: { type: 'RESTORE' } }>;
 
 @Injectable()
 export class OperationsService {
@@ -67,17 +73,32 @@ export class OperationsService {
   ): Promise<OperationResultDto> {
     if (isCellRequest(request)) refuseBrokenFormulas(request);
 
+    const rebuilt = await this.rebuildFor(sheetId, userId, request);
     const { result, accepted } = await this.queue.run(sheetId, () =>
-      this.applyInTransaction(sheetId, userId, request),
+      this.applyInTransaction(sheetId, userId, request, rebuilt),
     );
     if (accepted) this.realtime.sendOperation(sheetId, accepted);
     return result;
+  }
+
+  private async rebuildFor(
+    sheetId: string,
+    userId: string,
+    { operationId, change }: SheetRequestDto,
+  ): Promise<RebuiltVersion | null> {
+    if (change.type !== 'UNDO' && change.type !== 'RESTORE') return null;
+    if (await findOwnOperation(this.prisma, sheetId, userId, operationId)) return null;
+    if (change.type === 'RESTORE') return rebuildVersion(this.prisma, sheetId, change.version);
+    const undone = await readOwnChange(this.prisma, sheetId, userId, change.version);
+    if (undone.type !== 'RESTORE') return null;
+    return rebuildVersion(this.prisma, sheetId, change.version - 1);
   }
 
   private async applyInTransaction(
     sheetId: string,
     userId: string,
     request: SheetRequestDto,
+    rebuilt: RebuiltVersion | null,
   ): Promise<Outcome> {
     let version = 0;
     try {
@@ -86,7 +107,7 @@ export class OperationsService {
           const sheet = await lockSheet(transaction, sheetId);
           version = sheet.version;
           await this.access.requireRole(sheetId, userId, 'EDITOR', transaction);
-          return applyRequest(transaction, sheet, userId, request);
+          return applyRequest(transaction, sheet, userId, request, rebuilt);
         },
         { timeout: OPERATION_TIMEOUT_MS },
       );
@@ -106,6 +127,7 @@ export class OperationsService {
     for (let from = after; from < version; from += MISSED_OPERATIONS_PAGE) {
       const upTo = Math.min(from + MISSED_OPERATIONS_PAGE, version);
       const page = await readOperations(this.prisma, sheetId, { after: from, upTo });
+      if (page.some(({ change }) => change.type === 'RESTORE')) return [];
       cellCount += page.reduce((count, operation) => count + changedCellCount(operation), 0);
       if (cellCount > MISSED_CELLS_MAX) return [];
       operations.push(...page);
@@ -122,11 +144,20 @@ function isCellRequest(request: SheetRequestDto): request is CellRequest {
   return request.change.type === 'SET_CONTENT';
 }
 
+function isUndoRequest(request: SheetRequestDto): request is UndoRequest {
+  return request.change.type === 'UNDO';
+}
+
+function isRestoreRequest(request: SheetRequestDto): request is RestoreRequest {
+  return request.change.type === 'RESTORE';
+}
+
 async function applyRequest(
   transaction: Prisma.TransactionClient,
   sheet: LockedSheet,
   userId: string,
   request: SheetRequestDto,
+  rebuilt: RebuiltVersion | null,
 ): Promise<Outcome> {
   const saved = await findOwnOperation(transaction, sheet.id, userId, request.operationId);
   if (isCellRequest(request)) {
@@ -135,9 +166,27 @@ async function applyRequest(
     if (change.type !== 'SET_CONTENT') throw invalid('operationId');
     return repeatCells(transaction, sheet, request, { version, change });
   }
+  if (isRestoreRequest(request)) {
+    if (saved) return repeatRestore(request.change.version, saved);
+    const { operationId } = request;
+    return saveRestore(transaction, sheet, { operationId, userId }, requireRebuilt(rebuilt));
+  }
+  if (isUndoRequest(request)) {
+    const { operationId, change } = request;
+    if (saved) return repeatUndo(change.version, saved);
+    const undone = await readOwnChange(transaction, sheet.id, userId, change.version);
+    if (undone.type !== 'RESTORE') return saveUndo(transaction, sheet, userId, request, undone);
+    const restoration = { operationId, userId, undoes: change.version };
+    return saveRestore(transaction, sheet, restoration, requireRebuilt(rebuilt));
+  }
   return saved
     ? repeatStructure(transaction, sheet, request, saved)
     : saveStructure(transaction, sheet, userId, request);
+}
+
+function requireRebuilt(rebuilt: RebuiltVersion | null): RebuiltVersion {
+  if (!rebuilt) throw new Error('The version to restore was not rebuilt');
+  return rebuilt;
 }
 
 function refuseBrokenFormulas({ change }: CellRequest): void {
