@@ -1,6 +1,5 @@
 import type { CellFormat, FormattedCell, StructureChange } from '@gridly/shared/contracts';
 import { CONTENT_MAX_LENGTH, positionAfter } from '@gridly/shared/document';
-import { localeSchema, type Locale } from '@gridly/shared/contracts';
 import {
   followStructureChange,
   parseFormula,
@@ -10,10 +9,10 @@ import {
 } from '@gridly/shared/formula';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { DEFAULT_LOCALE } from '@i18n/guestLocale';
 import { addressOf, cellAddress } from '@/sheet/cell/address';
 import { parseTsv, toTsv } from '@/sheet/grid/clipboard';
 import { displayCell } from '@/sheet/cell/displayValue';
+import { localeOf } from '@i18n/index';
 import { fillCells } from '@/sheet/grid/fillCells';
 import { formattedRange, movedFormats, repeatedFormats } from '@/sheet/grid/formatCells';
 import {
@@ -101,11 +100,6 @@ export interface Grid {
   keepRefusedMove: (operationId: string) => void;
   shareSelection: (shared: boolean) => void;
   changeStructure: (change: StructureChange) => void;
-}
-
-export function localeOf(language: string): Locale {
-  const parsed = localeSchema.safeParse(language);
-  return parsed.success ? parsed.data : DEFAULT_LOCALE;
 }
 
 function problemOf(content: string): FormulaProblem | null {

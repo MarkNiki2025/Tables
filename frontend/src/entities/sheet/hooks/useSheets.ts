@@ -1,5 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { createSheet, deleteSheet, fetchSheets, renameSheet } from '@entities/sheet/api';
+import {
+  createSheet,
+  deleteSheet,
+  exportSheet,
+  fetchSheets,
+  importSheet,
+  renameSheet,
+} from '@entities/sheet/api';
 
 const SHEETS_KEY = ['sheets'];
 
@@ -17,6 +24,14 @@ export function useRenameSheet() {
 
 export function useDeleteSheet() {
   return useSheetMutation(deleteSheet);
+}
+
+export function useImportSheet() {
+  return useSheetMutation(importSheet);
+}
+
+export function useExportSheet() {
+  return useMutation({ mutationFn: exportSheet });
 }
 
 function useSheetMutation<Input, Result>(mutationFn: (input: Input) => Promise<Result>) {

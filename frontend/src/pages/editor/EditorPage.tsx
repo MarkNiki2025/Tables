@@ -6,6 +6,8 @@ import { Button } from '@components/Button';
 import { ShareDialog } from '@features/sharing/components/ShareDialog';
 import { useDismissToast, useToast } from '@components/Toast';
 import type { SavedStructureChange, VersionEntry } from '@gridly/shared/contracts';
+import { ExportButton } from '@/features/csv/components/ExportButton';
+import { localeOf } from '@i18n/index';
 import { HistoryPanel } from '@features/history/components/HistoryPanel';
 import { RestoreDialog } from '@features/history/components/RestoreDialog';
 import { axisOf, CHANGED_CELLS_MAX, positionAfter } from '@gridly/shared/document';
@@ -25,7 +27,7 @@ import { VersionPreview } from './components/VersionPreview';
 import { linesLabel } from './components/StructureMenu';
 import { useBrowserOnline } from './hooks/useBrowserOnline';
 import { useDelayedFlag } from './hooks/useDelayedFlag';
-import { localeOf, useGrid, type GridRefusal } from './hooks/useGrid';
+import { useGrid, type GridRefusal } from './hooks/useGrid';
 import type { EditedCell } from '@/sheet/store/editQueue';
 import { useOpenSheet } from './hooks/useOpenSheet';
 import { useUndoKeys } from './hooks/useUndoKeys';
@@ -404,6 +406,7 @@ export function EditorPage() {
               {t('sharing.open')}
             </Button>
           )}
+          {!preview && <ExportButton sheet={sheet} sheetId={header.id} sheetName={header.name} />}
           <Button aria-expanded={historyOpen} onClick={() => setHistoryOpen((open) => !open)}>
             <History aria-hidden="true" className="size-5" />
             {t('history.open')}

@@ -119,6 +119,7 @@ export function createServerCopy(
         columnWidths = withColumnWidth(columnWidths, change.column, change.width);
         break;
       case 'RESTORE':
+      case 'IMPORT':
         break;
       default:
         shiftContents(change, changed);
@@ -132,7 +133,7 @@ export function createServerCopy(
 
   function applyWaiting(changed: Set<string>) {
     for (let next = waiting.get(version + 1); next; next = waiting.get(version + 1)) {
-      if (next.change.type === 'RESTORE') break;
+      if (next.change.type === 'RESTORE' || next.change.type === 'IMPORT') break;
       waiting.delete(next.version);
       apply(next, changed);
     }
