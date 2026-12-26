@@ -273,6 +273,8 @@ it(`brings three clients to the server's sheet (seed ${SEED})`, async () => {
 
   expect(server.rowCount).toBeGreaterThan(1000);
   await settleAll(clients, server);
+  iryna.sheet.formatCells([{ row: 0, column: 0, format: { bold: true, fill: 'TEAL' } }]);
+  await settleAll(clients, server);
 
   const expected = expectedValues(server);
   for (const client of clients) {
