@@ -32,12 +32,15 @@ export const SheetCell = memo(function SheetCell({
   const fillEdges = useSyncExternalStore(selection.subscribe, () =>
     selection.fillEdgesAt(row, column),
   );
-  const isAnyEditing = useSyncExternalStore(editor.subscribe, () => editor.current() !== null);
   const editing = useSyncExternalStore(editor.subscribe, () => editor.isEditing(row, column));
   const cell = useRef<HTMLTableCellElement>(null);
   const active = mark.startsWith('active');
   const [, edges = ''] = mark.split(' ');
-  const isFillCorner = edges.includes('r') && edges.includes('b');
+  const isFillCorner = fillable && edges.includes('r') && edges.includes('b');
+  const showsFillHandle = useSyncExternalStore(
+    editor.subscribe,
+    () => isFillCorner && editor.current() === null,
+  );
   const address = cellAddress(row, column);
   const label = t('editor.cell', { address });
 
@@ -69,7 +72,7 @@ export const SheetCell = memo(function SheetCell({
       )}
       <RemoteCursors presence={sheet.presence} row={row} column={column} />
       <CellSelection mark={mark} cutEdges={cutEdges} fillEdges={fillEdges} />
-      {fillable && isFillCorner && !isAnyEditing && <FillHandle />}
+      {showsFillHandle && <FillHandle />}
     </td>
   );
 });
