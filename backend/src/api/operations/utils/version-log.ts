@@ -17,6 +17,7 @@ const entryRowsSchema = z.array(
     restored: z.int().nullable(),
     undoes: z.int().nullable(),
     column: z.int().nullable(),
+    fileName: z.string().nullable(),
     cellCount: z.int().nullable(),
     firstCell: z.unknown(),
     formatCount: z.int().nullable(),
@@ -38,6 +39,7 @@ export async function readVersionEntries(
         "change"->>'type' AS "type", ("change"->>'at')::int AS "at",
         ("change"->>'count')::int AS "count", ("change"->>'version')::int AS "restored",
         ("change"->>'undoes')::int AS "undoes", ("change"->>'column')::int AS "column",
+        "change"->>'fileName' AS "fileName",
         jsonb_array_length("change"->'cells') AS "cellCount",
         "change"->'cells'->0 AS "firstCell",
         jsonb_array_length("change"->'formats') AS "formatCount",
@@ -58,10 +60,13 @@ export async function readVersionEntries(
 }
 
 function summaryOf(row: EntryRow): unknown {
-  const { type, at, count, restored, column, cellCount, firstCell, formatCount, firstFormat } = row;
+  const { type, at, count, restored, column, fileName } = row;
+  const { cellCount, firstCell, formatCount, firstFormat } = row;
   switch (type) {
     case 'RESTORE':
       return { type, version: restored };
+    case 'IMPORT':
+      return { type, fileName };
     case 'SET_COLUMN_WIDTH':
       return { type, column };
     case 'SET_CONTENT':

@@ -72,7 +72,8 @@ export async function saveUndo(
 }
 
 export function repeatUndo(version: number, saved: LoggedOperation): Outcome {
-  if (saved.change.undoes !== version) throw invalid('operationId');
+  if (saved.change.type === 'IMPORT' || saved.change.undoes !== version)
+    throw invalid('operationId');
   return { result: { version: saved.version, rejected: [] }, accepted: saved };
 }
 

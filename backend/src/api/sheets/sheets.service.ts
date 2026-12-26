@@ -9,8 +9,7 @@ import type { CreateSheetDto } from './dto/create-sheet.dto.js';
 import type { RenameSheetDto } from './dto/rename-sheet.dto.js';
 import type { SheetContentDto } from './dto/sheet-content.dto.js';
 import type { SheetSummaryDto } from './dto/sheet-summary.dto.js';
-
-const SHEET_FIELDS = { id: true, name: true, updatedAt: true } as const;
+import { SHEET_FIELDS, toSummary } from './utils/sheet-summary.js';
 
 @Injectable()
 export class SheetsService {
@@ -92,11 +91,4 @@ function toStoredCells({ position, cells }: { position: number; cells: Prisma.Js
     content,
     format,
   }));
-}
-
-function toSummary(
-  { id, name, updatedAt }: { id: string; name: string; updatedAt: Date },
-  role: SheetRole,
-): SheetSummaryDto {
-  return { id, name, role, updatedAt: updatedAt.toISOString() };
 }

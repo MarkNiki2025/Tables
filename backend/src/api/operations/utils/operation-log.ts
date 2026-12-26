@@ -43,7 +43,10 @@ export interface VersionRange {
 
 export interface LoggedLines {
   version: number;
-  change: Exclude<LoggedOperation['change'], { type: 'SET_CONTENT' | 'SET_COLUMN_WIDTH' }>;
+  change: Exclude<
+    LoggedOperation['change'],
+    { type: 'SET_CONTENT' | 'SET_COLUMN_WIDTH' | 'IMPORT' }
+  >;
 }
 
 export type LoggedWidth = Extract<LoggedOperation['change'], { type: 'SET_COLUMN_WIDTH' }>;
@@ -119,6 +122,7 @@ export async function countMovedLines(
       NOT: [
         { change: ofType('SET_CONTENT') },
         { change: ofType('SET_COLUMN_WIDTH') },
+        { change: ofType('IMPORT') },
         { change: ofType('RESTORE') },
       ],
     },
@@ -155,6 +159,7 @@ export async function readStructureLog(
       NOT: [
         { change: ofType('SET_CONTENT') },
         { change: ofType('SET_COLUMN_WIDTH') },
+        { change: ofType('IMPORT') },
         {
           AND: [{ change: ofType('RESTORE') }, { change: { path: ['movesLines'], equals: false } }],
         },
