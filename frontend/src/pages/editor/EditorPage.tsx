@@ -8,6 +8,7 @@ import type { SavedStructureChange, VersionEntry } from '@gridly/shared/contract
 import { HistoryPanel } from '@features/history/components/HistoryPanel';
 import { RestoreDialog } from '@features/history/components/RestoreDialog';
 import { axisOf, CHANGED_CELLS_MAX, positionAfter } from '@gridly/shared/document';
+import { toLocalContent } from '@gridly/shared/formula';
 import { cellAddress } from '@/sheet/cell/address';
 import type { Conflict, StructureRefused } from '@/sheet/store/openSheet';
 import { FormulaBar } from './components/FormulaBar';
@@ -17,7 +18,7 @@ import { VersionPreview } from './components/VersionPreview';
 import { linesLabel } from './components/StructureMenu';
 import { useBrowserOnline } from './hooks/useBrowserOnline';
 import { useDelayedFlag } from './hooks/useDelayedFlag';
-import { useGrid, type GridRefusal } from './hooks/useGrid';
+import { localeOf, useGrid, type GridRefusal } from './hooks/useGrid';
 import { useOpenSheet } from './hooks/useOpenSheet';
 
 const SAVING_NOTICE_DELAY_MS = 1000;
@@ -26,6 +27,11 @@ const CONFLICTS_NOTICE = 'conflicts';
 
 type RefusedCell = Conflict['cells'][number] & { changedBy: string[] };
 const LIVE_DOWN_NOTICE_DELAY_MS = 3000;
+
+function listed(addresses: string[]): string {
+  const shown = addresses.slice(0, SHOWN_ADDRESSES).join(', ');
+  return addresses.length > SHOWN_ADDRESSES ? `${shown}…` : shown;
+}
 
 export function EditorPage() {
   const { id = '' } = useParams();
@@ -43,8 +49,19 @@ export function EditorPage() {
         text: refusal.text,
       }),
       undefined,
-      backToGrid,
+      { ...backToGrid, keep: refusal.text !== undefined },
     );
+  }
+
+  function lostToRestoreMessage(cells: Conflict['cells']) {
+    const [first] = cells;
+    const addresses = cells.map(({ row, column }) => cellAddress(row, column));
+    return first && cells.length === 1
+      ? t('editor.conflictRestored', {
+          address: addresses[0],
+          text: toLocalContent(first.yourContent, localeOf(i18n.language)),
+        })
+      : t('editor.conflictManyRestored', { count: cells.length, cells: listed(addresses) });
   }
 
   function showMoveConflict({ cells, changedBy, operationId }: Conflict) {
@@ -64,7 +81,13 @@ export function EditorPage() {
 
   function showJoinedConflicts(conflict: Conflict) {
     const refused = refusedCells.current;
-    for (const cell of conflict.cells) {
+    const restoredOver = conflict.cells.filter(({ restored }) => restored);
+    if (restoredOver.length > 0) {
+      showToast(lostToRestoreMessage(restoredOver), undefined, { ...backToGrid, keep: true });
+    }
+    const others = conflict.cells.filter(({ restored }) => !restored);
+    if (others.length === 0) return;
+    for (const cell of others) {
       const key = `${cell.row}:${cell.column}`;
       refused.delete(key);
       refused.set(key, { ...cell, changedBy: conflict.changedBy });
@@ -79,13 +102,7 @@ export function EditorPage() {
     const addresses = cells.map(({ row, column }) => cellAddress(row, column));
     const allDeleted = cells.every(({ deleted }) => deleted);
     const allRestored = cells.every(({ restored }) => restored);
-    const shownAddresses =
-      addresses.slice(0, SHOWN_ADDRESSES).join(', ') +
-      (addresses.length > SHOWN_ADDRESSES ? '…' : '');
-    const restoredMessage =
-      cells.length === 1
-        ? t('editor.conflictRestored', { address: addresses[0] })
-        : t('editor.conflictManyRestored', { count: cells.length, cells: shownAddresses });
+    const shownAddresses = listed(addresses);
     const deletedMessage =
       cells.length === 1
         ? t('editor.conflictDeleted', { address: addresses[0] })
@@ -95,7 +112,7 @@ export function EditorPage() {
         ? t('editor.conflict', { author, address: addresses[0] })
         : t('editor.conflictMany', { author, count: cells.length, cells: shownAddresses });
     const message = allRestored
-      ? restoredMessage
+      ? lostToRestoreMessage(cells)
       : allDeleted
         ? deletedMessage
         : overwrittenMessage;
@@ -239,6 +256,7 @@ export function EditorPage() {
   const [preview, setPreview] = useState<VersionEntry | null>(null);
   const [confirming, setConfirming] = useState(false);
   const closePreview = useCallback(() => setPreview(null), []);
+  const scrollTop = useRef(0);
   const slowSave = useDelayedFlag(view.pending > 0, SAVING_NOTICE_DELAY_MS);
   const liveDown = useDelayedFlag(view.liveDown, LIVE_DOWN_NOTICE_DELAY_MS);
 
@@ -284,9 +302,15 @@ export function EditorPage() {
   return (
     <main className="mb-4 flex max-w-none min-w-0 flex-col gap-2">
       <title>{`${header.name} – Gridly`}</title>
-      <Link to="/" className="self-start">
-        <Button>{t('editor.back')}</Button>
-      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Link to="/">
+          <Button>{t('editor.back')}</Button>
+        </Link>
+        <Button aria-expanded={historyOpen} onClick={() => setHistoryOpen((open) => !open)}>
+          <History aria-hidden="true" className="size-5" />
+          {t('history.open')}
+        </Button>
+      </div>
       <div className="flex flex-wrap items-baseline justify-between gap-3 ">
         <h1 className="wrap-anywhere ">{header.name}</h1>
         <p role="status" className="text-sm text-quiet">
@@ -295,10 +319,6 @@ export function EditorPage() {
         <span className="rounded-full border border-control-line px-2.5 py-0.5 text-sm">
           {t(`roles.${header.role}`)}
         </span>
-        <Button aria-expanded={historyOpen} onClick={() => setHistoryOpen((open) => !open)}>
-          <History aria-hidden="true" className="size-5" />
-          {t('history.open')}
-        </Button>
       </div>
       <PeopleInSheet presence={sheet.presence} />
       {liveDown && <p role="status">{t('editor.liveDown')}</p>}
@@ -324,6 +344,7 @@ export function EditorPage() {
                 rowCount={header.rowCount}
                 label={header.name}
                 offline={offline}
+                scrollTop={scrollTop}
               />
             </>
           )}
@@ -344,7 +365,7 @@ export function EditorPage() {
       {preview && confirming && (
         <RestoreDialog
           version={preview.version}
-          current={sheet.getVersion() + 1}
+          current={sheet.getVersion()}
           onConfirm={restore}
           onClose={() => setConfirming(false)}
         />

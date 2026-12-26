@@ -319,10 +319,11 @@ export function createOpenSheet({
     const skipped = known.structureChanges
       .filter(({ version }) => version > before && version <= sheet.version)
       .sort((first, second) => first.version - second.version);
+    const drawnBefore = edits.drawnKeys();
     for (const saved of skipped) shiftOwnState(saved);
     showReloaded(sheet);
     edits.redraw();
-    publish();
+    showChanges(new Set([...drawnBefore, ...edits.drawnKeys()]));
   }
 
   async function catchUpOnce() {

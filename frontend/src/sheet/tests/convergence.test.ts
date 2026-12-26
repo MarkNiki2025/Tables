@@ -235,9 +235,9 @@ it(`brings three clients to the server's sheet (seed ${SEED})`, async () => {
     await pause(Math.floor(random() * 3));
   }
 
-  await settleAll(clients, server);
-
   disconnect(iryna);
+  await settleAll([olena, taras], server);
+
   for (let edit = 0; edit < EDITS_WHILE_ONE_IS_AWAY; edit++) {
     const editor = edit % 2 === 0 ? olena : taras;
     if (!editor.online) reconnect(editor, server);
@@ -250,6 +250,7 @@ it(`brings three clients to the server's sheet (seed ${SEED})`, async () => {
     timeout: 20_000,
   });
 
+  expect(server.rowCount).toBeGreaterThan(1000);
   await settleAll(clients, server);
 
   const expected = expectedValues(server);
@@ -278,7 +279,6 @@ it(`brings three clients to the server's sheet (seed ${SEED})`, async () => {
       expect(cells.every(({ deleted }) => deleted)).toBe(true);
     }
   }
-  expect(server.rowCount).toBeGreaterThan(1000);
   const structureChanges = server
     .fetchMissed(0)
     .structureChanges.map(({ change }) => change.type)

@@ -70,7 +70,7 @@ export const en: Texts = {
     restoreMany: 'Restore my values',
     conflictDeleted: 'Your change in {{address}} was not saved: its row or column was deleted.',
     conflictRestored:
-      'Your value in {{address}} was not saved: the sheet was restored to an earlier version.',
+      'Your value in {{address}} was not saved: the sheet was restored to an earlier version. Your text: {{text}}',
     conflictManyRestored_one:
       '{{count}} of your changes ({{cells}}) was not saved: the sheet was restored to an earlier version.',
     conflictManyRestored_few:

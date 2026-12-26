@@ -464,6 +464,21 @@ describe('live changes', () => {
     expect(sheet.getCell(204, 0)).toBe('204');
   });
 
+  it('recalculates waiting edits that a reload moved to other rows', async () => {
+    const { server, sheet, live } = await openSheet();
+    sheet.edit(4, 0, '49');
+    sheet.edit(5, 0, '54');
+    await vi.waitFor(() => expect(sheet.getValue(5, 0)).toBe(54));
+    server.changeStructureBy('Taras', { type: 'INSERT_ROWS', at: 0, count: 1 });
+    for (let row = 20; row < 221; row++) server.editBy('Taras', { row, column: 1, content: 'x' });
+
+    live.join(server.version);
+
+    await vi.waitFor(() => expect(sheet.getVersion()).toBe(server.version));
+    expect(sheet.getCell(5, 0)).toBe('49');
+    await vi.waitFor(() => expect(sheet.getValue(5, 0)).toBe(49));
+  });
+
   it('sends edits made offline after the connection is back and catches up', async () => {
     let online = false;
     const { server, sheet, live } = await openSheet({
