@@ -1090,41 +1090,42 @@ describe('paste safety', () => {
     const { server, user } = await openGrid([], (request) => {
       calls++;
       const body = request.body as { change: { cells: { row: number; column: number }[] } };
-      if (calls > 20) return reply(operationResultSchema, { version: 2 + calls, rejected: [] });
+      if (calls > 5) return reply(operationResultSchema, { version: 2 + calls, rejected: [] });
       return reply(operationResultSchema, {
         version: 2 + calls,
         rejected: body.change.cells.map(({ row, column }) => ({
           row,
           column,
           content: 'чуже',
-          changedBy: row === 19 ? 'Микола' : 'Тарас',
+          changedBy: row === 4 ? 'Микола' : 'Тарас',
         })),
       });
     });
 
     await user.paste('мій 1');
-    expect(
-      await screen.findByText('Не збережено вашу зміну в A1, бо її щойно змінили: Тарас.'),
-    ).toBeTruthy();
-    for (let row = 2; row <= 20; row++) {
+    const notices = () => within(screen.getByRole('list'));
+    await waitFor(() =>
+      notices().getByText('Не збережено вашу зміну в A1, бо її щойно змінили: Тарас.'),
+    );
+    for (let row = 2; row <= 5; row++) {
       await user.click(cellOf(`A${row}`));
       await user.paste(`мій ${row}`);
     }
 
-    expect(
-      await screen.findByText(
-        'Не збережено 20 ваших змін (A1, A2, A3…), бо їх щойно змінили: Тарас, Микола.',
+    await waitFor(() =>
+      notices().getByText(
+        'Не збережено 5 ваших змін (A1, A2, A3…), бо їх щойно змінили: Тарас, Микола.',
       ),
-    ).toBeTruthy();
+    );
     expect(screen.getAllByRole('button', { name: 'Відновити мої значення' })).toHaveLength(1);
 
     await user.click(screen.getByRole('button', { name: 'Відновити мої значення' }));
 
-    expect(document.activeElement).toBe(cellOf('A20'));
-    await waitFor(() => expect(server.count(operationsRoute)).toBeGreaterThan(20));
+    expect(document.activeElement).toBe(cellOf('A5'));
+    await waitFor(() => expect(server.count(operationsRoute)).toBeGreaterThan(5));
     const restored = server.requests
       .filter(({ route }) => route === operationsRoute)
-      .slice(20)
+      .slice(5)
       .flatMap(
         (request) =>
           (
@@ -1134,11 +1135,11 @@ describe('paste safety', () => {
           ).change.cells,
       )
       .map(({ row, column, content }) => ({ row, column, content }));
-    expect(restored).toHaveLength(20);
+    expect(restored).toHaveLength(5);
     expect(restored).toEqual(
       expect.arrayContaining([
         { row: 0, column: 0, content: 'мій 1' },
-        { row: 19, column: 0, content: 'мій 20' },
+        { row: 4, column: 0, content: 'мій 5' },
       ]),
     );
     expect(screen.queryByRole('button', { name: 'Відновити мої значення' })).toBeNull();

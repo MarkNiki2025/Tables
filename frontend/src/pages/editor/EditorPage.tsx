@@ -11,6 +11,7 @@ import { FormulaBar } from './components/FormulaBar';
 import { PeopleInSheet } from './components/PeopleInSheet';
 import { SheetGrid } from './components/SheetGrid';
 import { linesLabel } from './components/StructureMenu';
+import { useBrowserOnline } from './hooks/useBrowserOnline';
 import { useDelayedFlag } from './hooks/useDelayedFlag';
 import { useGrid, type GridRefusal } from './hooks/useGrid';
 import { useOpenSheet } from './hooks/useOpenSheet';
@@ -209,6 +210,7 @@ export function EditorPage() {
   const grid = useGrid(sheet, header !== null && header.role !== 'VIEWER', showRefusal);
   useEffect(() => sheet.subscribe(forgetChangedRefusedCells));
   useEffect(() => sheet.onStructureChange(({ change }) => followRefusedCells(change)));
+  const browserOnline = useBrowserOnline();
   const slowSave = useDelayedFlag(view.pending > 0, SAVING_NOTICE_DELAY_MS);
   const liveDown = useDelayedFlag(view.liveDown, LIVE_DOWN_NOTICE_DELAY_MS);
 
@@ -265,7 +267,7 @@ export function EditorPage() {
         grid={grid}
         rowCount={header.rowCount}
         label={header.name}
-        offline={view.offline}
+        offline={view.offline || view.liveDown || !browserOnline}
       />
     </main>
   );
