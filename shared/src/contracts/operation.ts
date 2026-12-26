@@ -1,6 +1,12 @@
 import { z } from 'zod';
-import { CHANGED_CELLS_MAX, MAX_ROW_COUNT, MISSED_OPERATIONS_MAX } from '../document/limits.js';
+import {
+  CHANGED_CELLS_MAX,
+  COLUMN_COUNT,
+  MAX_ROW_COUNT,
+  MISSED_OPERATIONS_MAX,
+} from '../document/limits.js';
 import { cellContentSchema } from './cell.js';
+import { columnWidthSchema, columnWidthsSchema, formattedCellSchema } from './format.js';
 import { sheetRoleSchema } from './sheet.js';
 import {
   loggedStructureChangeSchema,
@@ -14,8 +20,21 @@ const savedVersionSchema = z.int().positive();
 const rowCountSchema = z.int().positive().max(MAX_ROW_COUNT);
 
 const requestedCellSchema = cellContentSchema.extend({ baseVersion: versionSchema.optional() });
+const requestedFormatSchema = formattedCellSchema.extend({
+  baseVersion: versionSchema.optional(),
+});
 
-export const sheetChangeSchema = changeOf(cellContentSchema).extend({
+export const sheetChangeSchema = changeOf(cellContentSchema, formattedCellSchema).safeExtend({
+  undoes: savedVersionSchema.optional(),
+});
+
+export const columnWidthChangeSchema = z.strictObject({
+  type: z.literal('SET_COLUMN_WIDTH'),
+  column: z.int().nonnegative().lt(COLUMN_COUNT),
+  width: columnWidthSchema.nullable(),
+});
+
+export const loggedColumnWidthSchema = columnWidthChangeSchema.extend({
   undoes: savedVersionSchema.optional(),
 });
 
@@ -33,7 +52,13 @@ export const operationRequestSchema = z.strictObject({
   baseVersion: versionSchema,
   addressedAt: versionSchema,
   allOrNothing: z.boolean().optional(),
-  change: changeOf(requestedCellSchema),
+  change: changeOf(requestedCellSchema, requestedFormatSchema),
+});
+
+export const columnWidthRequestSchema = z.strictObject({
+  operationId: z.uuid(),
+  addressedAt: versionSchema,
+  change: columnWidthChangeSchema,
 });
 
 export const undoRequestSchema = z.strictObject({
@@ -50,6 +75,7 @@ export const restoreRequestSchema = z.strictObject({
 export const sheetRequestSchema = z.union([
   operationRequestSchema,
   structureRequestSchema,
+  columnWidthRequestSchema,
   undoRequestSchema,
   restoreRequestSchema,
 ]);
@@ -62,6 +88,14 @@ export const operationResultSchema = z.strictObject({
       reason: z.enum(['DELETED', 'RESTORED']).optional(),
     }),
   ),
+  rejectedFormats: z
+    .array(
+      formattedCellSchema.extend({
+        changedBy: z.string(),
+        reason: z.enum(['DELETED', 'RESTORED']).optional(),
+      }),
+    )
+    .optional(),
   refusal: structureRefusalSchema.optional(),
 });
 
@@ -72,7 +106,12 @@ export const acceptedOperationSchema = z.strictObject({
 });
 
 export const loggedOperationSchema = acceptedOperationSchema.extend({
-  change: z.union([sheetChangeSchema, loggedStructureChangeSchema, restoredSheetSchema]),
+  change: z.union([
+    sheetChangeSchema,
+    loggedStructureChangeSchema,
+    loggedColumnWidthSchema,
+    restoredSheetSchema,
+  ]),
 });
 
 export const missedOperationsQuerySchema = z.strictObject({
@@ -98,11 +137,15 @@ export const sheetContentSchema = z.strictObject({
   version: versionSchema,
   rowCount: rowCountSchema,
   cells: z.array(cellContentSchema),
+  formats: z.array(formattedCellSchema).default([]),
+  columnWidths: columnWidthsSchema.default({}),
 });
 
 export type SheetChange = z.infer<typeof sheetChangeSchema>;
 export type RequestedChange = OperationRequest['change'];
 export type OperationRequest = z.infer<typeof operationRequestSchema>;
+export type ColumnWidthChange = z.infer<typeof columnWidthChangeSchema>;
+export type ColumnWidthRequest = z.infer<typeof columnWidthRequestSchema>;
 export type UndoRequest = z.infer<typeof undoRequestSchema>;
 export type RestoreRequest = z.infer<typeof restoreRequestSchema>;
 export type RestoredSheet = z.infer<typeof restoredSheetSchema>;
@@ -115,11 +158,17 @@ export type MissedOperations = z.infer<typeof missedOperationsSchema>;
 export type MissedLog = z.infer<typeof missedLogSchema>;
 export type SheetContent = z.infer<typeof sheetContentSchema>;
 
-function changeOf<Cell extends typeof cellContentSchema | typeof requestedCellSchema>(cell: Cell) {
-  return z.strictObject({
-    type: z.literal('SET_CONTENT'),
-    cells: z.array(cell).min(1).max(CHANGED_CELLS_MAX).refine(hasUniqueAddresses),
-  });
+function changeOf<
+  Cell extends typeof cellContentSchema | typeof requestedCellSchema,
+  Format extends typeof formattedCellSchema | typeof requestedFormatSchema,
+>(cell: Cell, format: Format) {
+  return z
+    .strictObject({
+      type: z.literal('SET_CONTENT'),
+      cells: z.array(cell).max(CHANGED_CELLS_MAX).refine(hasUniqueAddresses),
+      formats: z.array(format).min(1).max(CHANGED_CELLS_MAX).refine(hasUniqueAddresses).optional(),
+    })
+    .refine(({ cells, formats }) => cells.length > 0 || formats !== undefined);
 }
 
 function hasUniqueAddresses(cells: { row: number; column: number }[]): boolean {

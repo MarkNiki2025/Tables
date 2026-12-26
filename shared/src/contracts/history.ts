@@ -8,11 +8,12 @@ const savedVersionSchema = z.int().positive();
 
 export const versionSummarySchema = z.union([
   z.strictObject({
-    type: z.literal('SET_CONTENT'),
+    type: z.enum(['SET_CONTENT', 'SET_FORMAT']),
     cellCount: z.int().positive(),
     first: cellPositionSchema,
   }),
   movedLinesSchema,
+  z.strictObject({ type: z.literal('SET_COLUMN_WIDTH'), column: cellPositionSchema.shape.column }),
   z.strictObject({ type: z.literal('RESTORE'), version: savedVersionSchema }),
 ]);
 

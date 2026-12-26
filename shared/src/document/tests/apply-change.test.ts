@@ -7,6 +7,8 @@ const set = (...cells: RequestedChange['cells']) => ({
   cells,
 });
 
+const noFormats = { acceptedFormats: [], previousFormats: [], rejectedFormats: [] };
+
 const rows: SheetRows = new Map([
   [
     0,
@@ -26,6 +28,7 @@ describe('applyChange', () => {
       accepted: [cell],
       previous: [{ row: 4, column: 2, content: '' }],
       rejected: [],
+      ...noFormats,
     });
   });
 
@@ -116,6 +119,7 @@ describe('applyChange', () => {
     const conditions = { version: 7, allOrNothing: true };
 
     expect(applyChange(rows, set(fresh, stale), { ...conditions, baseVersion: 5 })).toEqual({
+      ...noFormats,
       changedRows: new Map(),
       accepted: [],
       previous: [],
@@ -124,5 +128,31 @@ describe('applyChange', () => {
     expect(
       applyChange(rows, set(fresh, stale), { ...conditions, baseVersion: 6 }).accepted,
     ).toEqual([fresh, stale]);
+  });
+
+  it('checks content and format for conflicts separately and keeps the untouched half', () => {
+    const position = { row: 0, column: 1 };
+    const change: RequestedChange = {
+      type: 'SET_CONTENT',
+      cells: [{ ...position, content: '900' }],
+      formats: [{ ...position, format: { bold: true } }],
+    };
+
+    const applied = applyChange(rows, change, { baseVersion: 5, version: 7 });
+
+    expect(applied.rejected).toEqual([{ ...position, content: '500', contentVersion: 6 }]);
+    expect(applied.acceptedFormats).toEqual([{ ...position, format: { bold: true } }]);
+    expect(applied.changedRows.get(0)?.['1']).toEqual({
+      content: '500',
+      contentVersion: 6,
+      format: { bold: true },
+      formatVersion: 7,
+    });
+
+    const edited = applyChange(applied.changedRows, set({ ...position, content: '900' }), {
+      baseVersion: 6,
+      version: 8,
+    });
+    expect(edited.changedRows.get(0)?.['1']?.format).toEqual({ bold: true });
   });
 });

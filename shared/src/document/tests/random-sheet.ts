@@ -1,4 +1,5 @@
 import type { CellContent } from '../../contracts/cell.js';
+import type { CellFormat, ColumnWidths, FormattedCell, SheetLook } from '../../contracts/format.js';
 import type { StructureChange } from '../../contracts/structure.js';
 import { followStructureChange } from '../../formula/move-references.js';
 import { cellAt, cellKey, withLinesMoved, type SheetState } from '../sheet-state.js';
@@ -34,7 +35,37 @@ export function saveStructure(state: SheetState, change: StructureChange) {
     const isRestorable = followStructureChange(followed, reverseOf(change)) === content;
     if (!position || !isRestorable) previous.push({ ...cellAt(key), content });
   }
-  return { state: finish(withLinesMoved(state, change)), previous };
+  return {
+    state: finish(withLinesMoved(state, change)),
+    previous,
+    previousLook: { formats: lostFormats(state, change), columnWidths: state.columnWidths },
+  };
+}
+
+function lostFormats(state: SheetState, change: StructureChange): FormattedCell[] {
+  return [...state.formats]
+    .map(([key, format]) => ({ ...cellAt(key), format }))
+    .filter((formatted) => !positionAfter(change, formatted));
+}
+
+export function saveLook(
+  state: SheetState,
+  formatted: FormattedCell[],
+  columnWidths: ColumnWidths,
+): { state: SheetState; previousLook: SheetLook } {
+  const formats = new Map<number, CellFormat>(state.formats);
+  const previous = formatted.map((cell) => ({
+    ...cell,
+    format: state.formats.get(cellKey(cell)) ?? null,
+  }));
+  for (const cell of formatted) {
+    if (cell.format) formats.set(cellKey(cell), cell.format);
+    else formats.delete(cellKey(cell));
+  }
+  return {
+    state: { ...state, formats, columnWidths },
+    previousLook: { formats: previous, columnWidths: state.columnWidths },
+  };
 }
 
 export function saveContents(state: SheetState, contents: CellContent[]) {

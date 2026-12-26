@@ -1,7 +1,8 @@
 import type { CellContent } from '../contracts/cell.js';
+import type { ColumnWidths, FormattedCell, SheetLook } from '../contracts/format.js';
 import type { SavedStructureChange, StructureChange } from '../contracts/structure.js';
 import { followStructureChange } from '../formula/move-references.js';
-import { carryCell, carryStructureChange } from './carry-change.js';
+import { carryCell, carryPosition, carryStructureChange } from './carry-change.js';
 import { axisOf, isInsert, lineCountOf, positionAfter, reverseOf } from './structure-change.js';
 
 export interface ReturnedFormula {
@@ -13,17 +14,26 @@ export interface ReturnedLines {
   insert: StructureChange;
   cells: CellContent[];
   formulas: ReturnedFormula[];
+  formats: FormattedCell[];
+  columnWidths: ColumnWidths;
 }
 
 export function returnLines(
   deletion: StructureChange,
   previous: CellContent[],
   later: SavedStructureChange[],
+  previousLook?: SheetLook,
 ): ReturnedLines | null {
   const around = carryAroundLines(reverseOf(deletion), later);
   if (!around) return null;
 
-  const result: ReturnedLines = { insert: around.insert, cells: [], formulas: [] };
+  const result: ReturnedLines = {
+    insert: around.insert,
+    cells: [],
+    formulas: [],
+    formats: returnedFormats(previousLook?.formats ?? [], around.later),
+    columnWidths: returnedWidths(deletion, previousLook?.columnWidths ?? {}, around.later),
+  };
   for (const cell of previous) {
     const carried = carryCell(cell, around.later);
     if (!('cell' in carried)) continue;
@@ -37,6 +47,33 @@ export function returnLines(
     if ('cell' in shown) result.formulas.push({ shown: shown.cell, returned: carried.cell });
   }
   return result;
+}
+
+function returnedFormats(formats: FormattedCell[], later: SavedStructureChange[]): FormattedCell[] {
+  return formats.flatMap((formatted) => {
+    const carried = carryPosition(formatted, later);
+    return 'cell' in carried ? [carried.cell] : [];
+  });
+}
+
+function returnedWidths(
+  deletion: StructureChange,
+  widths: ColumnWidths,
+  later: SavedStructureChange[],
+): ColumnWidths {
+  if (deletion.type !== 'DELETE_COLUMNS') return {};
+  const returned: ColumnWidths = {};
+  for (const [column, width] of Object.entries(widths)) {
+    const position = { row: 0, column: Number(column) };
+    if (positionAfter(deletion, position)) continue;
+    const carried = carryPosition(position, later.filter(movesColumns));
+    if ('cell' in carried) returned[carried.cell.column] = width;
+  }
+  return returned;
+}
+
+function movesColumns({ change }: SavedStructureChange): boolean {
+  return change.type !== 'RESTORE' && axisOf(change) === 'column';
 }
 
 function carryAroundLines(insert: StructureChange, later: SavedStructureChange[]) {

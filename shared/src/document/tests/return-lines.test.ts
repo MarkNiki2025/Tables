@@ -1,13 +1,25 @@
 import { expect, it } from 'vitest';
+import type { CellPosition } from '../../contracts/cell.js';
+import {
+  FILL_COLORS,
+  NUMBER_FORMATS,
+  type CellFormat,
+  type ColumnWidths,
+  type SheetLook,
+} from '../../contracts/format.js';
 import type { SavedStructureChange, StructureChange } from '../../contracts/structure.js';
 import { returnLines } from '../return-lines.js';
-import { cellKey, withLinesMoved, type SheetState } from '../sheet-state.js';
+import { cellAt, cellKey, withLinesMoved, type SheetState } from '../sheet-state.js';
 import { axisOf } from '../structure-change.js';
 import { finish, randomFrom, randomStructureChange, saveStructure } from './random-sheet.js';
 
 const RUNS = 400;
 const LINES = 9;
 const LABEL_COLUMNS = 8;
+
+const WIDTHS: ColumnWidths = Object.fromEntries(
+  Array.from({ length: 26 }, (_, column) => [column, 50 + column]),
+);
 
 function sheetOfLabelsAndReferences(): SheetState {
   const cells = new Map<number, string>();
@@ -27,7 +39,22 @@ function sheetOfLabelsAndReferences(): SheetState {
       );
     }
   }
-  return { rowCount: 1000, cells };
+  const formats = new Map([...cells.keys()].map((key) => [key, formatFrom(cellAt(key))]));
+  return { rowCount: 1000, cells, formats, columnWidths: WIDTHS };
+}
+
+function formatFrom({ row, column }: CellPosition): CellFormat {
+  return { fill: FILL_COLORS[row % 8]!, number: NUMBER_FORMATS[column % 3]!, bold: true };
+}
+
+function expectLabelsToKeepTheirLook({ cells, formats, columnWidths }: SheetState) {
+  for (const [key, content] of cells) {
+    const label = /^label (\d+):(\d+)$/.exec(content);
+    if (!label) continue;
+    const origin = { row: Number(label[1]), column: Number(label[2]) };
+    expect(formats.get(key)).toEqual(formatFrom(origin));
+    expect(columnWidths[cellAt(key).column]).toBe(WIDTHS[origin.column]);
+  }
 }
 
 function meaningOf(state: SheetState): Map<string, string> {
@@ -52,17 +79,20 @@ function undoDeletion(
   deletion: StructureChange,
   previous: Parameters<typeof returnLines>[1],
   later: SavedStructureChange[],
+  previousLook: SheetLook,
 ): SheetState {
-  const lines = returnLines(deletion, previous, later);
+  const lines = returnLines(deletion, previous, later, previousLook);
   if (!lines) throw new Error('The lines cannot return');
   for (const { shown } of lines.formulas) {
     expect(state.cells.get(cellKey(shown))).toBe(shown.content);
   }
-  const { rowCount, cells } = finish(withLinesMoved(state, lines.insert));
+  const moved = finish(withLinesMoved(state, lines.insert));
+  const { cells, formats } = moved;
   for (const cell of [...lines.cells, ...lines.formulas.map(({ returned }) => returned)]) {
     cells.set(cellKey(cell), cell.content);
   }
-  return { rowCount, cells };
+  for (const cell of lines.formats) if (cell.format) formats.set(cellKey(cell), cell.format);
+  return { ...moved, columnWidths: { ...moved.columnWidths, ...lines.columnWidths } };
 }
 
 it('returns deleted lines after later changes, with every formula pointing at the same cell', () => {
@@ -83,7 +113,8 @@ it('returns deleted lines after later changes, with every formula pointing at th
       later.push({ version: later.length + 2, change });
     }
 
-    const undone = undoDeletion(state, deletion, deleted.previous, later);
+    const undone = undoDeletion(state, deletion, deleted.previous, later, deleted.previousLook);
+    expectLabelsToKeepTheirLook(undone);
 
     const labels = new Set([...undone.cells.values()].filter((each) => each.startsWith('label')));
     const expected = meaningOf(original);

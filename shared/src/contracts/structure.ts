@@ -6,12 +6,15 @@ import {
   MAX_ROW_COUNT,
 } from '../document/limits.js';
 import { cellContentSchema } from './cell.js';
+import { columnWidthsSchema, formattedCellSchema } from './format.js';
 
 const versionSchema = z.int().nonnegative();
 
 const undoneSchema = z.object({ undoes: z.int().positive().optional() });
 const returnedSchema = undoneSchema.extend({
   cells: z.array(cellContentSchema).max(CHANGED_CELLS_MAX).optional(),
+  formats: z.array(formattedCellSchema).max(CHANGED_CELLS_MAX).optional(),
+  columnWidths: columnWidthsSchema.optional(),
 });
 
 const anyRowsInsertedSchema = linesSchema('INSERT_ROWS', MAX_ROW_COUNT, MAX_ROW_COUNT);

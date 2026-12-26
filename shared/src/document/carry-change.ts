@@ -2,9 +2,12 @@ import type { SavedStructureChange, StructureChange } from '../contracts/structu
 import { followStructureChange } from '../formula/move-references.js';
 import { axisOf, isInsert, lineCountOf, linesAfter, positionAfter } from './structure-change.js';
 
-interface CellToCarry {
+interface Position {
   row: number;
   column: number;
+}
+
+interface CellToCarry extends Position {
   content: string;
 }
 
@@ -17,12 +20,30 @@ export function carryCell<Cell extends CellToCarry>(
   cell: Cell,
   later: Iterable<SavedStructureChange>,
 ): CarriedCell<Cell> {
+  return carry(cell, later, (moved, change) => ({
+    ...moved,
+    content: followStructureChange(moved.content, change),
+  }));
+}
+
+export function carryPosition<Cell extends Position>(
+  cell: Cell,
+  later: Iterable<SavedStructureChange>,
+): CarriedCell<Cell> {
+  return carry(cell, later, (moved) => moved);
+}
+
+function carry<Cell extends Position>(
+  cell: Cell,
+  later: Iterable<SavedStructureChange>,
+  follow: (moved: Cell, change: StructureChange) => Cell,
+): CarriedCell<Cell> {
   let carried = cell;
   for (const { version, change } of later) {
     if (change.type === 'RESTORE') return { deletedAt: version, reason: 'RESTORED' };
     const moved = positionAfter(change, carried);
     if (!moved) return { deletedAt: version, reason: 'DELETED' };
-    carried = { ...moved, content: followStructureChange(moved.content, change) };
+    carried = follow(moved, change);
   }
   return { cell: carried };
 }
