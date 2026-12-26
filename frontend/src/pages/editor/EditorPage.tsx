@@ -11,7 +11,13 @@ import { RestoreDialog } from '@features/history/components/RestoreDialog';
 import { axisOf, CHANGED_CELLS_MAX, positionAfter } from '@gridly/shared/document';
 import { toLocalContent } from '@gridly/shared/formula';
 import { cellAddress } from '@/sheet/cell/address';
-import type { Conflict, StructureRefused, UndoOutcome } from '@/sheet/store/openSheet';
+import type {
+  Conflict,
+  FormatsRefused,
+  StructureRefused,
+  UndoOutcome,
+} from '@/sheet/store/openSheet';
+import { FormatToolbar } from './components/FormatToolbar';
 import { FormulaBar } from './components/FormulaBar';
 import { PeopleInSheet } from './components/PeopleInSheet';
 import { SheetGrid } from './components/SheetGrid';
@@ -239,6 +245,15 @@ export function EditorPage() {
     );
   }
 
+  function showFormatsRefused({ count, changedBy }: FormatsRefused) {
+    const author = changedBy.join(', ');
+    showToast(
+      author ? t('editor.formatConflict', { count, author }) : t('editor.formatDeleted', { count }),
+      undefined,
+      backToGrid,
+    );
+  }
+
   function showUndoIncomplete({ direction, skipped, refusal }: UndoOutcome) {
     const isUndo = direction === 'undo';
     const notice = (message: string) => showToast(message, undefined, backToGrid);
@@ -288,6 +303,7 @@ export function EditorPage() {
     showStructureRefusal,
     showUndoIncomplete,
     showForbiddenEdits,
+    showFormatsRefused,
   );
   const view = useSyncExternalStore(sheet.subscribe, sheet.getView);
   const { header } = view;
@@ -360,7 +376,7 @@ export function EditorPage() {
         <Link to="/">
           <Button>{t('editor.back')}</Button>
         </Link>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           {canRestore && (
             <>
               <Button
@@ -379,6 +395,7 @@ export function EditorPage() {
               >
                 <Redo2 aria-hidden="true" className="size-5" />
               </Button>
+              {!preview && <FormatToolbar grid={grid} />}
             </>
           )}
           {header.role === 'OWNER' && (

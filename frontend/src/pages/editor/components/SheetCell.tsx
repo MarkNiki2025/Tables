@@ -60,7 +60,7 @@ export const SheetCell = memo(function SheetCell({
       aria-labelledby={`cell-${address} cell-content-${address}`}
       tabIndex={active ? 0 : -1}
       data-changed={highlighted || undefined}
-      className="relative h-9 min-w-28 max-w-60 border-r border-b border-line p-0 outline-none data-changed:bg-accent/20"
+      className="relative h-9 border-r border-b border-line p-0 outline-none data-changed:bg-accent/20"
     >
       <span id={`cell-${address}`} className="sr-only">
         {`${label}:`}

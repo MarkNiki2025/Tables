@@ -15,6 +15,7 @@ import {
   createOpenSheet,
   INTERNAL_ERROR_RETRIES,
   type Conflict,
+  type FormatsRefused,
   type StructureRefused,
   type UndoOutcome,
 } from '@/sheet/store/openSheet';
@@ -27,6 +28,7 @@ interface OpenOptions {
   send?: (server: TestSheetServer) => Send;
   fetchMissed?: (server: TestSheetServer) => (after: number) => Promise<MissedOperations>;
   role?: SheetContent['role'];
+  onFormatsRefused?: (refused: FormatsRefused) => void;
 }
 
 function holdable() {
@@ -51,6 +53,7 @@ async function openSheet({
   send,
   fetchMissed,
   role,
+  onFormatsRefused,
 }: OpenOptions = {}) {
   const live = createFakeLive();
   const answers = holdable();
@@ -72,6 +75,7 @@ async function openSheet({
     onConflict: (conflict) => conflicts.push(conflict),
     onStructureRefused: (refused) => structureRefusals.push(refused),
     onUndoIncomplete: (outcome) => incompleteUndos.push(outcome),
+    ...(onFormatsRefused && { onFormatsRefused }),
     calculation,
     retryDelayMs: 0,
   });
@@ -1349,4 +1353,52 @@ describe('undo', () => {
     sheet.redo();
     await vi.waitFor(() => expect(sheet.getCell(1, 0)).toBe('also mine'));
   });
+});
+
+it('rolls a rejected format back and reports who changed the cell', async () => {
+  const refused: FormatsRefused[] = [];
+  const { server, sheet, answers, conflicts } = await openSheet({
+    onFormatsRefused: (outcome) => refused.push(outcome),
+  });
+  answers.hold();
+
+  sheet.formatCells([{ row: 0, column: 0, format: { bold: true } }]);
+  expect(sheet.getFormat(0, 0)).toEqual({ bold: true });
+  server.apply(
+    {
+      operationId: crypto.randomUUID(),
+      baseVersion: 0,
+      addressedAt: 0,
+      change: {
+        type: 'SET_CONTENT',
+        cells: [],
+        formats: [{ row: 0, column: 0, format: { italic: true } }],
+      },
+    },
+    'Taras',
+  );
+  answers.release();
+
+  await vi.waitFor(() => expect(sheet.getFormat(0, 0)).toEqual({ italic: true }));
+  expect(refused).toEqual([{ count: 1, changedBy: ['Taras'] }]);
+  expect(conflicts).toEqual([]);
+  expect(sheet.getView().canUndo).toBe(false);
+});
+
+it('saves values and formats as one version that one undo removes', async () => {
+  const { server, sheet, answers } = await openSheet();
+  answers.release();
+
+  sheet.editCells([{ row: 1, column: 0, content: '5' }], false, undefined, [
+    { row: 1, column: 0, format: { number: 'CURRENCY' } },
+  ]);
+  await vi.waitFor(() => expect(sheet.getView().pending).toBe(0));
+  expect(server.version).toBe(1);
+  expect(server.formats()).toHaveLength(1);
+
+  sheet.undo();
+
+  await vi.waitFor(() => expect(server.version).toBe(2));
+  await vi.waitFor(() => expect(sheet.getFormat(1, 0)).toBeNull());
+  expect(sheet.getCell(1, 0)).toBe('');
 });

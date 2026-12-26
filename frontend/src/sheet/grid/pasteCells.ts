@@ -30,10 +30,13 @@ export function copiedRange(range: CellRange, filled: Iterable<CellPosition>): C
   return { ...range, bottom, right };
 }
 
-export function readBlock(range: CellRange, read: ContentAt): string[][] {
-  const rows: string[][] = [];
+export function readBlock<Value>(
+  range: CellRange,
+  read: (row: number, column: number) => Value,
+): Value[][] {
+  const rows: Value[][] = [];
   for (let row = range.top; row <= range.bottom; row++) {
-    const cells: string[] = [];
+    const cells: Value[] = [];
     for (let column = range.left; column <= range.right; column++) cells.push(read(row, column));
     rows.push(cells);
   }
