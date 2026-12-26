@@ -40,6 +40,10 @@ services:
       PORT: 3000
       TRUSTED_PROXY_HOPS: 1
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set it in .env}
+      APP_URL: http://localhost:8081
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:-}
     depends_on:
       migrate:
         condition: service_completed_successfully

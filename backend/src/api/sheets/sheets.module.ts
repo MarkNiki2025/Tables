@@ -8,5 +8,6 @@ import { SheetsService } from './sheets.service.js';
   imports: [AccessModule, RealtimeModule],
   controllers: [SheetsController],
   providers: [SheetsService],
+  exports: [SheetsService],
 })
 export class SheetsModule {}

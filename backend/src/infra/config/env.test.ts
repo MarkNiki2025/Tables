@@ -14,7 +14,13 @@ describe('parseEnv', () => {
       PORT: 3000,
       TRUSTED_PROXY_HOPS: 0,
       NODE_ENV: 'development',
+      APP_URL: 'http://localhost:5173',
     });
+  });
+
+  it('treats empty mail settings and an empty address as not set', () => {
+    const empty = { APP_URL: '', SMTP_USER: '', SMTP_PASS: '', MAIL_FROM: '' };
+    expect(parseEnv({ ...valid, ...empty })).toEqual(parseEnv(valid));
   });
 
   it('names every invalid variable without printing its value', () => {
