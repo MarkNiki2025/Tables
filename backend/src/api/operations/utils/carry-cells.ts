@@ -9,7 +9,7 @@ export interface CarriedCell {
 }
 
 export interface LostCell extends CarriedCell {
-  reason: 'DELETED' | 'TOO_LONG';
+  reason: 'DELETED' | 'RESTORED' | 'TOO_LONG';
   lostAt: number;
 }
 
@@ -25,7 +25,7 @@ export function carryCells(cells: CarriedCell[], later: SavedStructureChange[]):
   for (const { sent, cell } of cells) {
     const carried = carryCell(cell, later);
     if ('deletedAt' in carried) {
-      result.lost.push({ sent, cell, reason: 'DELETED', lostAt: carried.deletedAt });
+      result.lost.push({ sent, cell, reason: carried.reason, lostAt: carried.deletedAt });
     } else if (isTooLong(carried.cell)) {
       const lostAt = versionThatMadeTooLong(cell, later);
       result.lost.push({ sent, cell: carried.cell, reason: 'TOO_LONG', lostAt });

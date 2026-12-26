@@ -1,17 +1,10 @@
 import type { CellContent, StructureChange, StructureRefusal } from '@gridly/shared/contracts';
-import { CONTENT_MAX_LENGTH, positionAfter } from '@gridly/shared/document';
+import { CONTENT_MAX_LENGTH, positionAfter, reverseOf } from '@gridly/shared/document';
 import { followStructureChange } from '@gridly/shared/formula';
 import type { Prisma } from '#generated/prisma/client.js';
 import { readFormulaRows, updateRows, type StoredRow } from './sheet-rows.js';
 
 const FORMULA_ROWS_PER_BATCH = 500;
-
-const REVERSE_TYPE = {
-  INSERT_ROWS: 'DELETE_ROWS',
-  DELETE_ROWS: 'INSERT_ROWS',
-  INSERT_COLUMNS: 'DELETE_COLUMNS',
-  DELETE_COLUMNS: 'INSERT_COLUMNS',
-} as const;
 
 export class StructureRefusedError extends Error {
   constructor(readonly refusal: StructureRefusal) {
@@ -41,7 +34,7 @@ function followInRow(
   change: StructureChange,
   notRestorable: CellContent[],
 ): boolean {
-  const reverse = { ...change, type: REVERSE_TYPE[change.type] };
+  const reverse = reverseOf(change);
   let isChanged = false;
   for (const [key, cell] of Object.entries(cells)) {
     const { content } = cell;
