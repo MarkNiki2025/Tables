@@ -52,6 +52,7 @@ shared/src/
   document/     sheet model, operations, index shifting
   formula/      tokens, references, locales, limits
   calc/         our formula engine
+  csv/          CSV reader and writer
   contracts/    Zod schemas for requests, events and errors
 backend/
   prisma/       schema, migrations, seed
@@ -120,6 +121,7 @@ Create a folder when there is code for it. Do not add empty placeholders.
 - Functions: `SUM`, `AVG`, `MIN`, `MAX`, `COUNT`, `IF`, `ROUND`, `CONCAT`.
 - Errors are values and propagate: `#DIV/0!`, `#REF!`, `#NAME?`, `#VALUE!`, `#CYCLE!`.
 - Disputed cases follow Google Sheets: `=-2^2` is 4.
+- Content that starts with `'` is text without that first apostrophe: `'=1+1` shows `=1+1`.
 - Check limits **before** computing: 2,000 characters, 64 nesting levels, ranges inside the sheet, 5 seconds of computation.
 - Sheet size: 1,000 rows initially, up to 100,000 after adding more, 26 columns, up to 260,000 filled cells.
 

@@ -5,7 +5,7 @@ import type { StructureChange } from '../contracts/structure.js';
 import { followStructureChange } from '../formula/move-references.js';
 import { widthsAfter } from './column-widths.js';
 import { COLUMN_COUNT } from './limits.js';
-import { rowCountAfter } from './row-count.js';
+import { ROW_GROWTH_STEP, rowCountAfter } from './row-count.js';
 import { positionAfter, reverseOf } from './structure-change.js';
 
 const CELLS_PER_PAUSE = 5_000;
@@ -63,6 +63,8 @@ function* withLinesBefore(
       return state;
     case 'RESTORE':
       return { ...state, rowCount: change.previousRowCount };
+    case 'IMPORT':
+      return { rowCount: ROW_GROWTH_STEP, cells: new Map(), formats: new Map(), columnWidths: {} };
     default:
       return yield* withLinesMoved(state, reverseOf(change));
   }

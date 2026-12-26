@@ -4,7 +4,7 @@ export const SHEET_NAME_MAX_LENGTH = 100;
 
 export const sheetRoleSchema = z.enum(['OWNER', 'EDITOR', 'VIEWER']);
 
-const sheetNameSchema = z.string().trim().min(1).max(SHEET_NAME_MAX_LENGTH);
+export const sheetNameSchema = z.string().trim().min(1).max(SHEET_NAME_MAX_LENGTH);
 
 export const createSheetRequestSchema = z.strictObject({ name: sheetNameSchema });
 

@@ -2,10 +2,12 @@ import { z } from 'zod';
 import {
   CHANGED_CELLS_MAX,
   COLUMN_COUNT,
+  FILLED_CELLS_MAX,
   MAX_ROW_COUNT,
   MISSED_OPERATIONS_MAX,
 } from '../document/limits.js';
 import { cellContentSchema } from './cell.js';
+import { csvFileNameSchema } from './csv.js';
 import { columnWidthSchema, columnWidthsSchema, formattedCellSchema } from './format.js';
 import { sheetRoleSchema } from './sheet.js';
 import {
@@ -45,6 +47,13 @@ export const restoredSheetSchema = z.strictObject({
   previousRowCount: rowCountSchema,
   movesLines: z.boolean(),
   undoes: savedVersionSchema.optional(),
+});
+
+export const importedSheetSchema = z.strictObject({
+  type: z.literal('IMPORT'),
+  fileName: csvFileNameSchema,
+  rowCount: rowCountSchema,
+  cellCount: z.int().nonnegative().max(FILLED_CELLS_MAX),
 });
 
 export const operationRequestSchema = z.strictObject({
@@ -111,6 +120,7 @@ export const loggedOperationSchema = acceptedOperationSchema.extend({
     loggedStructureChangeSchema,
     loggedColumnWidthSchema,
     restoredSheetSchema,
+    importedSheetSchema,
   ]),
 });
 

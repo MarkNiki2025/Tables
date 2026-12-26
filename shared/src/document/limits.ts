@@ -1,5 +1,6 @@
 export const COLUMN_COUNT = 26;
 export const MAX_ROW_COUNT = 100_000;
+export const FILLED_CELLS_MAX = 260_000;
 export const COLUMN_WIDTH_MIN = 40;
 export const COLUMN_WIDTH_MAX = 600;
 export const COLUMN_WIDTH_DEFAULT = 112;

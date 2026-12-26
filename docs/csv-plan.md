@@ -30,7 +30,7 @@ As in Google Sheets, `'=1+1` is the text `=1+1`. The cell shows the text without
 
 ## 4. The parser
 
-Our own, in `shared/src/csv/`, about 150 lines, used by both the preview and the server. It accepts text in pieces, so memory does not grow with the file. It handles `""` inside quotes, delimiters and line breaks inside quotes, `\n`, `\r\n` and `\r`, a missing last line break and a byte order mark.
+Our own, in `shared/src/csv/`, about 150 lines, used by both the preview and the server. It accepts text in pieces, so memory does not grow with the file. It handles `""` inside quotes, delimiters and line breaks inside quotes, `\n`, `\r\n` and `\r`, and a missing last line break. A quote in the middle of an unquoted cell is an ordinary character. `TextDecoder` removes the byte order mark, so decoding stays outside `shared`, which knows no browser or Node API.
 
 | Option                | For                                                                                            | Against                                            |
 | --------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------- |
@@ -48,14 +48,14 @@ The spec does not forbid a CSV library.
 
 1. `/import`, opened by "Import CSV" in the sheet list. The browser parses the file in a Web Worker and shows: name, rows, columns, encoding, delimiter, the first 20 rows, and how many cells will become text.
 2. "Import" sends the **original file** as the request body with the chosen encoding and delimiter. The server parses it again with the same code and does not trust the preview.
-3. `POST /api/sheets/import?name=…&encoding=…&delimiter=…`, any signed-in user, answers with the new sheet's summary. The body is read as a stream and dropped once it passes 20 MB.
+3. `POST /api/sheets/import?name=…&fileName=…&encoding=…&delimiter=…`, any signed-in user, answers with the new sheet's summary. The body is read as a stream and dropped once it passes 20 MB.
 4. One transaction creates the sheet and the owner, writes the rows in batches of 1,000, and logs version 1.
 
 **Cell rules**
 
 - Starts with `=`, `+` or `@`: stored as text with an apostrophe and counted in the warning.
 - Starts with `-`: a negative number stays a number; anything else is already plain text. Not counted.
-- Starts with an apostrophe: gets a second one, so nothing is lost.
+- Starts with an apostrophe: gets a second one, so nothing is lost. Exception: apostrophes followed by `=`, `+`, `-`, `@`, a tab or a line break are the escape that our export and other programs write, so they stay as they are.
 - When the delimiter is not a comma, `12,5` is read as the number 12.5.
 
 **Log**: a new change `{ type: 'IMPORT', fileName, rowCount, cellCount }` without the cells, so the log does not hold a copy of the file. Stepping back over it gives an empty sheet. History shows "CSV import", as in the mockup. It cannot be undone; the owner can delete the sheet.
@@ -70,7 +70,7 @@ The spec does not forbid a CSV library.
 - The server reads the sheet and computes it in a `worker_threads` worker, stopped after 5 seconds of computation: `EXPORT_TOO_SLOW`. One export at a time per server, dropped if the client leaves, as large version rebuilds are.
 - Values, not formulas. Errors as their text, `#DIV/0!`. Numbers unformatted. The file ends at the last filled row and column.
 - UTF-8 with a byte order mark, so Excel reads Cyrillic. In Ukrainian `;` and a decimal comma, in English `,` and a decimal point.
-- **Text** that starts with `=`, `+`, `-`, `@`, a tab or a line break gets an apostrophe. Numbers, negative ones too, are left alone. Our own import reads such a file back without changes.
+- **Text** that starts with `=`, `+`, `-`, `@`, a tab or a line break, also after apostrophes, gets an apostrophe. Numbers, negative ones too, are left alone. Our own import reads such a file back without changes. One exception: text that looks like a number, such as `'007`, comes back as a number.
 
 ## 7. Stages
 
@@ -81,7 +81,7 @@ The spec does not forbid a CSV library.
 | 2     | frontend | import page with preview, export button, history text                          |
 | 3     | planner  | trial with files from Excel and Google Sheets, load check, merge               |
 
-Stages 1 and 2 can run at the same time after stage 0. New error codes: `CSV_TOO_LARGE`, `CSV_TOO_MANY_ROWS`, `CSV_TOO_MANY_COLUMNS`, `CSV_TOO_MANY_CELLS`, `CSV_CELL_TOO_LONG`, `CSV_BROKEN_QUOTES` (the last two with a line number), `EXPORT_TOO_SLOW`.
+Stages 1 and 2 can run at the same time after stage 0. New error codes: `CSV_TOO_LARGE`, `CSV_TOO_MANY_ROWS`, `CSV_TOO_MANY_COLUMNS`, `CSV_TOO_MANY_CELLS`, `CSV_CELL_TOO_LONG`, `CSV_BROKEN_QUOTES`, `CSV_NOT_TEXT` (the bytes do not fit the encoding, or the file is not text), `EXPORT_TOO_SLOW`. Columns, a long cell and quotes carry the line number of the file.
 
 ## 8. Tests
 

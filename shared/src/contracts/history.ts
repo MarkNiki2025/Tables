@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { VERSIONS_PER_PAGE } from '../document/limits.js';
 import { cellPositionSchema } from './cell.js';
+import { csvFileNameSchema } from './csv.js';
 import { sheetContentSchema } from './operation.js';
 import { movedLinesSchema } from './structure.js';
 
@@ -15,6 +16,7 @@ export const versionSummarySchema = z.union([
   movedLinesSchema,
   z.strictObject({ type: z.literal('SET_COLUMN_WIDTH'), column: cellPositionSchema.shape.column }),
   z.strictObject({ type: z.literal('RESTORE'), version: savedVersionSchema }),
+  z.strictObject({ type: z.literal('IMPORT'), fileName: csvFileNameSchema }),
 ]);
 
 export const versionEntrySchema = z.strictObject({

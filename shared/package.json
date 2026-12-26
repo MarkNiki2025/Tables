@@ -8,6 +8,10 @@
       "types": "./dist/contracts/index.d.ts",
       "default": "./dist/contracts/index.js"
     },
+    "./csv": {
+      "types": "./dist/csv/index.d.ts",
+      "default": "./dist/csv/index.js"
+    },
     "./document": {
       "types": "./dist/document/index.d.ts",
       "default": "./dist/document/index.js"

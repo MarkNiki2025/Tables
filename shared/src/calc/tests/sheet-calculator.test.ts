@@ -38,6 +38,9 @@ describe('typed values', () => {
     [' -3 ', -3],
     ['true', true],
     ['12 apples', '12 apples'],
+    ["'=1+1", '=1+1'],
+    ["'007", '007'],
+    ["''quoted'", "'quoted'"],
     ['', null],
     ['=1+', { error: '#VALUE!' }],
   ])('reads %j', (content, expected) => {
