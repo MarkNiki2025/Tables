@@ -3,6 +3,7 @@ export interface Settings {
   accessSecret: string;
   backendPort: number;
   frontendPort: number;
+  serverLog: string;
 }
 
 const SETTINGS_VARIABLE = 'E2E_SETTINGS';
