@@ -1,5 +1,6 @@
 import { Navigate, type RouteObject } from 'react-router';
 import { EditorPage } from '@pages/editor/EditorPage';
+import { InvitePage } from '@pages/invite/InvitePage';
 import { LoginPage } from '@pages/login/LoginPage';
 import { RegisterPage } from '@pages/register/RegisterPage';
 import { SheetsPage } from '@pages/sheets/SheetsPage';
@@ -27,6 +28,7 @@ export const routes: RouteObject[] = [
           { path: '/register', Component: RegisterPage },
         ],
       },
+      { path: '/invite', Component: InvitePage },
       { path: '/status', Component: StatusPage },
       { path: '*', element: <Navigate to="/" replace /> },
     ],

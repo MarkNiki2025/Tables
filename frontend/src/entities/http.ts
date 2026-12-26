@@ -12,7 +12,7 @@ interface Schema<T> {
 }
 
 interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   acceptedStatuses?: readonly number[];
 }

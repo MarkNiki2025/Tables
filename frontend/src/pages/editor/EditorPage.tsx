@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { History, Redo2, Undo2 } from 'lucide-react';
+import { History, Redo2, Undo2, Share2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { Button } from '@components/Button';
+import { ShareDialog } from '@features/sharing/components/ShareDialog';
 import { useDismissToast, useToast } from '@components/Toast';
 import type { SavedStructureChange, VersionEntry } from '@gridly/shared/contracts';
 import { HistoryPanel } from '@features/history/components/HistoryPanel';
@@ -284,6 +285,7 @@ export function EditorPage() {
   useEffect(() => sheet.onStructureChange(({ change }) => followRefusedCells(change)));
   const browserOnline = useBrowserOnline();
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [sharingOpen, setSharingOpen] = useState(false);
   const [preview, setPreview] = useState<VersionEntry | null>(null);
   const [confirming, setConfirming] = useState(false);
   const closePreview = useCallback(() => setPreview(null), []);
@@ -336,6 +338,13 @@ export function EditorPage() {
   return (
     <main className="mb-4 flex max-w-none min-w-0 flex-col gap-2">
       <title>{`${header.name} – Gridly`}</title>
+      {sharingOpen && header.role === 'OWNER' && (
+        <ShareDialog
+          sheetId={header.id}
+          sheetName={header.name}
+          onClose={() => setSharingOpen(false)}
+        />
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Link to="/">
           <Button>{t('editor.back')}</Button>
@@ -360,6 +369,12 @@ export function EditorPage() {
                 <Redo2 aria-hidden="true" className="size-5" />
               </Button>
             </>
+          )}
+          {header.role === 'OWNER' && (
+            <Button onClick={() => setSharingOpen(true)}>
+              <Share2 aria-hidden="true" className="size-5" />
+              {t('sharing.open')}
+            </Button>
           )}
           <Button aria-expanded={historyOpen} onClick={() => setHistoryOpen((open) => !open)}>
             <History aria-hidden="true" className="size-5" />
