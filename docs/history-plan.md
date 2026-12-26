@@ -49,7 +49,7 @@ Reading, in the new `history` module:
 
 Writing goes through the existing `POST /sheets/:id/operations`, so there is still one write path. Two new requests:
 
-- `{ type: 'UNDO', version, allOrNothing? }`: undo my operation `version`. **Redo is the same request aimed at the undo itself**, so it needs no code of its own on the server.
+- `{ type: 'UNDO', version }`, with `allOrNothing` beside it in the request as for edits: undo my operation `version`. **Redo is the same request aimed at the undo itself**, so it needs no code of its own on the server.
 - `{ type: 'RESTORE', version }`: make the sheet equal to that version.
 
 What is saved in the log:
@@ -59,7 +59,9 @@ What is saved in the log:
 - Restore: `{ type: 'RESTORE', version, rowCount, previousRowCount, movesLines }`. `movesLines` is true if any structure change happened after the restored version. Its `previous` holds the cells that differed.
 - An undo also carries `undoes: version`. The history shows it, and a repeated request is recognised by it.
 
-New refusal codes: `VERSION_TOO_FAR` (section 4) and `UNDO_TOO_LARGE` (section 6).
+New codes: the refusal `UNDO_TOO_LARGE` (section 6) and the HTTP error `VERSION_TOO_FAR`, for opening, restoring (section 4) and an undo that would cross more than 100 structure changes.
+
+In the list of structure changes a restore appears only if it moved lines, as `{ type: 'RESTORE' }`. An edit lost to it is rejected with the reason `RESTORED`.
 
 ## 4. Rebuilding an old version
 

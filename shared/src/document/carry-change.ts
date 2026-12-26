@@ -8,7 +8,8 @@ interface CellToCarry {
   content: string;
 }
 
-export type CarriedCell<Cell> = { cell: Cell } | { deletedAt: number };
+export type CarriedCell<Cell> =
+  { cell: Cell } | { deletedAt: number; reason: 'DELETED' | 'RESTORED' };
 
 export type CarriedStructureChange = StructureChange | 'ALREADY_DELETED' | 'CHANGED_INSIDE';
 
@@ -18,8 +19,9 @@ export function carryCell<Cell extends CellToCarry>(
 ): CarriedCell<Cell> {
   let carried = cell;
   for (const { version, change } of later) {
+    if (change.type === 'RESTORE') return { deletedAt: version, reason: 'RESTORED' };
     const moved = positionAfter(change, carried);
-    if (!moved) return { deletedAt: version };
+    if (!moved) return { deletedAt: version, reason: 'DELETED' };
     carried = { ...moved, content: followStructureChange(moved.content, change) };
   }
   return { cell: carried };
@@ -31,6 +33,7 @@ export function carryStructureChange(
 ): CarriedStructureChange {
   let carried = change;
   for (const { change: earlier } of later) {
+    if (earlier.type === 'RESTORE') return 'CHANGED_INSIDE';
     if (axisOf(earlier) !== axisOf(carried)) continue;
     const next = isInsert(carried) ? carryInsert(carried, earlier) : carryDelete(carried, earlier);
     if (typeof next === 'string') return next;

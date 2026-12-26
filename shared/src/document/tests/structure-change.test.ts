@@ -59,7 +59,7 @@ describe('carryCell', () => {
       change('INSERT_ROWS', 5),
     );
 
-    expect(carryCell(cell, later)).toEqual({ deletedAt: 6 });
+    expect(carryCell(cell, later)).toEqual({ deletedAt: 6, reason: 'DELETED' });
   });
 });
 
