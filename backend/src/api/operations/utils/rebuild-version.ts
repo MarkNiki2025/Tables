@@ -10,6 +10,8 @@ import { ApiException } from '#common/filters/api.exception.js';
 import { Prisma } from '#generated/prisma/client.js';
 import type { PrismaService } from '#infra/prisma/prisma.service.js';
 import { countMovedLines, invalid, readSteps } from './operation-log.js';
+import { rebuildInTurn } from './rebuild-line.js';
+import { countFilledCells } from './sheet-rows.js';
 
 const REBUILT_CELLS_MAX = 3_000_000;
 const STEPS_PER_PAGE = 20;
@@ -24,27 +26,56 @@ export async function rebuildVersion(
   prisma: PrismaService,
   sheetId: string,
   version: number,
+  signal: AbortSignal,
+): Promise<RebuiltVersion> {
+  const size = await estimateRebuild(prisma, sheetId, version);
+  return rebuildInTurn(size, () => rebuild(prisma, sheetId, version, signal), signal);
+}
+
+async function estimateRebuild(
+  prisma: PrismaService,
+  sheetId: string,
+  version: number,
+): Promise<number> {
+  const sheet = await prisma.sheet.findUnique({
+    where: { id: sheetId },
+    select: { version: true },
+  });
+  if (!sheet) throw new ApiException({ code: 'NOT_FOUND' });
+  const range = { after: version, upTo: sheet.version };
+  const movedLines = await countMovedLines(prisma, sheetId, range);
+  if (movedLines === 0) return 0;
+  return withinLimit((await countFilledCells(prisma, sheetId)) * movedLines);
+}
+
+async function rebuild(
+  prisma: PrismaService,
+  sheetId: string,
+  version: number,
+  signal: AbortSignal,
 ): Promise<RebuiltVersion> {
   const { name, latest, ...current } = await readSheet(prisma, sheetId);
   if (version > latest) throw invalid('version');
   const movedLines = await countMovedLines(prisma, sheetId, { after: version, upTo: latest });
-  if (current.cells.size * movedLines > REBUILT_CELLS_MAX) {
-    throw new ApiException({ code: 'VERSION_TOO_FAR' });
-  }
+  withinLimit(current.cells.size * movedLines);
 
   let state: SheetState = current;
   for (let upTo = latest; upTo > version; upTo -= STEPS_PER_PAGE) {
     const after = Math.max(upTo - STEPS_PER_PAGE, version);
     for (const step of await readSteps(prisma, sheetId, { after, upTo })) {
+      signal.throwIfAborted();
       state = await stepBackInTurns(state, step);
     }
   }
   return { name, version, state };
 }
 
-export function filledCells(
-  rows: { position: number; cells: Prisma.JsonValue }[],
-): SheetState['cells'] {
+function withinLimit(size: number): number {
+  if (size > REBUILT_CELLS_MAX) throw new ApiException({ code: 'VERSION_TOO_FAR' });
+  return size;
+}
+
+function filledCells(rows: { position: number; cells: Prisma.JsonValue }[]): SheetState['cells'] {
   const filled: SheetState['cells'] = new Map();
   for (const { position, cells } of rows) {
     for (const [column, { content }] of Object.entries(rowCellsSchema.parse(cells))) {
