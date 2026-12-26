@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { sheetNameSchema } from './sheet.js';
+import { lineOfText, sheetNameSchema } from './sheet.js';
 import { localeSchema } from './user.js';
 
 export const CSV_FILE_BYTES_MAX = 20 * 1024 * 1024;
@@ -9,7 +9,7 @@ export const CSV_DELIMITERS = ['semicolon', 'comma', 'tab'] as const;
 
 export const csvEncodingSchema = z.enum(CSV_ENCODINGS);
 export const csvDelimiterSchema = z.enum(CSV_DELIMITERS);
-export const csvFileNameSchema = z.string().trim().min(1).max(CSV_FILE_NAME_MAX_LENGTH);
+export const csvFileNameSchema = lineOfText(CSV_FILE_NAME_MAX_LENGTH);
 
 export const importQuerySchema = z.strictObject({
   name: sheetNameSchema,

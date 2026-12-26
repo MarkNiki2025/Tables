@@ -6,17 +6,22 @@ import { DELIMITER_CHARACTERS } from './delimiters.js';
 
 export const CSV_START = '\uFEFF';
 
-const NEEDS_QUOTES = /[",;\t\r\n]/;
+const NEEDS_QUOTES: Record<CsvDelimiter, RegExp> = {
+  semicolon: /[";\t\r\n]/,
+  comma: /[",\t\r\n]/,
+  tab: /["\t\r\n]/,
+};
 
 export function exportDelimiter(locale: Locale): CsvDelimiter {
   return locale === 'uk' ? 'semicolon' : 'comma';
 }
 
 export function csvLine(values: CellValue[], locale: Locale): string {
-  const separator = DELIMITER_CHARACTERS[exportDelimiter(locale)];
-  return `${values.map((value) => quoted(exportedText(value, locale))).join(separator)}\r\n`;
+  const delimiter = exportDelimiter(locale);
+  const cells = values.map((value) => quoted(exportedText(value, locale), delimiter));
+  return `${cells.join(DELIMITER_CHARACTERS[delimiter])}\r\n`;
 }
 
-function quoted(text: string): string {
-  return NEEDS_QUOTES.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+function quoted(text: string, delimiter: CsvDelimiter): string {
+  return NEEDS_QUOTES[delimiter].test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }

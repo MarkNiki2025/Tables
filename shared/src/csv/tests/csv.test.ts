@@ -94,6 +94,11 @@ describe('dangerous text', () => {
     expect(csvLine([value], 'en')).toBe(`${text}\r\n`);
   });
 
+  it('quotes a decimal comma only when the comma separates cells', () => {
+    expect(csvLine([1.5, 'a, b', 'c;d'], 'uk')).toBe('1,5;a, b;"c;d"\r\n');
+    expect(csvLine([1.5, 'a, b', 'c;d'], 'en')).toBe('1.5,"a, b",c;d\r\n');
+  });
+
   it.each<Locale>(['uk', 'en'])('reads its own %s export back unchanged', (locale) => {
     const values: CellValue[] = [
       -12.5,
