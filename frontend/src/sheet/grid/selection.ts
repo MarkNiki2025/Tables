@@ -35,6 +35,9 @@ export interface SheetSelection {
   cutRange: () => CellRange | null;
   setCut: (range: CellRange | null) => void;
   cutEdgesAt: (row: number, column: number) => string;
+  fillArea: () => CellRange | null;
+  setFillArea: (area: CellRange | null) => void;
+  fillEdgesAt: (row: number, column: number) => string;
   follow: (change: StructureChange, rowCount: number) => void;
 }
 
@@ -75,6 +78,7 @@ export function createSelection(): SheetSelection {
   let focusWanted = false;
   let revealed: RevealRequest = { position: anchor };
   let cut: CellRange | null = null;
+  let filling: CellRange | null = null;
 
   function notify() {
     for (const listener of listeners) listener();
@@ -126,7 +130,13 @@ export function createSelection(): SheetSelection {
       cut = next;
       notify();
     },
+    fillArea: () => filling,
+    setFillArea(next) {
+      filling = next;
+      notify();
+    },
     follow(structureChange, rowCount) {
+      filling = null;
       const spot = clampPosition({ row: range.top, column: range.left }, rowCount);
       const next = rangeAfter(structureChange, range) ?? {
         top: spot.row,
@@ -146,6 +156,8 @@ export function createSelection(): SheetSelection {
         column: nextAnchor.column === next.left ? next.right : next.left,
       });
     },
+    fillEdgesAt: (row, column) =>
+      filling !== null && contains(filling, row, column) ? edgesAt(filling, row, column) : '',
     cutEdgesAt: (row, column) =>
       cut !== null && contains(cut, row, column) ? edgesAt(cut, row, column) : '',
   };

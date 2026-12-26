@@ -68,6 +68,15 @@ export function useGridKeyboard(grid: Grid, rowsPerPage: () => number, openMenu:
         { row: 0, column: 0 },
         { row: grid.shownRowCount() - 1, column: COLUMN_COUNT - 1 },
       );
+    } else if (
+      command &&
+      !shift &&
+      !event.altKey &&
+      (event.code === 'KeyD' || event.code === 'KeyR') &&
+      grid.canEdit()
+    ) {
+      handled();
+      grid.fillSelection(event.code === 'KeyD' ? 'down' : 'right');
     } else if (event.key === 'Delete' || event.key === 'Backspace') {
       handled();
       grid.clearSelected();

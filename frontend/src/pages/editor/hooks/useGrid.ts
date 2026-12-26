@@ -14,6 +14,7 @@ import { DEFAULT_LOCALE } from '@i18n/guestLocale';
 import { addressOf, cellAddress } from '@/sheet/cell/address';
 import { parseTsv, toTsv } from '@/sheet/grid/clipboard';
 import { displayCell } from '@/sheet/cell/displayValue';
+import { fillCells } from '@/sheet/grid/fillCells';
 import {
   copiedRange,
   movedCells,
@@ -84,6 +85,8 @@ export interface Grid {
   moveTo: (position: CellPosition, extend?: boolean) => void;
   moveBy: (rows: number, columns: number, extend?: boolean) => void;
   clearSelected: () => void;
+  fill: (source: CellRange, area: CellRange) => void;
+  fillSelection: (direction: 'down' | 'right') => void;
   lastFilledCell: () => CellPosition;
   copy: () => string;
   cut: () => string;
@@ -336,6 +339,17 @@ export function useGrid(
       return true;
     }
 
+    function fill(source: CellRange, area: CellRange) {
+      if (!canEdit()) return;
+      const filled = {
+        top: Math.min(source.top, area.top),
+        left: Math.min(source.left, area.left),
+        bottom: Math.max(source.bottom, area.bottom),
+        right: Math.max(source.right, area.right),
+      };
+      write({ cells: fillCells(source, area, sheet.getCell), area: filled }, false);
+    }
+
     function move(source: CellRange, to: CellPosition) {
       const operationId = crypto.randomUUID();
       const contents = readBlock(source, sheet.getCell);
@@ -397,6 +411,17 @@ export function useGrid(
       moveBy(rows, columns, extend = false) {
         const from = extend ? selection.corner() : selection.active();
         moveTo({ row: from.row + rows, column: from.column + columns }, extend);
+      },
+      fill,
+      fillSelection(direction) {
+        const range = selection.range();
+        const isDown = direction === 'down';
+        if (isDown ? range.top === range.bottom : range.left === range.right) return;
+        const source = isDown ? { ...range, bottom: range.top } : { ...range, right: range.left };
+        fill(
+          source,
+          isDown ? { ...range, top: range.top + 1 } : { ...range, left: range.left + 1 },
+        );
       },
       clearSelected() {
         if (!canEdit()) return;

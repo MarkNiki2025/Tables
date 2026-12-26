@@ -5,6 +5,7 @@ import { cellAddress } from '@/sheet/cell/address';
 import { CellContent } from './CellContent';
 import { CellInput } from './CellInput';
 import { CellSelection } from './CellSelection';
+import { FillHandle } from './FillHandle';
 import { RemoteCursors } from './RemoteCursors';
 
 interface SheetCellProps {
@@ -12,6 +13,7 @@ interface SheetCellProps {
   row: number;
   column: number;
   highlighted: boolean;
+  fillable: boolean;
 }
 
 export const SheetCell = memo(function SheetCell({
@@ -19,6 +21,7 @@ export const SheetCell = memo(function SheetCell({
   row,
   column,
   highlighted,
+  fillable,
 }: SheetCellProps) {
   const { t } = useTranslation();
   const { sheet, selection, editor } = grid;
@@ -26,9 +29,15 @@ export const SheetCell = memo(function SheetCell({
   const cutEdges = useSyncExternalStore(selection.subscribe, () =>
     selection.cutEdgesAt(row, column),
   );
+  const fillEdges = useSyncExternalStore(selection.subscribe, () =>
+    selection.fillEdgesAt(row, column),
+  );
+  const isAnyEditing = useSyncExternalStore(editor.subscribe, () => editor.current() !== null);
   const editing = useSyncExternalStore(editor.subscribe, () => editor.isEditing(row, column));
   const cell = useRef<HTMLTableCellElement>(null);
   const active = mark.startsWith('active');
+  const [, edges = ''] = mark.split(' ');
+  const isFillCorner = edges.includes('r') && edges.includes('b');
   const address = cellAddress(row, column);
   const label = t('editor.cell', { address });
 
@@ -59,7 +68,8 @@ export const SheetCell = memo(function SheetCell({
         <CellContent sheet={sheet} row={row} column={column} id={`cell-content-${address}`} />
       )}
       <RemoteCursors presence={sheet.presence} row={row} column={column} />
-      <CellSelection mark={mark} cutEdges={cutEdges} />
+      <CellSelection mark={mark} cutEdges={cutEdges} fillEdges={fillEdges} />
+      {fillable && isFillCorner && !isAnyEditing && <FillHandle />}
     </td>
   );
 });

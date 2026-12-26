@@ -163,6 +163,7 @@ export function SheetGrid({
             row={item.index}
             column={column}
             highlighted={isHighlighted?.(item.index, column) ?? false}
+            fillable={grid.canEdit()}
           />
         ))}
       </tr>,
