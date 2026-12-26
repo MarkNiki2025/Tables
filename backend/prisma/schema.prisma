@@ -46,15 +46,17 @@ enum SheetRole {
 }
 
 model Sheet {
-  id         String        @id @default(uuid()) @db.Uuid
-  name       String
-  createdAt  DateTime      @default(now()) @db.Timestamptz(3)
-  updatedAt  DateTime      @updatedAt @db.Timestamptz(3)
-  version    Int           @default(0)
-  rowCount   Int           @default(1000)
-  members    SheetMember[]
-  rows       SheetRow[]
-  operations Operation[]
+  id          String        @id @default(uuid()) @db.Uuid
+  name        String
+  createdAt   DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime      @updatedAt @db.Timestamptz(3)
+  version     Int           @default(0)
+  rowCount    Int           @default(1000)
+  members     SheetMember[]
+  rows        SheetRow[]
+  operations  Operation[]
+  invitations Invitation[]
+  shareLink   ShareLink?
 }
 
 model SheetMember {
@@ -90,4 +92,25 @@ model Operation {
 
   @@id([sheetId, version])
   @@unique([sheetId, operationId])
+}
+
+model Invitation {
+  id        String    @id @default(uuid()) @db.Uuid
+  sheetId   String    @db.Uuid
+  email     String
+  role      SheetRole
+  tokenHash String    @unique
+  expiresAt DateTime  @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  sheet     Sheet     @relation(fields: [sheetId], references: [id], onDelete: Cascade)
+
+  @@unique([sheetId, email])
+}
+
+model ShareLink {
+  sheetId   String   @id @db.Uuid
+  tokenHash String   @unique
+  expiresAt DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  sheet     Sheet    @relation(fields: [sheetId], references: [id], onDelete: Cascade)
 }
