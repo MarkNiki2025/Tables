@@ -8,6 +8,7 @@ import {
   type Conflict,
   type OpenSheet,
   type StructureRefused,
+  type UndoOutcome,
 } from '@/sheet/store/openSheet';
 
 const RETRY_DELAY_MS = 2000;
@@ -16,9 +17,12 @@ export function useOpenSheet(
   sheetId: string,
   onConflict: (conflict: Conflict) => void,
   onStructureRefused: (refused: StructureRefused) => void,
+  onUndoIncomplete: (outcome: UndoOutcome) => void,
 ): OpenSheet {
   const reportConflict = useEffectEvent(onConflict);
   const reportStructureRefused = useEffectEvent(onStructureRefused);
+
+  const reportUndoIncomplete = useEffectEvent(onUndoIncomplete);
 
   const sheet = useMemo(
     () =>
@@ -34,6 +38,7 @@ export function useOpenSheet(
         }),
         onConflict: (conflict) => reportConflict(conflict),
         onStructureRefused: (refused) => reportStructureRefused(refused),
+        onUndoIncomplete: (outcome) => reportUndoIncomplete(outcome),
         calculation: createCalculation(),
         retryDelayMs: RETRY_DELAY_MS,
       }),

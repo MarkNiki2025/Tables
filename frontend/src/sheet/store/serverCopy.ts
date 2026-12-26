@@ -19,9 +19,12 @@ export interface ServerCopy {
   reset: (sheet: SheetContent, changed: Set<string>) => void;
   receive: (operation: LoggedOperation, changed: Set<string>) => Arrival;
   isAhead: () => boolean;
+  operationAt: (version: number) => LoggedOperation | undefined;
   rememberStructureChanges: (changes: SavedStructureChange[]) => void;
   structureChangesAfter: (version: number) => SavedStructureChange[];
 }
+
+const REMEMBERED_OPERATIONS_MAX = 200;
 
 export function createServerCopy(
   onStructureChange: (saved: SavedStructureChange) => void = () => {},
@@ -30,6 +33,15 @@ export function createServerCopy(
   let rowCount = 0;
   let contents = new Map<string, string>();
   const waiting = new Map<number, LoggedOperation>();
+  const received = new Map<number, LoggedOperation>();
+
+  function remember(operation: LoggedOperation) {
+    received.set(operation.version, operation);
+    if (received.size <= REMEMBERED_OPERATIONS_MAX) return;
+    const [oldest] = received.keys();
+    if (oldest !== undefined) received.delete(oldest);
+  }
+
   const structureChanges = new Map<number, SavedStructureChange['change']>();
 
   function setContents(cells: SheetChange['cells'], changed: Set<string>) {
@@ -101,12 +113,14 @@ export function createServerCopy(
       applyWaiting(changed);
     },
     receive(operation, changed) {
+      remember(operation);
       if (operation.version <= version) return 'old';
       waiting.set(operation.version, operation);
       applyWaiting(changed);
       return version < operation.version ? 'ahead' : 'applied';
     },
     isAhead: () => waiting.size > 0,
+    operationAt: (operationVersion) => received.get(operationVersion),
     rememberStructureChanges(changes) {
       for (const { version: changeVersion, change } of changes) {
         structureChanges.set(changeVersion, change);

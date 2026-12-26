@@ -59,7 +59,8 @@ function connectClient(name: string, server: TestSheetServer, random: () => numb
       const answer = server.apply(operation, name);
       await delay();
       if (random() < 0.1) throw offlineError();
-      if (answer.rejected.length > 0) client.rejectedOperations.add(operation.operationId);
+      const isEditRejected = answer.rejected.length > 0 && operation.change.type !== 'UNDO';
+      if (isEditRejected) client.rejectedOperations.add(operation.operationId);
       else client.rejectedOperations.delete(operation.operationId);
       return answer;
     },
@@ -231,6 +232,8 @@ it(`brings three clients to the server's sheet (seed ${SEED})`, async () => {
     else if (choice < 0.4) randomMove(client, random);
     else if (choice < 0.52) randomStructureChange(client, random);
     else if (choice < 0.55) randomRestore(client, random);
+    else if (choice < 0.62) client.sheet.undo();
+    else if (choice < 0.65) client.sheet.redo();
     else randomEdit(client, random);
     await pause(Math.floor(random() * 3));
   }

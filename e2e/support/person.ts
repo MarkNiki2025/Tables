@@ -217,6 +217,10 @@ export class Person {
     return this.page.getByRole('button', { name });
   }
 
+  async confirmInDialog(name: string): Promise<void> {
+    await this.page.getByRole('dialog').getByRole('button', { name, exact: true }).click();
+  }
+
   cellEditor(address: string): Locator {
     return this.page.getByRole('textbox', { name: `Комірка ${address}`, exact: true });
   }

@@ -106,6 +106,23 @@ export const en: Texts = {
       EDITED_CELL_DELETED:
         'Cell {{address}} was deleted while you were editing it. Your text: {{text}}',
     },
+    undo: {
+      undo: 'Undo',
+      redo: 'Redo',
+      skipped_one: '{{count}} cell was not undone: changed by {{author}}.',
+      skipped_few: '{{count}} cells were not undone: changed by {{author}}.',
+      skipped_many: '{{count}} cells were not undone: changed by {{author}}.',
+      skipped_other: '{{count}} cells were not undone: changed by {{author}}.',
+      skippedRedo_one: '{{count}} cell was not redone: changed by {{author}}.',
+      skippedRedo_few: '{{count}} cells were not redone: changed by {{author}}.',
+      skippedRedo_many: '{{count}} cells were not redone: changed by {{author}}.',
+      skippedRedo_other: '{{count}} cells were not redone: changed by {{author}}.',
+      changedBy: 'Not undone: changed later by {{author}}.',
+      changedByRedo: 'Not redone: changed later by {{author}}.',
+      changedByYou: 'Not undone: you changed it later.',
+      changedByYouRedo: 'Not redone: you changed it later.',
+      lastLineNotEmpty: 'Not done: the last rows or columns of the sheet are not empty.',
+    },
     structure: {
       undoTooLarge: 'Too much to undo at once. Restore the version from the history.',
       menu: 'Rows and columns',

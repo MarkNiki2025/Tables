@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { History } from 'lucide-react';
+import { History, Redo2, Undo2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { Button } from '@components/Button';
@@ -10,7 +10,7 @@ import { RestoreDialog } from '@features/history/components/RestoreDialog';
 import { axisOf, CHANGED_CELLS_MAX, positionAfter } from '@gridly/shared/document';
 import { toLocalContent } from '@gridly/shared/formula';
 import { cellAddress } from '@/sheet/cell/address';
-import type { Conflict, StructureRefused } from '@/sheet/store/openSheet';
+import type { Conflict, StructureRefused, UndoOutcome } from '@/sheet/store/openSheet';
 import { FormulaBar } from './components/FormulaBar';
 import { PeopleInSheet } from './components/PeopleInSheet';
 import { SheetGrid } from './components/SheetGrid';
@@ -20,6 +20,8 @@ import { useBrowserOnline } from './hooks/useBrowserOnline';
 import { useDelayedFlag } from './hooks/useDelayedFlag';
 import { localeOf, useGrid, type GridRefusal } from './hooks/useGrid';
 import { useOpenSheet } from './hooks/useOpenSheet';
+import { useUndoKeys } from './hooks/useUndoKeys';
+import { useSession } from '@entities/user/hooks/useUser';
 
 const SAVING_NOTICE_DELAY_MS = 1000;
 const SHOWN_ADDRESSES = 3;
@@ -38,6 +40,7 @@ export function EditorPage() {
   const { t, i18n } = useTranslation();
   const showToast = useToast();
   const dismissToast = useDismissToast();
+  const session = useSession();
   const refusedCells = useRef(new Map<string, RefusedCell>());
   const backToGrid = { onDismiss: () => grid.focusActive() };
 
@@ -225,6 +228,33 @@ export function EditorPage() {
     );
   }
 
+  function showUndoIncomplete({ direction, skipped, refusal }: UndoOutcome) {
+    const isUndo = direction === 'undo';
+    const notice = (message: string) => showToast(message, undefined, backToGrid);
+    if (!refusal) {
+      const author = [...new Set(skipped.map(({ changedBy }) => changedBy))].join(', ');
+      const count = skipped.length;
+      notice(t(isUndo ? 'editor.undo.skipped' : 'editor.undo.skippedRedo', { count, author }));
+    } else if (refusal.code === 'CHANGED_MEANWHILE') {
+      const others = refusal.changedBy.filter((name) => name !== session.data?.name);
+      notice(
+        others.length === 0
+          ? t(isUndo ? 'editor.undo.changedByYou' : 'editor.undo.changedByYouRedo')
+          : t(isUndo ? 'editor.undo.changedBy' : 'editor.undo.changedByRedo', {
+              author: others.join(', '),
+            }),
+      );
+    } else if (refusal.code === 'UNDO_TOO_LARGE') {
+      notice(t('editor.structure.undoTooLarge'));
+    } else if (refusal.code === 'FORMULA_TOO_LONG') {
+      notice(
+        t('editor.structure.formulaTooLong', {
+          address: cellAddress(refusal.row, refusal.column),
+        }),
+      );
+    } else notice(t('editor.undo.lastLineNotEmpty'));
+  }
+
   function forgetChangedRefusedCells() {
     const refused = refusedCells.current;
     let changed: Conflict | null = null;
@@ -245,6 +275,7 @@ export function EditorPage() {
       else showJoinedConflicts(conflict);
     },
     showStructureRefusal,
+    showUndoIncomplete,
   );
   const view = useSyncExternalStore(sheet.subscribe, sheet.getView);
   const { header } = view;
@@ -257,6 +288,9 @@ export function EditorPage() {
   const [confirming, setConfirming] = useState(false);
   const closePreview = useCallback(() => setPreview(null), []);
   const scrollTop = useRef(0);
+  const canStep = header !== null && header.role !== 'VIEWER' && !preview;
+  const isConnected = !view.offline && !view.liveDown && browserOnline;
+  useUndoKeys(canStep && isConnected, (direction) => sheet[direction]());
   const slowSave = useDelayedFlag(view.pending > 0, SAVING_NOTICE_DELAY_MS);
   const liveDown = useDelayedFlag(view.liveDown, LIVE_DOWN_NOTICE_DELAY_MS);
 
@@ -306,10 +340,32 @@ export function EditorPage() {
         <Link to="/">
           <Button>{t('editor.back')}</Button>
         </Link>
-        <Button aria-expanded={historyOpen} onClick={() => setHistoryOpen((open) => !open)}>
-          <History aria-hidden="true" className="size-5" />
-          {t('history.open')}
-        </Button>
+        <div className="flex items-center gap-2">
+          {canRestore && (
+            <>
+              <Button
+                aria-label={t('editor.undo.undo')}
+                title={t('editor.undo.undo')}
+                disabled={!canStep || offline || !view.canUndo}
+                onClick={sheet.undo}
+              >
+                <Undo2 aria-hidden="true" className="size-5" />
+              </Button>
+              <Button
+                aria-label={t('editor.undo.redo')}
+                title={t('editor.undo.redo')}
+                disabled={!canStep || offline || !view.canRedo}
+                onClick={sheet.redo}
+              >
+                <Redo2 aria-hidden="true" className="size-5" />
+              </Button>
+            </>
+          )}
+          <Button aria-expanded={historyOpen} onClick={() => setHistoryOpen((open) => !open)}>
+            <History aria-hidden="true" className="size-5" />
+            {t('history.open')}
+          </Button>
+        </div>
       </div>
       <div className="flex flex-wrap items-baseline justify-between gap-3 ">
         <h1 className="wrap-anywhere ">{header.name}</h1>

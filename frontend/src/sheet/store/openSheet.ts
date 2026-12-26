@@ -33,6 +33,7 @@ import {
 import type { LiveConnection } from '@/sheet/connection/liveConnection';
 import { createPresence, type Presence } from '@/sheet/connection/presence';
 import { createServerCopy } from './serverCopy';
+import { createUndoHistory, type Action, type Direction } from './undoHistory';
 
 type FailureCode = ReturnType<typeof errorCodeOf>;
 
@@ -52,6 +53,8 @@ export interface SheetView {
   deleted: boolean;
   error: FailureCode | null;
   calculationStopped: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
 }
 
 export interface Conflict {
@@ -88,6 +91,12 @@ export interface StructureRefused {
   retry: StructureRetry | null;
 }
 
+export interface UndoOutcome {
+  direction: Direction;
+  skipped: OperationResult['rejected'];
+  refusal?: StructureRefusal;
+}
+
 export interface StructureSeen {
   baseVersion: number;
   addressedAt: number;
@@ -100,6 +109,7 @@ export interface OpenSheetDependencies {
   live: LiveConnection;
   onConflict: (conflict: Conflict) => void;
   onStructureRefused: (refused: StructureRefused) => void;
+  onUndoIncomplete?: (outcome: UndoOutcome) => void;
   calculation: Calculation;
   retryDelayMs: number;
 }
@@ -123,6 +133,8 @@ export interface OpenSheet {
   restore: (conflict: Conflict) => EditRefusal | null;
   changeStructure: (change: StructureChange, seen?: StructureSeen) => boolean;
   restoreVersion: (version: number) => boolean;
+  undo: () => void;
+  redo: () => void;
   onStructureChange: (listener: (saved: SavedStructureChange) => void) => () => void;
   editedSince: (row: number, column: number, ownEdit: number) => boolean;
   isWaiting: (operationId: string) => boolean;
@@ -205,6 +217,7 @@ export function createOpenSheet({
   live,
   onConflict,
   onStructureRefused,
+  onUndoIncomplete,
   calculation,
   retryDelayMs,
 }: OpenSheetDependencies): OpenSheet {
@@ -216,6 +229,8 @@ export function createOpenSheet({
   });
   const edits = createEditQueue((after) => server.structureChangesAfter(after));
   const presence = createPresence();
+  const history = createUndoHistory();
+  const directions = new Map<string, Direction>();
   let selected: Selection | null = null;
   let ownEdits = 0;
   let ownEditAt = new Map<string, number>();
@@ -251,6 +266,8 @@ export function createOpenSheet({
     deleted: false,
     error: null,
     calculationStopped: false,
+    canUndo: false,
+    canRedo: false,
   };
   let draining = false;
   let runningCatchUp: Promise<void> | null = null;
@@ -279,7 +296,14 @@ export function createOpenSheet({
   }
 
   function publish(changes: Partial<SheetView> = {}) {
-    view = { ...view, ...changes, header: headerNow(), pending: edits.size };
+    view = {
+      ...view,
+      ...changes,
+      header: headerNow(),
+      pending: edits.size,
+      canUndo: history.canStep('undo'),
+      canRedo: history.canStep('redo'),
+    };
     for (const listener of listeners) listener();
   }
 
@@ -400,16 +424,58 @@ export function createOpenSheet({
     onStructureRefused({ refusal, change, retry });
   }
 
+  function isSaved({ operationId, version }: Action): boolean {
+    if (version === null) return false;
+    const operation = server.operationAt(version);
+    return !operation || operation.operationId === operationId;
+  }
+
+  async function confirmSaved(operationId: string, version: number) {
+    history.accept(operationId, version);
+    publish();
+    if (version > server.version) await catchUp();
+    if (stopped) return;
+    const operation = server.operationAt(version);
+    if (operation && operation.operationId !== operationId) {
+      history.discard(operationId);
+      publish();
+    }
+    return operation?.operationId === operationId ? operation : undefined;
+  }
+
+  function discardAction(operationId: string) {
+    history.discard(operationId);
+    directions.delete(operationId);
+    publish();
+  }
+
+  async function settleUndo({ operationId }: QueuedEdit, result: OperationResult) {
+    edits.settleFirst(result);
+    const direction = directions.get(operationId) ?? 'undo';
+    directions.delete(operationId);
+    const { rejected: skipped, refusal } = result;
+    if (refusal || skipped.length > 0) onUndoIncomplete?.({ direction, skipped, refusal });
+    if (refusal) {
+      discardAction(operationId);
+      return;
+    }
+    const operation = await confirmSaved(operationId, result.version);
+    if (operation?.change.type === 'SET_CONTENT') {
+      edits.acceptOwn(operation.change.cells, operation.version);
+    }
+  }
+
   function settleStructure(
     { addressedAt }: QueuedEdit,
     change: StructureChange,
     result: OperationResult,
   ) {
+    const operationId = edits.first()?.operationId ?? '';
     edits.settleFirst(result);
-    publish();
     if (result.refusal) {
+      discardAction(operationId);
       void reportStructureRefusal(result.refusal, change, addressedAt, result.version);
-    } else if (result.version > server.version) void catchUp();
+    } else void confirmSaved(operationId, result.version);
   }
 
   function settle(edit: QueuedEdit, result: OperationResult) {
@@ -419,8 +485,7 @@ export function createOpenSheet({
     }
     if (edit.restore !== undefined) {
       edits.settleFirst(result);
-      publish();
-      if (result.version > server.version) void catchUp();
+      void confirmSaved(edit.operationId, result.version);
       return;
     }
     const lost = edits.settleFirst(result);
@@ -437,15 +502,26 @@ export function createOpenSheet({
       );
     }
     showChanges(changed);
-    if (result.version > server.version) void catchUp();
+    if (accepted.length > 0) void confirmSaved(edit.operationId, result.version);
+    else {
+      discardAction(edit.operationId);
+      if (result.version > server.version) void catchUp();
+    }
     if (lost.length > 0) onConflict(conflictOf(lost, edit, ownEdits));
   }
 
   async function sendFirst(edit: QueuedEdit) {
+    if (edit.undo && !isSaved(edit.undo)) {
+      edits.dropFirst();
+      discardAction(edit.operationId);
+      return;
+    }
     const result = await send(edits.requestOf(edit));
     if (stopped) return;
-    settle(edits.first() ?? edit, result);
     publish({ offline: false, error: null });
+    if (edit.undo) await settleUndo(edit, result);
+    else settle(edits.first() ?? edit, result);
+    publish();
   }
 
   async function readdressFirst() {
@@ -453,6 +529,7 @@ export function createOpenSheet({
     const outdated = edits.first();
     if (stopped || !outdated) return;
     const { lost, refusal } = edits.readdressFirst(server.version);
+    if (!edits.isWaiting(outdated.operationId)) history.discard(outdated.operationId);
     publish();
     if (lost.length > 0) onConflict(conflictOf(lost, outdated, ownEdits));
     if (refusal && outdated.structure) {
@@ -482,6 +559,7 @@ export function createOpenSheet({
     }
     const dropped = edits.first() ?? edit;
     edits.dropFirst();
+    history.discard(dropped.operationId);
     values.markChanged(keysOf(drawnCellsOf(dropped)));
     publish({ offline: false, error: code });
   }
@@ -522,7 +600,7 @@ export function createOpenSheet({
     }));
     if (requestBytes(edited) > REQUEST_BYTES_MAX) return 'REQUEST_TOO_LARGE';
     values.resume();
-    edits.add(edited, allOrNothing, server.version, operationId);
+    history.record(edits.add(edited, allOrNothing, server.version, operationId), allOrNothing);
     ownEdits++;
     for (const { row, column } of cells) ownEditAt.set(keyOf(row, column), ownEdits);
     values.markChanged(keysOf(cells));
@@ -533,11 +611,12 @@ export function createOpenSheet({
 
   function changeStructure(change: StructureChange, seen?: StructureSeen): boolean {
     if (meta === null || meta.role === 'VIEWER' || view.deleted) return false;
-    edits.addStructure(
+    const operationId = edits.addStructure(
       change,
       seen?.baseVersion ?? server.version,
       seen?.addressedAt ?? server.version,
     );
+    history.record(operationId, false);
     publish();
     void drain();
     return true;
@@ -545,10 +624,21 @@ export function createOpenSheet({
 
   function restoreVersion(version: number): boolean {
     if (meta === null || meta.role === 'VIEWER' || view.deleted) return false;
-    edits.addRestore(version, server.version);
+    history.record(edits.addRestore(version, server.version), false);
     publish();
     void drain();
     return true;
+  }
+
+  function stepHistory(direction: Direction) {
+    if (meta === null || meta.role === 'VIEWER' || view.deleted) return;
+    const operationId = crypto.randomUUID();
+    const target = history.step(direction, operationId);
+    if (!target) return;
+    directions.set(operationId, direction);
+    edits.addUndo(target, server.version, operationId);
+    publish();
+    void drain();
   }
 
   function editInParts(cells: CellEdit[]): EditRefusal | null {
@@ -636,6 +726,8 @@ export function createOpenSheet({
     editCells,
     changeStructure,
     restoreVersion,
+    undo: () => stepHistory('undo'),
+    redo: () => stepHistory('redo'),
     onStructureChange(listener) {
       structureListeners.add(listener);
       return () => {

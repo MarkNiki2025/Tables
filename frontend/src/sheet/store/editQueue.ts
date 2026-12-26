@@ -5,6 +5,7 @@ import type {
   StructureChange,
   StructureRefusal,
 } from '@gridly/shared/contracts';
+import type { Action } from './undoHistory';
 import { carryCell, carryStructureChange, positionAfter } from '@gridly/shared/document';
 import { followStructureChange } from '@gridly/shared/formula';
 import { addressOf, keyOf } from '@/sheet/cell/address';
@@ -24,6 +25,7 @@ export interface QueuedEdit {
   allOrNothing: boolean;
   structure: { change: StructureChange; baseVersion: number } | null;
   restore?: number;
+  undo?: Action;
   failures: number;
 }
 
@@ -54,14 +56,16 @@ export interface EditQueue {
     allOrNothing: boolean,
     addressedAt: number,
     operationId?: string,
-  ) => void;
+  ) => string;
   addStructure: (
     change: StructureChange,
     baseVersion: number,
     addressedAt: number,
     operationId?: string,
-  ) => void;
-  addRestore: (version: number, addressedAt: number) => void;
+  ) => string;
+  addRestore: (version: number, addressedAt: number) => string;
+  addUndo: (target: Action, addressedAt: number, operationId: string) => void;
+  acceptOwn: (cells: { row: number; column: number }[], version: number) => void;
   first: () => QueuedEdit | undefined;
   isWaiting: (operationId: string) => boolean;
   requestOf: (edit: QueuedEdit) => SheetRequest;
@@ -141,6 +145,13 @@ export function createEditQueue(
   }
 
   function freeze(edit: QueuedEdit): SheetRequest {
+    if (edit.undo) {
+      return {
+        operationId: edit.operationId,
+        ...(edit.undo.allOrNothing && { allOrNothing: true }),
+        change: { type: 'UNDO', version: edit.undo.version ?? 0 },
+      };
+    }
     if (edit.restore !== undefined) {
       return {
         operationId: edit.operationId,
@@ -191,6 +202,7 @@ export function createEditQueue(
           failures: 0,
         },
       ]);
+      return operationId;
     },
     addStructure(change, baseVersion, addressedAt, operationId = crypto.randomUUID()) {
       rememberWaiting([
@@ -205,12 +217,14 @@ export function createEditQueue(
           failures: 0,
         },
       ]);
+      return operationId;
     },
     addRestore(version, addressedAt) {
+      const operationId = crypto.randomUUID();
       rememberWaiting([
         ...waiting,
         {
-          operationId: crypto.randomUUID(),
+          operationId,
           addressedAt,
           sent: [],
           drawn: [],
@@ -220,6 +234,28 @@ export function createEditQueue(
           failures: 0,
         },
       ]);
+      return operationId;
+    },
+    addUndo(target, addressedAt, operationId) {
+      rememberWaiting([
+        ...waiting,
+        {
+          operationId,
+          addressedAt,
+          sent: [],
+          drawn: [],
+          allOrNothing: target.allOrNothing,
+          structure: null,
+          undo: target,
+          failures: 0,
+        },
+      ]);
+    },
+    acceptOwn(cells, version) {
+      for (const { row, column } of cells) {
+        const key = keyOf(row, column);
+        ownAcceptedAt.set(key, Math.max(ownAcceptedAt.get(key) ?? 0, version));
+      }
     },
     first: () => waiting[0],
     isWaiting: (operationId) => waiting.some((edit) => edit.operationId === operationId),
@@ -283,7 +319,7 @@ export function createEditQueue(
       const nothingLost: Readdressed = { lost: [], refusal: null };
       if (!edit) return nothingLost;
       forget(edit);
-      if (edit.restore !== undefined) return nothingLost;
+      if (edit.restore !== undefined || edit.undo) return nothingLost;
       if (edit.structure) {
         const carried = carryStructureChange(
           edit.structure.change,

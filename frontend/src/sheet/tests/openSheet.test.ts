@@ -16,6 +16,7 @@ import {
   INTERNAL_ERROR_RETRIES,
   type Conflict,
   type StructureRefused,
+  type UndoOutcome,
 } from '@/sheet/store/openSheet';
 
 type Send = (operation: SheetRequest) => Promise<OperationResult>;
@@ -55,6 +56,7 @@ async function openSheet({
   const answers = holdable();
   const conflicts: Conflict[] = [];
   const structureRefusals: StructureRefused[] = [];
+  const incompleteUndos: UndoOutcome[] = [];
   const pushed: LoggedOperation[] = [];
   server.onAccepted((operation) => pushed.push(operation));
   const sheet = createOpenSheet({
@@ -69,6 +71,7 @@ async function openSheet({
     live,
     onConflict: (conflict) => conflicts.push(conflict),
     onStructureRefused: (refused) => structureRefusals.push(refused),
+    onUndoIncomplete: (outcome) => incompleteUndos.push(outcome),
     calculation,
     retryDelayMs: 0,
   });
@@ -81,6 +84,7 @@ async function openSheet({
     live,
     conflicts,
     structureRefusals,
+    incompleteUndos,
     answers,
     pushAll: () => {
       for (const operation of pushed.splice(0)) live.push(operation);
@@ -1308,5 +1312,29 @@ describe('restored versions', () => {
       { row: 4, column: 0, content: 'mine' },
     ]);
     expect(conflicts).toEqual([]);
+  });
+});
+
+describe('undo', () => {
+  it('reports a cell someone else changed as not undone and not as a conflict', async () => {
+    const { server, sheet, conflicts, incompleteUndos, sendAll, pushAll } = await openSheet();
+    sheet.editCells([
+      { row: 0, column: 0, content: 'mine' },
+      { row: 1, column: 0, content: 'also mine' },
+    ]);
+    await sendAll();
+    server.editBy('Taras', { row: 0, column: 0, content: 'his' });
+    pushAll();
+
+    sheet.undo();
+    await vi.waitFor(() => expect(sheet.getCell(1, 0)).toBe(''));
+
+    expect(sheet.getCell(0, 0)).toBe('his');
+    expect(incompleteUndos).toMatchObject([
+      { direction: 'undo', skipped: [{ row: 0, column: 0, changedBy: 'Taras' }] },
+    ]);
+    expect(conflicts).toEqual([]);
+    sheet.redo();
+    await vi.waitFor(() => expect(sheet.getCell(1, 0)).toBe('also mine'));
   });
 });
