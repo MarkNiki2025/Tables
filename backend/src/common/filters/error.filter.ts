@@ -8,6 +8,7 @@ import {
 import type { Response } from 'express';
 import { z } from 'zod';
 import { ApiException } from './api.exception.js';
+import { ClientLeftError } from './client-left.error.js';
 
 const httpErrorSchema = z.object({ status: z.int() });
 
@@ -16,6 +17,7 @@ export class ErrorFilter implements ExceptionFilter {
   private readonly logger = new Logger(ErrorFilter.name);
 
   catch(exception: unknown, host: ArgumentsHost): void {
+    if (exception instanceof ClientLeftError) return;
     const failure = reportFailure(exception, this.logger);
     host.switchToHttp().getResponse<Response>().status(failure.getStatus()).json(failure.error);
   }

@@ -55,12 +55,17 @@ export async function seedSheets(prisma: PrismaService): Promise<void> {
       create: { id, name, members: { create } },
       update: { name, members: { deleteMany: {}, create } },
     });
-    await operations.apply(id, author.id, {
-      operationId,
-      baseVersion: 0,
-      addressedAt: 0,
-      change: { type: 'SET_CONTENT', cells },
-    });
+    await operations.apply(
+      id,
+      author.id,
+      {
+        operationId,
+        baseVersion: 0,
+        addressedAt: 0,
+        change: { type: 'SET_CONTENT', cells },
+      },
+      new AbortController().signal,
+    );
   }
 }
 

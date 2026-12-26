@@ -16,6 +16,17 @@ export function isInsert({ type }: StructureChange): boolean {
   return type === 'INSERT_ROWS' || type === 'INSERT_COLUMNS';
 }
 
+const REVERSE_TYPE = {
+  INSERT_ROWS: 'DELETE_ROWS',
+  DELETE_ROWS: 'INSERT_ROWS',
+  INSERT_COLUMNS: 'DELETE_COLUMNS',
+  DELETE_COLUMNS: 'INSERT_COLUMNS',
+} as const;
+
+export function reverseOf({ type, at, count }: StructureChange): StructureChange {
+  return { type: REVERSE_TYPE[type], at, count };
+}
+
 export function lineCountOf(change: StructureChange): number {
   return axisOf(change) === 'row' ? MAX_ROW_COUNT : COLUMN_COUNT;
 }

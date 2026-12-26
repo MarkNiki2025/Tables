@@ -5,6 +5,7 @@ import type {
   StructureChange,
   StructureRefusal,
 } from '@gridly/shared/contracts';
+import type { Action } from './undoHistory';
 import { carryCell, carryStructureChange, positionAfter } from '@gridly/shared/document';
 import { followStructureChange } from '@gridly/shared/formula';
 import { addressOf, keyOf } from '@/sheet/cell/address';
@@ -23,6 +24,8 @@ export interface QueuedEdit {
   drawn: (EditedCell | null)[];
   allOrNothing: boolean;
   structure: { change: StructureChange; baseVersion: number } | null;
+  restore?: number;
+  undo?: Action;
   failures: number;
 }
 
@@ -38,6 +41,7 @@ export interface LostCell {
   yourContent: string;
   changedBy: string;
   deleted: boolean;
+  restored?: boolean;
 }
 
 export interface Readdressed {
@@ -52,13 +56,16 @@ export interface EditQueue {
     allOrNothing: boolean,
     addressedAt: number,
     operationId?: string,
-  ) => void;
+  ) => string;
   addStructure: (
     change: StructureChange,
     baseVersion: number,
     addressedAt: number,
     operationId?: string,
-  ) => void;
+  ) => string;
+  addRestore: (version: number, addressedAt: number) => string;
+  addUndo: (target: Action, addressedAt: number, operationId: string) => void;
+  acceptOwn: (cells: { row: number; column: number }[], version: number) => void;
   first: () => QueuedEdit | undefined;
   isWaiting: (operationId: string) => boolean;
   requestOf: (edit: QueuedEdit) => SheetRequest;
@@ -66,7 +73,7 @@ export interface EditQueue {
   failFirst: () => number;
   dropFirst: () => void;
   readdressFirst: (addressedAt: number) => Readdressed;
-  shift: (change: StructureChange) => void;
+  shift: (change: SavedStructureChange['change']) => void;
   redraw: () => void;
   drawnContentAt: (key: string) => string | undefined;
   answeredVersionAt: (key: string) => number;
@@ -138,6 +145,19 @@ export function createEditQueue(
   }
 
   function freeze(edit: QueuedEdit): SheetRequest {
+    if (edit.undo) {
+      return {
+        operationId: edit.operationId,
+        ...(edit.undo.allOrNothing && { allOrNothing: true }),
+        change: { type: 'UNDO', version: edit.undo.version ?? 0 },
+      };
+    }
+    if (edit.restore !== undefined) {
+      return {
+        operationId: edit.operationId,
+        change: { type: 'RESTORE', version: edit.restore },
+      };
+    }
     if (edit.structure) {
       const { change, baseVersion } = edit.structure;
       return { operationId: edit.operationId, baseVersion, addressedAt: edit.addressedAt, change };
@@ -182,6 +202,7 @@ export function createEditQueue(
           failures: 0,
         },
       ]);
+      return operationId;
     },
     addStructure(change, baseVersion, addressedAt, operationId = crypto.randomUUID()) {
       rememberWaiting([
@@ -196,6 +217,45 @@ export function createEditQueue(
           failures: 0,
         },
       ]);
+      return operationId;
+    },
+    addRestore(version, addressedAt) {
+      const operationId = crypto.randomUUID();
+      rememberWaiting([
+        ...waiting,
+        {
+          operationId,
+          addressedAt,
+          sent: [],
+          drawn: [],
+          allOrNothing: true,
+          structure: null,
+          restore: version,
+          failures: 0,
+        },
+      ]);
+      return operationId;
+    },
+    addUndo(target, addressedAt, operationId) {
+      rememberWaiting([
+        ...waiting,
+        {
+          operationId,
+          addressedAt,
+          sent: [],
+          drawn: [],
+          allOrNothing: target.allOrNothing,
+          structure: null,
+          undo: target,
+          failures: 0,
+        },
+      ]);
+    },
+    acceptOwn(cells, version) {
+      for (const { row, column } of cells) {
+        const key = keyOf(row, column);
+        ownAcceptedAt.set(key, Math.max(ownAcceptedAt.get(key) ?? 0, version));
+      }
     },
     first: () => waiting[0],
     isWaiting: (operationId) => waiting.some((edit) => edit.operationId === operationId),
@@ -217,7 +277,7 @@ export function createEditQueue(
         const drawn = edit.drawn[index] ?? null;
         const winner = winners.get(keyOf(sent.row, sent.column));
         if (winner) {
-          const deleted = winner.reason === 'DELETED' || !drawn;
+          const deleted = winner.reason !== undefined || !drawn;
           const shown = drawn ?? sent;
           if (!deleted)
             answered.set(keyOf(shown.row, shown.column), {
@@ -231,6 +291,7 @@ export function createEditQueue(
             yourContent: shown.content,
             changedBy: winner.changedBy,
             deleted,
+            ...(winner.reason === 'RESTORED' && { restored: true }),
           });
           return;
         }
@@ -258,6 +319,7 @@ export function createEditQueue(
       const nothingLost: Readdressed = { lost: [], refusal: null };
       if (!edit) return nothingLost;
       forget(edit);
+      if (edit.restore !== undefined || edit.undo) return nothingLost;
       if (edit.structure) {
         const carried = carryStructureChange(
           edit.structure.change,
@@ -272,26 +334,34 @@ export function createEditQueue(
         rememberWaiting([{ ...edit, addressedAt, structure }, ...rest]);
         return nothingLost;
       }
-      const drawn = drawnFor(edit.sent, edit.addressedAt);
-      const lost = edit.sent.flatMap((sent, index) =>
-        drawn[index] ? [] : [{ ...sent, yourContent: sent.content, changedBy: '', deleted: true }],
-      );
-      const kept = drawn.filter((cell) => cell !== null);
+      const later = structureChangesAfter(edit.addressedAt);
+      const carried = edit.sent.map((cell) => carryCell(cell, later));
+      const lost = edit.sent.flatMap((sent, index): LostCell[] => {
+        const result = carried[index];
+        if (!result || 'cell' in result) return [];
+        return [
+          {
+            row: sent.row,
+            column: sent.column,
+            yourContent: sent.content,
+            changedBy: '',
+            deleted: true,
+            ...(result.reason === 'RESTORED' && { restored: true }),
+          },
+        ];
+      });
+      const kept = carried.flatMap((result) => ('cell' in result ? [result.cell] : []));
       const isRefusedWhole = edit.allOrNothing && lost.length > 0;
       if (isRefusedWhole || kept.length === 0) rememberWaiting(rest);
       else rememberWaiting([{ ...edit, addressedAt, sent: kept, drawn: kept }, ...rest]);
-      return {
-        lost: lost.map(({ row, column, yourContent, changedBy, deleted }) => ({
-          row,
-          column,
-          yourContent,
-          changedBy,
-          deleted,
-        })),
-        refusal: null,
-      };
+      return { lost, refusal: null };
     },
     shift(change) {
+      if (change.type === 'RESTORE') {
+        answered = new Map();
+        ownAcceptedAt = new Map();
+        return;
+      }
       answered = shiftedKeys(answered, change, (edit) =>
         edit.isShiftedAlready
           ? edit

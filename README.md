@@ -15,19 +15,20 @@ Collaborative spreadsheets, a small analogue of Google Sheets: formulas, several
 - **Clipboard:** copy, cut and paste. The clipboard holds tab-separated text, so text in that form can be pasted in and out; this was tested with a plain text field, not with other spreadsheet programs. Copied formulas shift their references, and formulas follow cells that were cut and pasted.
 - **Formulas:** `SUM`, `AVG`, `MIN`, `MAX`, `COUNT`, `IF`, `ROUND`, `CONCAT`, ranges, `$` references, and the errors `#DIV/0!`, `#REF!`, `#NAME?`, `#VALUE!`, `#CYCLE!`.
 - **Working together:** accepted edits appear for everyone at once, each person sees who else is in the sheet and which cells they have selected, and conflicts are reported. After a lost connection the browser fetches what it missed and sends the edits that were waiting.
+- **Rows and columns:** inserting and deleting them from the menu that opens with a right click on a cell. Formulas follow the shift.
+- **Version history:** every saved action is a version with its author and time. Any member can open a version, with its changes highlighted; owners and editors can restore it.
+- **Undo and redo:** buttons, `Ctrl+Z`, and `Ctrl+Y` or `Ctrl+Shift+Z` (`Cmd` on a Mac), for up to 100 of your own actions. Other people's changes are not undone.
 - **Roles:** the server checks Owner, Editor and Viewer on every request.
 
 ## Not built yet
 
 Planned, but not in the code:
 
-- inserting and deleting rows and columns
-- undo and redo, version history and restoring a version (every change is already stored with its author, time and previous content)
 - inviting people by email, and view-only links. Until then only the test data has sheets with several members
 - column resizing, the fill handle, and formatting: bold, alignment, number formats, fill colour
 - currency, thousands separators, and dates as cell values
 - CSV import and export
-- a context menu, tooltips, coloured references in formulas, inserting a reference by clicking a cell, and function hints
+- tooltips, coloured references in formulas, inserting a reference by clicking a cell, and function hints
 - the optional extras: charts, conditional formatting, localized function names, cell comments
 
 The grid has not been checked on a phone, in Safari or with a screen reader.
@@ -138,6 +139,10 @@ The server runs with `NODE_ENV=production` there, so the sign-in cookie is `Secu
 
 **The conflict rule.** The edit the server accepted first wins. A cell is in conflict when somebody changed it after the version the author saw. In a change of many cells only the conflicting ones are refused, except when cells are moved: a move is saved whole or not at all, so nothing can be lost. The author gets a notice with the name of the other person and can restore their value with one button. Conflicts that arrive while the notice is shown join it, and the button restores them all. The offer stays for 15 seconds after the last conflict that joined it, and longer while the notice has focus or the pointer is on it. This is simpler to explain than merging, and nobody's value disappears silently.
 
+**Old versions.** No copies of the sheet are kept. Each operation stores the content it replaced, so an old version is rebuilt by walking back from the current sheet, newest change first. Restoring writes the old content as a new version and never removes anything from the history. Large old versions are rebuilt one at a time, so that other sheets stay responsive.
+
+**Undo.** An undo is an operation too, checked by the server. It returns the old content only to cells that still hold what your action wrote and that nobody else changed later. The skipped cells are reported with the name of the person who changed them.
+
 **Languages in formulas.** The database keeps one form: English function names, `,` between arguments and `.` in numbers. It is translated only when shown or typed. In Ukrainian `=SUM(1,5;A2)` is stored as `=SUM(1.5,A2)`, and an English user sees it that way. So people with different languages share one sheet, and the engine knows one syntax. Function names are English in both languages.
 
 **Sign-in.** The access token (a JWT, 15 minutes) is checked without a database query and lives only in the page's memory. The refresh token (30 days) is in an `HttpOnly` cookie, and the database stores only its hash. Each refresh replaces it, and using an old one ends the whole session, so a stolen token does not last. The price: after sign-out an access token that was already issued stays valid for up to 15 minutes.
@@ -157,7 +162,11 @@ Only what was typed: text, numbers and formulas. Results are never sent or store
 The one whose edit reached the server first. The other gets a notice with that person's name, sees the winning value and can restore their own with a button. The button stays for 15 seconds after the last conflict in the notice, and longer while the notice has focus or the pointer is on it. While someone is typing in a cell, another person's change does not replace the text.
 
 **A row is inserted above row 3. What happens to formulas, history and undo?**
-This is not built yet. The intention: inserting is an operation like any other, with its own version. It shifts references in the formulas, and references to deleted cells become `#REF!`. Edits that were waiting and undo steps must be shifted by the same rule, because they keep cell addresses.
+
+- **Formulas:** references to row 3 and below move down by one, and a range that spans row 3 grows. Deleting a row turns references to its cells into `#REF!`.
+- **Edits on their way:** an edit that someone sent before seeing the new row is moved to the right cell by the same rule.
+- **History:** the insert is one version, with its author. Older versions open as they were, before the row existed.
+- **Undo:** undoing the insert deletes the row, unless someone else has filled it or inserted a line inside it. Undoing an older edit finds its cells at their new address. Undoing a delete returns the row with its content and gives the formulas their references back.
 
 **How do you avoid redrawing 26,000 cells on every change?**
 Only the rows in view and a few around them exist on the page. Each cell reads its own content and value from the store and is rendered again only when one of them changes. Moving the selection or another person's cursor does not render the contents of cells.
@@ -183,6 +192,11 @@ The engine and the rules for applying changes are plain functions in `shared`, w
 - One action changes at most 10,000 cells. More is refused with a notice.
 - Restoring more than 10,000 refused cells at once is saved in parts, so it becomes several versions instead of one.
 - Changes to one sheet are applied one at a time, so a very large paste or a row inserted into the largest sheet makes other edits of that sheet wait for seconds.
+- Undo steps live in the browser tab and are lost when the page is reloaded. The version history stays.
+- A very old version of a very large sheet cannot be opened or restored: the filled cells multiplied by the row and column changes since then may be at most 3,000,000. In the largest sheet that is 11 such changes back.
+- An old version can show a few extra empty rows at the bottom. Its content is exact.
+- Deleting rows or columns with more than 10,000 saved cells and formulas cannot be undone, only restored from the history.
+- Undoing an insert is an ordinary delete, so a range that reached the edge of the sheet can become shorter. Restoring a version keeps it exact.
 - Renaming or deleting a sheet does not use that queue.
 - Edits from your own other tab can still count as a conflict.
 - The planned limit of 260,000 filled cells per sheet is not enforced yet.

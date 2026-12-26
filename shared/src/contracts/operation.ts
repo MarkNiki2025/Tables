@@ -1,33 +1,32 @@
 import { z } from 'zod';
-import {
-  CHANGED_CELLS_MAX,
-  COLUMN_COUNT,
-  CONTENT_MAX_LENGTH,
-  MAX_ROW_COUNT,
-  MISSED_OPERATIONS_MAX,
-} from '../document/limits.js';
+import { CHANGED_CELLS_MAX, MAX_ROW_COUNT, MISSED_OPERATIONS_MAX } from '../document/limits.js';
+import { cellContentSchema } from './cell.js';
 import { sheetRoleSchema } from './sheet.js';
 import {
+  loggedStructureChangeSchema,
   savedStructureChangeSchema,
-  structureChangeSchema,
   structureRefusalSchema,
   structureRequestSchema,
 } from './structure.js';
 
 const versionSchema = z.int().nonnegative();
-
-const contentSchema = z.string().max(CONTENT_MAX_LENGTH).refine(isStorable);
-
-export const cellPositionSchema = z.strictObject({
-  row: z.int().nonnegative().lt(MAX_ROW_COUNT),
-  column: z.int().nonnegative().lt(COLUMN_COUNT),
-});
-
-const cellContentSchema = cellPositionSchema.extend({ content: contentSchema });
+const savedVersionSchema = z.int().positive();
+const rowCountSchema = z.int().positive().max(MAX_ROW_COUNT);
 
 const requestedCellSchema = cellContentSchema.extend({ baseVersion: versionSchema.optional() });
 
-export const sheetChangeSchema = changeOf(cellContentSchema);
+export const sheetChangeSchema = changeOf(cellContentSchema).extend({
+  undoes: savedVersionSchema.optional(),
+});
+
+export const restoredSheetSchema = z.strictObject({
+  type: z.literal('RESTORE'),
+  version: savedVersionSchema,
+  rowCount: rowCountSchema,
+  previousRowCount: rowCountSchema,
+  movesLines: z.boolean(),
+  undoes: savedVersionSchema.optional(),
+});
 
 export const operationRequestSchema = z.strictObject({
   operationId: z.uuid(),
@@ -37,24 +36,43 @@ export const operationRequestSchema = z.strictObject({
   change: changeOf(requestedCellSchema),
 });
 
-export const sheetRequestSchema = z.union([operationRequestSchema, structureRequestSchema]);
+export const undoRequestSchema = z.strictObject({
+  operationId: z.uuid(),
+  allOrNothing: z.boolean().optional(),
+  change: z.strictObject({ type: z.literal('UNDO'), version: savedVersionSchema }),
+});
+
+export const restoreRequestSchema = z.strictObject({
+  operationId: z.uuid(),
+  change: z.strictObject({ type: z.literal('RESTORE'), version: savedVersionSchema }),
+});
+
+export const sheetRequestSchema = z.union([
+  operationRequestSchema,
+  structureRequestSchema,
+  undoRequestSchema,
+  restoreRequestSchema,
+]);
 
 export const operationResultSchema = z.strictObject({
   version: versionSchema,
   rejected: z.array(
-    cellContentSchema.extend({ changedBy: z.string(), reason: z.literal('DELETED').optional() }),
+    cellContentSchema.extend({
+      changedBy: z.string(),
+      reason: z.enum(['DELETED', 'RESTORED']).optional(),
+    }),
   ),
   refusal: structureRefusalSchema.optional(),
 });
 
 export const acceptedOperationSchema = z.strictObject({
-  version: z.int().positive(),
+  version: savedVersionSchema,
   operationId: z.uuid(),
   change: sheetChangeSchema,
 });
 
 export const loggedOperationSchema = acceptedOperationSchema.extend({
-  change: z.union([sheetChangeSchema, structureChangeSchema]),
+  change: z.union([sheetChangeSchema, loggedStructureChangeSchema, restoredSheetSchema]),
 });
 
 export const missedOperationsQuerySchema = z.strictObject({
@@ -78,14 +96,16 @@ export const sheetContentSchema = z.strictObject({
   name: z.string(),
   role: sheetRoleSchema,
   version: versionSchema,
-  rowCount: z.int().positive().max(MAX_ROW_COUNT),
+  rowCount: rowCountSchema,
   cells: z.array(cellContentSchema),
 });
 
-export type CellContent = z.infer<typeof cellContentSchema>;
 export type SheetChange = z.infer<typeof sheetChangeSchema>;
 export type RequestedChange = OperationRequest['change'];
 export type OperationRequest = z.infer<typeof operationRequestSchema>;
+export type UndoRequest = z.infer<typeof undoRequestSchema>;
+export type RestoreRequest = z.infer<typeof restoreRequestSchema>;
+export type RestoredSheet = z.infer<typeof restoredSheetSchema>;
 export type SheetRequest = z.infer<typeof sheetRequestSchema>;
 export type OperationResult = z.infer<typeof operationResultSchema>;
 export type AcceptedOperation = z.infer<typeof acceptedOperationSchema>;
@@ -100,10 +120,6 @@ function changeOf<Cell extends typeof cellContentSchema | typeof requestedCellSc
     type: z.literal('SET_CONTENT'),
     cells: z.array(cell).min(1).max(CHANGED_CELLS_MAX).refine(hasUniqueAddresses),
   });
-}
-
-function isStorable(content: string): boolean {
-  return !content.includes('\0') && !/\p{Surrogate}/u.test(content);
 }
 
 function hasUniqueAddresses(cells: { row: number; column: number }[]): boolean {

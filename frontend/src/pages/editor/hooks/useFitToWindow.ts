@@ -12,7 +12,8 @@ export function useFitToWindow(element: RefObject<HTMLElement | null>) {
     };
     fit();
     const page = 'ResizeObserver' in window ? new ResizeObserver(fit) : null;
-    if (target.parentElement) page?.observe(target.parentElement);
+    const content = target.closest('main');
+    if (content) page?.observe(content);
     window.addEventListener('resize', fit);
     return () => {
       page?.disconnect();

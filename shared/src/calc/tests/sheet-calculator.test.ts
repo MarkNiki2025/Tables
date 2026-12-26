@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CellContent } from '../../contracts/operation.js';
+import type { CellContent } from '../../contracts/cell.js';
 import { parseReference } from '../../formula/references.js';
 import { SheetCalculator, type CalculatedCell } from '../sheet-calculator.js';
 import type { CellValue } from '../values.js';

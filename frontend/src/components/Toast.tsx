@@ -17,6 +17,7 @@ export interface ToastAction {
 
 export interface ToastOptions {
   key?: string;
+  keep?: boolean;
   onClose?: () => void;
   onDismiss?: () => void;
 }
@@ -136,7 +137,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         );
       }
       return [
-        ...(action ? shown : shown.filter((toast) => toast.action)),
+        ...(action ? shown : shown.filter((toast) => toast.action || toast.options.keep)),
         { id, shown: id, message, action, options },
       ];
     });

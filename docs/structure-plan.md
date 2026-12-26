@@ -159,7 +159,7 @@ Stages 0 and 1 can be merged alone. Stages 2 and 3 only together: with the menu 
 
 ## 11. Decisions
 
-Mark chose the recommended option in all three on 2026-12-25. "Delete anyway" is the same request sent again with a new id and the version the notice came with.
+Mark chose the recommended option in all three on 2026-12-25. "Delete anyway" is a new request: the browser moves the lines to their current address and sends the version the notice came with.
 
 1. **Inserting a column when Z has data.** Recommended: refuse with a notice. Alternative: delete Z's data.
 2. **Deleting a row that someone changed a moment ago, before you saw it.** Recommended: refuse, name the person and offer "Delete anyway", as with every other conflict here. Alternative: delete at once.

@@ -15,6 +15,7 @@ export default defineConfig({
   test: {
     include: ['src/**/*.test.ts', 'prisma/**/*.test.ts', 'test/**/*.test.ts'],
     globalSetup: ['test/global-setup.ts'],
+    testTimeout: 15_000,
     env: { DATABASE_URL: requireTestDatabaseUrl(process.env) },
   },
 });

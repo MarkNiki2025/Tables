@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query } from '@nestjs/common';
 import { RequireRole } from '#api/access/utils/require-role.js';
+import { ClientSignal } from '#common/decorators/client-signal.decorator.js';
 import { CurrentUser } from '#common/decorators/current-user.decorator.js';
 import { ZodValidationPipe } from '#common/pipes/zod-validation.pipe.js';
 import type { MissedLogDto } from './dto/missed-log.dto.js';
@@ -31,7 +32,8 @@ export class OperationsController {
     @Param('id') sheetId: string,
     @CurrentUser() userId: string,
     @Body(new ZodValidationPipe(sheetRequestDtoSchema)) body: SheetRequestDto,
+    @ClientSignal() signal: AbortSignal,
   ): Promise<OperationResultDto> {
-    return this.operations.apply(sheetId, userId, body);
+    return this.operations.apply(sheetId, userId, body, signal);
   }
 }

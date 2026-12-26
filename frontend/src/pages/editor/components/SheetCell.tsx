@@ -11,9 +11,15 @@ interface SheetCellProps {
   grid: Grid;
   row: number;
   column: number;
+  highlighted: boolean;
 }
 
-export const SheetCell = memo(function SheetCell({ grid, row, column }: SheetCellProps) {
+export const SheetCell = memo(function SheetCell({
+  grid,
+  row,
+  column,
+  highlighted,
+}: SheetCellProps) {
   const { t } = useTranslation();
   const { sheet, selection, editor } = grid;
   const mark = useSyncExternalStore(selection.subscribe, () => selection.markAt(row, column));
@@ -41,7 +47,8 @@ export const SheetCell = memo(function SheetCell({ grid, row, column }: SheetCel
       aria-selected={mark !== ''}
       aria-labelledby={`cell-${address} cell-content-${address}`}
       tabIndex={active ? 0 : -1}
-      className="relative h-9 min-w-28 max-w-60 border-r border-b border-line p-0 outline-none"
+      data-changed={highlighted || undefined}
+      className="relative h-9 min-w-28 max-w-60 border-r border-b border-line p-0 outline-none data-changed:bg-accent/20"
     >
       <span id={`cell-${address}`} className="sr-only">
         {`${label}:`}

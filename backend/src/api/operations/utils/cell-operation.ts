@@ -1,4 +1,9 @@
-import type { OperationRequest, OperationResult, SheetChange } from '@gridly/shared/contracts';
+import type {
+  LoggedOperation,
+  OperationRequest,
+  OperationResult,
+  SheetChange,
+} from '@gridly/shared/contracts';
 import {
   applyChange,
   grownRowCount,
@@ -49,26 +54,39 @@ export async function saveCells(
   const rows = await readRows(transaction, sheet.id, rowsOf(carried));
   const version = sheet.version + 1;
   const applied = applyChange(rows, changeOf(carried.kept), { baseVersion, version, allOrNothing });
-  const rejected = await describeRejected(transaction, sheet.id, rows, carried, applied);
+  const rejected = await describeRejected(transaction, sheet.id, rows, carried, applied.rejected);
 
   const isRefusedWhole = allOrNothing === true && carried.lost.length > 0;
   if (isRefusedWhole || applied.accepted.length === 0) {
     return { result: { version: sheet.version, rejected } };
   }
 
-  await writeRows(transaction, sheet.id, applied.changedRows);
-  const accepted = await logOperation(transaction, sheet.id, {
-    version,
+  const accepted = await logCells(transaction, sheet, { operationId, userId: authorId }, applied);
+  return { result: { version, rejected }, accepted };
+}
+
+export async function logCells(
+  transaction: Prisma.TransactionClient,
+  sheet: LockedSheet,
+  { operationId, userId, undoes }: { operationId: string; userId: string; undoes?: number },
+  { changedRows, accepted, previous }: AppliedChange,
+): Promise<LoggedOperation> {
+  await writeRows(transaction, sheet.id, changedRows);
+  return logOperation(transaction, sheet.id, {
+    version: sheet.version + 1,
     operationId,
-    authorId,
-    change: { type: 'SET_CONTENT', cells: applied.accepted },
-    previous: applied.previous,
+    authorId: userId,
+    change: {
+      type: 'SET_CONTENT',
+      cells: accepted,
+      ...(undoes === undefined ? {} : { undoes }),
+    },
+    previous,
     rowCount: grownRowCount(
       sheet.rowCount,
-      applied.accepted.map(({ row }) => row),
+      accepted.map(({ row }) => row),
     ),
   });
-  return { result: { version, rejected }, accepted };
 }
 
 export async function repeatCells(
@@ -77,6 +95,7 @@ export async function repeatCells(
   request: OperationRequest,
   { version, change }: SavedCells,
 ): Promise<Outcome> {
+  if (change.undoes !== undefined) throw invalid('operationId');
   const { operationId, baseVersion, addressedAt, allOrNothing } = request;
   const beforeSave = await readChangesToCarry(transaction, sheet.id, {
     after: addressedAt,
@@ -101,7 +120,7 @@ export async function repeatCells(
     !(allOrNothing && rejectedCount > 0);
   if (!isSameRequest) throw invalid('operationId');
 
-  const rejected = await describeRejected(transaction, sheet.id, rows, carried, applied);
+  const rejected = await describeRejected(transaction, sheet.id, rows, carried, applied.rejected);
   return { result: { version, rejected }, accepted: { version, operationId, change } };
 }
 
@@ -127,16 +146,16 @@ function changeOf(cells: CarriedCell[]): { type: 'SET_CONTENT'; cells: Requested
   return { type: 'SET_CONTENT', cells: cells.map(({ cell }) => cell) };
 }
 
-function rowsOf({ kept, lost }: CarriedCells): number[] {
+export function rowsOf({ kept, lost }: CarriedCells): number[] {
   return [...kept, ...lost].map(({ cell }) => cell.row);
 }
 
-async function describeRejected(
+export async function describeRejected(
   transaction: Prisma.TransactionClient,
   sheetId: string,
   rows: SheetRows,
   { kept, lost }: CarriedCells,
-  { rejected }: AppliedChange,
+  rejected: RejectedCell[],
 ): Promise<Rejection[]> {
   if (lost.length === 0 && rejected.length === 0) return [];
   const authorAt = await readAuthors(transaction, sheetId, [
@@ -148,7 +167,7 @@ async function describeRejected(
   const describeLost = ({ sent, cell, reason, lostAt }: LostCell): Rejection => {
     const changedBy = authorAt(lostAt).name;
     const { row, column } = sent;
-    if (reason === 'DELETED') return { row, column, content: '', changedBy, reason };
+    if (reason !== 'TOO_LONG') return { row, column, content: '', changedBy, reason };
     const content = rows.get(cell.row)?.[cell.column]?.content ?? '';
     return { row, column, content, changedBy };
   };

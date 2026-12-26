@@ -9,10 +9,12 @@ import {
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import type { Grid } from '@pages/editor/hooks/useGrid';
 import { useFitToWindow } from '@pages/editor/hooks/useFitToWindow';
@@ -30,6 +32,8 @@ interface SheetGridProps {
   rowCount: number;
   label: string;
   offline: boolean;
+  scrollTop?: RefObject<number>;
+  isHighlighted?: (row: number, column: number) => boolean;
 }
 
 const ROW_HEIGHT = 36;
@@ -45,7 +49,14 @@ function Spacer({ height }: { height: number }) {
   );
 }
 
-export function SheetGrid({ grid, rowCount, label, offline }: SheetGridProps) {
+export function SheetGrid({
+  grid,
+  rowCount,
+  label,
+  offline,
+  scrollTop,
+  isHighlighted,
+}: SheetGridProps) {
   const { selection, editor } = grid;
   const viewport = useRef<HTMLDivElement>(null);
   const activeRow = useSyncExternalStore(selection.subscribe, () => selection.active().row);
@@ -74,6 +85,7 @@ export function SheetGrid({ grid, rowCount, label, offline }: SheetGridProps) {
   };
 
   const virtualizer = useVirtualizer({
+    initialOffset: () => scrollTop?.current ?? 0,
     count: shownRowCount,
     getScrollElement: () => viewport.current,
     estimateSize: () => ROW_HEIGHT,
@@ -84,11 +96,18 @@ export function SheetGrid({ grid, rowCount, label, offline }: SheetGridProps) {
 
   useFitToWindow(viewport);
 
+  useLayoutEffect(() => {
+    if (viewport.current && scrollTop) viewport.current.scrollTop = scrollTop.current;
+  }, [scrollTop]);
+
+  const mountReveal = useRef(revealRequest);
+
   useEffect(() => {
     grid.setShownRowCount(shownRowCount);
   }, [grid, shownRowCount]);
 
   useEffect(() => {
+    if (scrollTop?.current && revealRequest === mountReveal.current) return;
     const { row, column } = revealRequest.position;
     const cellAt = () =>
       viewport.current?.querySelector<HTMLTableCellElement>(`td[data-cell="${row}:${column}"]`);
@@ -103,7 +122,7 @@ export function SheetGrid({ grid, rowCount, label, offline }: SheetGridProps) {
       if (cell) revealCell(cell);
     });
     return () => cancelAnimationFrame(frame);
-  }, [revealRequest, virtualizer]);
+  }, [revealRequest, virtualizer, scrollTop]);
 
   const rowsPerPage = () =>
     Math.max(1, Math.floor((viewport.current?.clientHeight ?? 0) / ROW_HEIGHT) - 1);
@@ -138,7 +157,13 @@ export function SheetGrid({ grid, rowCount, label, offline }: SheetGridProps) {
           {item.index + 1}
         </th>
         {columns.map((column) => (
-          <SheetCell key={column} grid={grid} row={item.index} column={column} />
+          <SheetCell
+            key={column}
+            grid={grid}
+            row={item.index}
+            column={column}
+            highlighted={isHighlighted?.(item.index, column) ?? false}
+          />
         ))}
       </tr>,
     );
@@ -151,6 +176,9 @@ export function SheetGrid({ grid, rowCount, label, offline }: SheetGridProps) {
     <div
       ref={viewport}
       data-grid-viewport
+      onScroll={(event) => {
+        if (scrollTop) scrollTop.current = event.currentTarget.scrollTop;
+      }}
       onFocus={() => grid.shareSelection(true)}
       onBlur={(event) => {
         const next = event.relatedTarget;

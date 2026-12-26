@@ -16,6 +16,7 @@ import {
   INTERNAL_ERROR_RETRIES,
   type Conflict,
   type StructureRefused,
+  type UndoOutcome,
 } from '@/sheet/store/openSheet';
 
 type Send = (operation: SheetRequest) => Promise<OperationResult>;
@@ -55,6 +56,7 @@ async function openSheet({
   const answers = holdable();
   const conflicts: Conflict[] = [];
   const structureRefusals: StructureRefused[] = [];
+  const incompleteUndos: UndoOutcome[] = [];
   const pushed: LoggedOperation[] = [];
   server.onAccepted((operation) => pushed.push(operation));
   const sheet = createOpenSheet({
@@ -69,6 +71,7 @@ async function openSheet({
     live,
     onConflict: (conflict) => conflicts.push(conflict),
     onStructureRefused: (refused) => structureRefusals.push(refused),
+    onUndoIncomplete: (outcome) => incompleteUndos.push(outcome),
     calculation,
     retryDelayMs: 0,
   });
@@ -81,6 +84,7 @@ async function openSheet({
     live,
     conflicts,
     structureRefusals,
+    incompleteUndos,
     answers,
     pushAll: () => {
       for (const operation of pushed.splice(0)) live.push(operation);
@@ -462,6 +466,21 @@ describe('live changes', () => {
 
     await vi.waitFor(() => expect(sheet.getVersion()).toBe(205));
     expect(sheet.getCell(204, 0)).toBe('204');
+  });
+
+  it('recalculates waiting edits that a reload moved to other rows', async () => {
+    const { server, sheet, live } = await openSheet();
+    sheet.edit(4, 0, '49');
+    sheet.edit(5, 0, '54');
+    await vi.waitFor(() => expect(sheet.getValue(5, 0)).toBe(54));
+    server.changeStructureBy('Taras', { type: 'INSERT_ROWS', at: 0, count: 1 });
+    for (let row = 20; row < 221; row++) server.editBy('Taras', { row, column: 1, content: 'x' });
+
+    live.join(server.version);
+
+    await vi.waitFor(() => expect(sheet.getVersion()).toBe(server.version));
+    expect(sheet.getCell(5, 0)).toBe('49');
+    await vi.waitFor(() => expect(sheet.getValue(5, 0)).toBe(49));
   });
 
   it('sends edits made offline after the connection is back and catches up', async () => {
@@ -1205,7 +1224,9 @@ describe('inserted and deleted rows', () => {
       requests[0]?.operationId,
       requests[2]?.operationId,
     ]);
-    expect(requests.map(({ addressedAt }) => addressedAt)).toEqual([0, 7, 0]);
+    expect(requests.map((request) => 'addressedAt' in request && request.addressedAt)).toEqual([
+      0, 7, 0,
+    ]);
     expect(conflicts).toEqual([
       {
         cells: [
@@ -1243,5 +1264,89 @@ describe('inserted and deleted rows', () => {
 
     expect(sheet.changeStructure(insertRows(0))).toBe(false);
     expect(sheet.getView().pending).toBe(0);
+  });
+});
+
+describe('restored versions', () => {
+  const restoreFirstVersion = (server: TestSheetServer) =>
+    server.apply(
+      { operationId: crypto.randomUUID(), change: { type: 'RESTORE', version: 1 } },
+      'Taras',
+    );
+
+  it('drops a waiting edit when the restore moved lines and keeps its text', async () => {
+    const { server, sheet, conflicts, sendAll, pushAll } = await openSheet();
+    server.editBy('Taras', { row: 0, column: 0, content: 'first' });
+    server.changeStructureBy('Taras', { type: 'INSERT_ROWS', at: 0, count: 1 });
+    pushAll();
+    sheet.edit(4, 0, 'mine');
+    restoreFirstVersion(server);
+    pushAll();
+    await vi.waitFor(() => expect(sheet.getVersion()).toBe(3));
+
+    expect(sheet.getCell(4, 0)).toBe('');
+    await sendAll();
+
+    expect(server.cells()).toEqual([{ row: 0, column: 0, content: 'first' }]);
+    expect(conflicts.flatMap(({ cells }) => cells)).toMatchObject([
+      { yourContent: 'mine', deleted: true, restored: true },
+    ]);
+  });
+
+  it('saves a waiting edit when the restore moved no lines', async () => {
+    const { server, sheet, conflicts, sendAll, pushAll } = await openSheet();
+    server.editBy('Taras', { row: 0, column: 0, content: 'first' });
+    server.editBy('Taras', { row: 0, column: 0, content: 'second' });
+    pushAll();
+    sheet.edit(4, 0, 'mine');
+    restoreFirstVersion(server);
+    pushAll();
+    await vi.waitFor(() => expect(sheet.getCell(0, 0)).toBe('first'));
+
+    expect(sheet.getCell(4, 0)).toBe('mine');
+    await sendAll();
+
+    expect(sheet.getCell(4, 0)).toBe('mine');
+    expect(server.cells()).toEqual([
+      { row: 0, column: 0, content: 'first' },
+      { row: 4, column: 0, content: 'mine' },
+    ]);
+    expect(conflicts).toEqual([]);
+  });
+});
+
+describe('undo', () => {
+  it('forgets a restore that changed nothing, so undo cannot reach an older version', async () => {
+    const server = createTestSheetServer();
+    server.editBy('Olena', { row: 0, column: 0, content: 'typed before the page was opened' });
+    const nothingSaved = () => Promise.resolve({ version: server.version, rejected: [] });
+    const { sheet } = await openSheet({ server, send: () => nothingSaved });
+
+    sheet.restoreVersion(1);
+    await vi.waitFor(() => expect(sheet.getView().pending).toBe(0));
+
+    expect(sheet.getView().canUndo).toBe(false);
+  });
+
+  it('reports a cell someone else changed as not undone and not as a conflict', async () => {
+    const { server, sheet, conflicts, incompleteUndos, sendAll, pushAll } = await openSheet();
+    sheet.editCells([
+      { row: 0, column: 0, content: 'mine' },
+      { row: 1, column: 0, content: 'also mine' },
+    ]);
+    await sendAll();
+    server.editBy('Taras', { row: 0, column: 0, content: 'his' });
+    pushAll();
+
+    sheet.undo();
+    await vi.waitFor(() => expect(sheet.getCell(1, 0)).toBe(''));
+
+    expect(sheet.getCell(0, 0)).toBe('his');
+    expect(incompleteUndos).toMatchObject([
+      { direction: 'undo', skipped: [{ row: 0, column: 0, changedBy: 'Taras' }] },
+    ]);
+    expect(conflicts).toEqual([]);
+    sheet.redo();
+    await vi.waitFor(() => expect(sheet.getCell(1, 0)).toBe('also mine'));
   });
 });
