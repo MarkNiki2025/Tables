@@ -1316,6 +1316,18 @@ describe('restored versions', () => {
 });
 
 describe('undo', () => {
+  it('forgets a restore that changed nothing, so undo cannot reach an older version', async () => {
+    const server = createTestSheetServer();
+    server.editBy('Olena', { row: 0, column: 0, content: 'typed before the page was opened' });
+    const nothingSaved = () => Promise.resolve({ version: server.version, rejected: [] });
+    const { sheet } = await openSheet({ server, send: () => nothingSaved });
+
+    sheet.restoreVersion(1);
+    await vi.waitFor(() => expect(sheet.getView().pending).toBe(0));
+
+    expect(sheet.getView().canUndo).toBe(false);
+  });
+
   it('reports a cell someone else changed as not undone and not as a conflict', async () => {
     const { server, sheet, conflicts, incompleteUndos, sendAll, pushAll } = await openSheet();
     sheet.editCells([

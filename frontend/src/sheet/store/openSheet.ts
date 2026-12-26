@@ -430,7 +430,11 @@ export function createOpenSheet({
     return !operation || operation.operationId === operationId;
   }
 
-  async function confirmSaved(operationId: string, version: number) {
+  async function confirmSaved({ operationId, addressedAt }: QueuedEdit, version: number) {
+    if (version <= addressedAt) {
+      discardAction(operationId);
+      return undefined;
+    }
     history.accept(operationId, version);
     publish();
     if (version > server.version) await catchUp();
@@ -449,7 +453,8 @@ export function createOpenSheet({
     publish();
   }
 
-  async function settleUndo({ operationId }: QueuedEdit, result: OperationResult) {
+  async function settleUndo(edit: QueuedEdit, result: OperationResult) {
+    const { operationId } = edit;
     edits.settleFirst(result);
     const direction = directions.get(operationId) ?? 'undo';
     directions.delete(operationId);
@@ -459,23 +464,18 @@ export function createOpenSheet({
       discardAction(operationId);
       return;
     }
-    const operation = await confirmSaved(operationId, result.version);
+    const operation = await confirmSaved(edit, result.version);
     if (operation?.change.type === 'SET_CONTENT') {
       edits.acceptOwn(operation.change.cells, operation.version);
     }
   }
 
-  function settleStructure(
-    { addressedAt }: QueuedEdit,
-    change: StructureChange,
-    result: OperationResult,
-  ) {
-    const operationId = edits.first()?.operationId ?? '';
+  function settleStructure(edit: QueuedEdit, change: StructureChange, result: OperationResult) {
     edits.settleFirst(result);
     if (result.refusal) {
-      discardAction(operationId);
-      void reportStructureRefusal(result.refusal, change, addressedAt, result.version);
-    } else void confirmSaved(operationId, result.version);
+      discardAction(edit.operationId);
+      void reportStructureRefusal(result.refusal, change, edit.addressedAt, result.version);
+    } else void confirmSaved(edit, result.version);
   }
 
   function settle(edit: QueuedEdit, result: OperationResult) {
@@ -485,7 +485,7 @@ export function createOpenSheet({
     }
     if (edit.restore !== undefined) {
       edits.settleFirst(result);
-      void confirmSaved(edit.operationId, result.version);
+      void confirmSaved(edit, result.version);
       return;
     }
     const lost = edits.settleFirst(result);
@@ -502,7 +502,7 @@ export function createOpenSheet({
       );
     }
     showChanges(changed);
-    if (accepted.length > 0) void confirmSaved(edit.operationId, result.version);
+    if (accepted.length > 0) void confirmSaved(edit, result.version);
     else {
       discardAction(edit.operationId);
       if (result.version > server.version) void catchUp();
