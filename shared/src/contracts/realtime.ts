@@ -2,9 +2,18 @@ import { z } from 'zod';
 import { errorResponseSchema } from './errors.js';
 import { cellPositionSchema } from './cell.js';
 import type { LoggedOperation } from './operation.js';
+import { secretTokenSchema } from './sharing.js';
+import { sheetRoleSchema } from './sheet.js';
 
 export const REALTIME_PATH = '/api/socket.io';
 export const PRESENCE_COLOR_COUNT = 8;
+
+export const handshakeSchema = z.union([
+  z.strictObject({ token: z.string() }),
+  z.strictObject({ shareToken: secretTokenSchema }),
+]);
+
+export const roleChangeSchema = z.strictObject({ role: sheetRoleSchema });
 
 export const joinRequestSchema = z.strictObject({ sheetId: z.uuid() });
 
@@ -34,6 +43,8 @@ export const presenceSchema = z.array(participantSchema);
 
 export const sheetClosedSchema = z.strictObject({ code: z.literal('NOT_FOUND') });
 
+export type Handshake = z.infer<typeof handshakeSchema>;
+export type RoleChange = z.infer<typeof roleChangeSchema>;
 export type JoinRequest = z.infer<typeof joinRequestSchema>;
 export type JoinAnswer = z.infer<typeof joinAnswerSchema>;
 export type Selection = z.infer<typeof selectionSchema>;
@@ -49,4 +60,5 @@ export interface ServerToClientEvents {
   operation: (operation: LoggedOperation) => void;
   presence: (participants: Participant[]) => void;
   closed: (reason: SheetClosed) => void;
+  role: (change: RoleChange) => void;
 }

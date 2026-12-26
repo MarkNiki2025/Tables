@@ -38,7 +38,7 @@ Process for every feature:
 | Frontend | React 19, Vite, Tailwind CSS 4, TanStack Query, TanStack Virtual, React Router, i18next |
 | Formulas | Our own engine in `shared`, no formula library |
 | Tests | Vitest, Playwright |
-| Environment | npm workspaces, Docker Compose (PostgreSQL, Mailpit) |
+| Environment | npm workspaces, Docker Compose (PostgreSQL) |
 
 Do not upgrade these without discussion:
 
@@ -59,7 +59,7 @@ backend/
   src/app.ts         creates the application, also used by tests
   src/app.module.ts  root module
   test/         helpers and setup for tests on the test database
-  src/api/      auth, sheets, access, operations, realtime, history, csv, mail, health
+  src/api/      auth, sheets, access, sharing, operations, realtime, history, csv, mail, health
   src/common/   guards, pipes, filters, decorators
   src/infra/    configuration, PrismaService, logging
 frontend/src/
