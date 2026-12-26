@@ -4,7 +4,7 @@ import { createBatchCalculator } from '@/sheet/batchCalculator';
 import type { CalculationRequest } from '@/sheet/calculation';
 
 vi.mock('@/sheet/liveConnection', async () => {
-  const { createFakeLive, rememberFakeLive } = await import('@/testLive');
+  const { createFakeLive, rememberFakeLive } = await import('@/tests/testLive');
   return { createLiveConnection: () => rememberFakeLive(createFakeLive()) };
 });
 

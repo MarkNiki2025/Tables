@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { setSession } from '@entities/http';
 import { i18n } from '@i18n';
 import { openApp, signedIn } from '@/testApp';
-import { reply, replyWithError, replyWithSession, stubServer, taras } from '@/testServer';
+import { reply, replyWithError, replyWithSession, stubServer, taras } from '@/tests/testServer';
 
 const budget: SheetSummary = {
   id: '0b7f3a52-1c1d-4f0e-9d55-7a1f0c2e4b01',

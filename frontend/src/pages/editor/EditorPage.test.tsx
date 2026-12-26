@@ -10,8 +10,8 @@ import { setSession } from '@entities/http';
 import { i18n } from '@i18n';
 import { openApp, signedIn } from '@/testApp';
 import { displayCell } from '@/sheet/displayValue';
-import { latestFakeLive } from '@/testLive';
-import { deferred, reply, stubServer, type RecordedRequest } from '@/testServer';
+import { latestFakeLive } from '@/tests/testLive';
+import { deferred, reply, stubServer, type RecordedRequest } from '@/tests/testServer';
 
 vi.mock('@/sheet/displayValue', async (importOriginal) => {
   const original = await importOriginal<typeof import('@/sheet/displayValue')>();

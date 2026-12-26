@@ -244,20 +244,24 @@ export function EditorPage() {
   const saving = view.offline ? t('editor.offline') : slowSave ? t('editor.saving') : '';
 
   return (
-    <main className="mb-4 flex max-w-none min-w-0 flex-col gap-3">
+    <main className="flex max-w-none min-w-0 flex-col gap-2 ">
       <title>{`${header.name} – Gridly`}</title>
       <Link to="/" className="self-start">
-        {t('editor.back')}
+        <Button>
+          {t('editor.back')}
+        </Button>
       </Link>
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <h1 className="wrap-anywhere">{header.name}</h1>
+      <div className="flex flex-wrap items-baseline justify-between gap-3 ">
+        <h1 className="wrap-anywhere ">
+          {header.name}
+        </h1>
+        <p role="status" className="text-sm text-quiet">
+        {saving}
+        </p>
         <span className="rounded-full border border-control-line px-2.5 py-0.5 text-sm">
           {t(`roles.${header.role}`)}
         </span>
       </div>
-      <p role="status" className="min-h-6 text-sm text-quiet">
-        {saving}
-      </p>
       <PeopleInSheet presence={sheet.presence} />
       {liveDown && <p role="status">{t('editor.liveDown')}</p>}
       {view.error && <p role="alert">{t(`errors.${view.error}`)}</p>}

@@ -8,8 +8,8 @@ import type {
 } from '@gridly/shared/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@entities/http';
-import { createFakeLive, OWN_PARTICIPANT_ID } from '@/testLive';
-import { createTestSheetServer, type TestSheetServer } from '@/testSheetServer';
+import { createFakeLive, OWN_PARTICIPANT_ID } from '@/tests/testLive';
+import { createTestSheetServer, type TestSheetServer } from '@/tests/testSheetServer';
 import { createCalculation, type Calculation } from './calculation';
 import {
   createOpenSheet,

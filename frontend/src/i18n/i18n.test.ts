@@ -1,6 +1,6 @@
 import { fieldErrorCodeSchema } from '@gridly/shared/contracts';
 import { describe, expect, it } from 'vitest';
-import { ERROR_STATUS } from '@/testServer';
+import { ERROR_STATUS } from '@/tests/testServer';
 import { en } from './en';
 import { uk } from './uk';
 
