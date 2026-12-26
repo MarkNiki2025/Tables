@@ -13,7 +13,7 @@ import { Input } from '@components/Input';
 import { useInvite } from '@entities/member/hooks/useSharing';
 import { DaysSelect } from './DaysSelect';
 import { Failure } from './Failure';
-import { Select } from './Select';
+import { Select } from '@components/Select';
 
 export function InviteForm({ sheetId }: { sheetId: string }) {
   const { t } = useTranslation();
