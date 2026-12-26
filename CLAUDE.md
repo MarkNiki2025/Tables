@@ -141,7 +141,7 @@ Create a folder when there is code for it. Do not add empty placeholders.
 - Change the schema only through Prisma migrations. Never edit an applied migration.
 - A sheet row is one `SheetRow` record with its cells in JSON. Do not store empty rows.
 - An operation runs in one transaction with the sheet locked. Broadcast to other clients only after the commit.
-- Raw SQL is allowed only in the `operations` module, for locking and bulk shifting, and only with parameters. The one exception is `SELECT 1` in the `health` module.
+- Raw SQL is allowed only in the `operations` module, for locking, bulk shifting, bulk row writes, counting filled cells and the version list, and only with parameters. The one exception is `SELECT 1` in the `health` module.
 - Store refresh, invitation and share link tokens as hashes.
 
 ## Sign-in
