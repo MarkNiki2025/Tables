@@ -88,6 +88,23 @@ describe('sheet list', () => {
     expect(screen.queryByRole('button', { name: 'Дії з таблицею «Склад»' })).toBeNull();
   });
 
+  it('filters by name ignoring case and clears the search with Escape', async () => {
+    stubServer(serverWithSheets(budget, stock));
+    const user = openApp('/sheets');
+    await sheet('Бюджет');
+    const search = screen.getByRole('searchbox', { name: 'Пошук таблиць' });
+
+    await user.type(search, 'СКЛ');
+    expect(screen.queryByRole('heading', { name: 'Бюджет' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Склад' })).toBeTruthy();
+    await user.type(search, 'х');
+    expect(screen.getByText('Нічого не знайдено за запитом «СКЛх».')).toBeTruthy();
+    await user.keyboard('{Escape}');
+
+    expect(screen.getByRole('heading', { name: 'Бюджет' })).toBeTruthy();
+    expect(search).toHaveProperty('value', '');
+  });
+
   it('offers a retry when it cannot be loaded', async () => {
     const answers = [replyWithError({ code: 'INTERNAL_ERROR' })];
     stubServer({

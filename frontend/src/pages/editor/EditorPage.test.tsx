@@ -513,7 +513,7 @@ describe('sheet editor', () => {
 
     await user.click(cellOf('B2'));
     await user.keyboard('{Shift>}{ArrowRight}{ArrowDown}{/Shift}');
-    await user.click(screen.getByRole('link', { name: 'До списку таблиць' }));
+    await user.click(screen.getByRole('link', { name: 'Список таблиць' }));
 
     expect(live.selections).toEqual([
       { from: { row: 1, column: 1 }, to: { row: 1, column: 1 } },
@@ -537,7 +537,7 @@ describe('sheet editor', () => {
       to: { row: 1, column: 1 },
     });
 
-    await user.click(screen.getByRole('link', { name: 'До списку таблиць' }));
+    await user.click(screen.getByRole('link', { name: 'Список таблиць' }));
     expect(live.selections.at(-1)).toBeNull();
   });
 
