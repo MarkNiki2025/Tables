@@ -1,6 +1,6 @@
 import { Injectable, type OnModuleDestroy } from '@nestjs/common';
 import type { LoggedOperation, SheetRole } from '@gridly/shared/contracts';
-import { AccessService } from '#api/access/access.service.js';
+import { AccessService } from '#internal/access/access.service.js';
 import { ApiException } from '#common/filters/api.exception.js';
 import { hashToken } from '#common/secret-token.js';
 import { PrismaService } from '#infra/prisma/prisma.service.js';

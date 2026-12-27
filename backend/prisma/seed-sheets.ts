@@ -1,5 +1,5 @@
 import type { CellContent, SheetRole } from '@gridly/shared/contracts';
-import { AccessService } from '#api/access/access.service.js';
+import { AccessService } from '#internal/access/access.service.js';
 import { OperationsService } from '#api/operations/operations.service.js';
 import { RealtimeService } from '#api/realtime/realtime.service.js';
 import type { PrismaService } from '#infra/prisma/prisma.service.js';

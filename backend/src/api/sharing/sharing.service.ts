@@ -6,8 +6,8 @@ import {
   type GivenRole,
   type SheetRole,
 } from '@gridly/shared/contracts';
-import { AccessService } from '#api/access/access.service.js';
-import { MailService } from '#api/mail/mail.service.js';
+import { AccessService } from '#internal/access/access.service.js';
+import { MailService } from '#internal/mail/mail.service.js';
 import type { MissedLogDto } from '#api/operations/dto/missed-log.dto.js';
 import type { MissedOperationsQueryDto } from '#api/operations/dto/missed-operations-query.dto.js';
 import { OperationsService } from '#api/operations/operations.service.js';

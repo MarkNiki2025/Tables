@@ -1,5 +1,5 @@
 import { Module, type DynamicModule } from '@nestjs/common';
-import { AccessModule } from '#api/access/access.module.js';
+import { AccessModule } from '#internal/access/access.module.js';
 import { OperationsModule } from '#api/operations/operations.module.js';
 import { RealtimeModule } from '#api/realtime/realtime.module.js';
 import { SheetsModule } from '#api/sheets/sheets.module.js';
