@@ -1,7 +1,7 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
 import type { SheetRole } from '@gridly/shared/contracts';
 import { z } from 'zod';
-import { CurrentSheetRole, RequireRole } from '#api/access/utils/require-role.js';
+import { CurrentSheetRole, RequireRole } from '#internal/access/utils/require-role.js';
 import { ClientSignal } from '#common/decorators/client-signal.decorator.js';
 import { ZodValidationPipe } from '#common/pipes/zod-validation.pipe.js';
 import type { VersionContentDto } from './dto/version-content.dto.js';

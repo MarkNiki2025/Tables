@@ -10,7 +10,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import type { SheetRole } from '@gridly/shared/contracts';
 import { z } from 'zod';
-import { AccessService } from '#api/access/access.service.js';
+import { AccessService } from '#internal/access/access.service.js';
 import { ApiException } from '#common/filters/api.exception.js';
 import type { AuthenticatedRequest } from '#common/guards/access-token.guard.js';
 

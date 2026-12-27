@@ -61,7 +61,7 @@ SheetSummary { id, name, role: "OWNER" | "EDITOR" | "VIEWER", updatedAt }
 
 - [x] Prisma models and migration.
 - [x] `sheet.ts` contracts, `FORBIDDEN` in `errors.ts`, its text in both languages.
-- [x] `backend/src/api/access/`: a decorator that names the lowest allowed role and a guard that reads `SheetMember` for `:id` and passes the role to the handler. Later cell and operation endpoints reuse it.
+- [x] `backend/src/internal/access/`: a decorator that names the lowest allowed role and a guard that reads `SheetMember` for `:id` and passes the role to the handler. Later cell and operation endpoints reuse it.
 
 ## 6. Stage 1A: Backend
 
@@ -89,4 +89,4 @@ SheetSummary { id, name, role: "OWNER" | "EDITOR" | "VIEWER", updatedAt }
 ## 9. Decisions
 
 - Rename and delete do not go through an operation: the sheet itself is not part of the operation log, only its content is. The history does not show a rename and undo does not revert it.
-- `api/access` has a module and a service now. Its controller comes with the member endpoints.
+- `internal/access` has a module and a service now. Its controller comes with the member endpoints.

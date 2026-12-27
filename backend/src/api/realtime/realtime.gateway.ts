@@ -11,7 +11,7 @@ import {
   type OnGatewayInit,
 } from '@nestjs/websockets';
 import { REALTIME_PATH } from '@gridly/shared/contracts';
-import { AccessService } from '#api/access/access.service.js';
+import { AccessService } from '#internal/access/access.service.js';
 import { Public } from '#common/decorators/public.decorator.js';
 import { ApiException } from '#common/filters/api.exception.js';
 import { reportFailure } from '#common/filters/error.filter.js';

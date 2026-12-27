@@ -10,7 +10,7 @@ import {
   Post,
 } from '@nestjs/common';
 import type { SheetRole } from '@gridly/shared/contracts';
-import { CurrentSheetRole, RequireRole } from '#api/access/utils/require-role.js';
+import { CurrentSheetRole, RequireRole } from '#internal/access/utils/require-role.js';
 import { CurrentUser } from '#common/decorators/current-user.decorator.js';
 import { ZodValidationPipe } from '#common/pipes/zod-validation.pipe.js';
 import { createSheetDtoSchema, type CreateSheetDto } from './dto/create-sheet.dto.js';

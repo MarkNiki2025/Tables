@@ -2,8 +2,8 @@ import { Controller, Get, Module, type DynamicModule, type INestApplication } fr
 import { NestFactory } from '@nestjs/core';
 import type { SheetRole } from '@gridly/shared/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { AccessModule } from '#api/access/access.module.js';
-import { CurrentSheetRole, RequireRole } from '#api/access/utils/require-role.js';
+import { AccessModule } from '#internal/access/access.module.js';
+import { CurrentSheetRole, RequireRole } from '#internal/access/utils/require-role.js';
 import { AppModule } from '#app.module.js';
 import { ErrorFilter } from '#common/filters/error.filter.js';
 import { parseEnv } from '#infra/config/env.js';

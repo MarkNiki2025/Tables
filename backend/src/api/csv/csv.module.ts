@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { AccessModule } from '#api/access/access.module.js';
+import { AccessModule } from '#internal/access/access.module.js';
 import { CsvController } from './csv.controller.js';
 import { CsvService } from './csv.service.js';
 

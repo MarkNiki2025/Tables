@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { LoggedOperation } from '@gridly/shared/contracts';
 import { MISSED_OPERATIONS_MAX, MISSED_STRUCTURE_CHANGES_MAX } from '@gridly/shared/document';
 import { parseFormula, type FormulaProblem } from '@gridly/shared/formula';
-import { AccessService } from '#api/access/access.service.js';
+import { AccessService } from '#internal/access/access.service.js';
 import { RealtimeService } from '#api/realtime/realtime.service.js';
 import { ApiException } from '#common/filters/api.exception.js';
 import type { Prisma } from '#generated/prisma/client.js';

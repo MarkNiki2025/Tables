@@ -1,5 +1,5 @@
 import type { Locale } from '@gridly/shared/contracts';
-import type { MailMessage } from '#api/mail/mail.service.js';
+import type { MailMessage } from '#internal/mail/mail.service.js';
 
 export interface InvitationDetails {
   to: string;

@@ -86,7 +86,7 @@ New `shared/src/contracts/sharing.ts`. All routes start with `/api`.
 ## 6. Where the code goes
 
 - `backend/src/api/sharing/`: one module, controller and service for members, invitations and links. It uses `access`, `realtime` and `mail`. A new folder, approved by Mark.
-- `backend/src/api/mail/`: a service that sends one message. No controller.
+- `backend/src/internal/mail/`: a service that sends one message. No controller.
 - Mail goes through an ordinary Gmail account over SMTP (`smtp.gmail.com`, port 465). No Mailpit. Gmail needs 2-Step Verification and an app password; Mark puts the values into `docker/.env` himself.
 - Environment: `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`, `APP_URL`; `docker/.env.example` lists them, the secrets empty.
 - Without the SMTP settings the project still runs: the invitation is saved and the answer says `emailSent: false`. Outside production the server also writes the link to its log, so a reviewer can try invitations without a Gmail account.

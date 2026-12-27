@@ -12,7 +12,7 @@ import {
   type SheetRole,
 } from '@gridly/shared/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MailService, type MailMessage } from '#api/mail/mail.service.js';
+import { MailService, type MailMessage } from '#internal/mail/mail.service.js';
 import { PrismaService } from '#infra/prisma/prisma.service.js';
 import { startTestApp } from '#test/app.js';
 import { newAccount, readSignedIn, send, type RequestOptions, type SignedIn } from '#test/http.js';
