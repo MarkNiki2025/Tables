@@ -20,6 +20,7 @@ import {
 } from '@gridly/shared/document';
 import type { Prisma } from '#generated/prisma/client.js';
 import { undoColumnWidth } from './column-width-operation.js';
+import { refuseOverfilling } from './filled-cells.js';
 import { StructureRefusedError } from './follow-formulas.js';
 import { carryLines, readChangesSince, versionThatSplit } from './later-changes.js';
 import {
@@ -138,12 +139,14 @@ async function undoDelete(
     sheet.id,
     [...cells, ...formats].map(({ row }) => row),
   );
-  const { changedRows } = applyChange(
+  const applied = applyChange(
     rows,
     { type: 'SET_CONTENT', cells, formats },
     { baseVersion: sheet.version, version },
   );
-  await writeRows(transaction, sheet.id, changedRows);
+  const rowCount = rowCountAfter(insert, sheet.rowCount);
+  await refuseOverfilling(transaction, sheet.id, rowCount, applied);
+  await writeRows(transaction, sheet.id, applied.changedRows);
 
   const columnWidths = { ...widthsAfter(sheet.columnWidths, insert), ...lines.columnWidths };
   const replaced = [...notRestorable, ...formulas.map(({ shown }) => shown)];
@@ -158,7 +161,7 @@ async function undoDelete(
       ...(Object.keys(lines.columnWidths).length > 0 && { columnWidths: lines.columnWidths }),
       undoes,
     }),
-    rowCount: rowCountAfter(insert, sheet.rowCount),
+    rowCount,
     columnWidths,
     previous: [...new Map(replaced.map((cell) => [cellKey(cell), cell])).values()],
     previousLook: lookOf(formatsOf(pushedOut), replacedWidths(insert, sheet, columnWidths)),

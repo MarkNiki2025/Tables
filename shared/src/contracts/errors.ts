@@ -37,6 +37,7 @@ export const errorResponseSchema = z.discriminatedUnion('code', [
       'FORMULA_TOO_LONG',
       'FORMULA_TOO_DEEP',
       'SHEET_OUTDATED',
+      'SHEET_FULL',
       'VERSION_TOO_FAR',
       'INVITATION_INVALID',
       'INVITATION_OTHER_EMAIL',

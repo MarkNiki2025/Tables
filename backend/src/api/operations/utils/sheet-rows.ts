@@ -106,6 +106,18 @@ export function formatsOf(cells: StoredCell[]): FormattedCell[] {
     .map(({ row, column, format }) => ({ row, column, format }));
 }
 
+export async function countFilledCells(
+  transaction: Prisma.TransactionClient,
+  sheetId: string,
+): Promise<number> {
+  const [counted] = await transaction.$queryRaw<{ count: number | null }[]>`
+    SELECT sum(jsonb_array_length(
+      jsonb_path_query_array("cells", '$.*.content ? (@ != "")')))::int AS "count"
+    FROM "SheetRow"
+    WHERE "sheetId" = ${sheetId}::uuid`;
+  return counted?.count ?? 0;
+}
+
 export async function countContentsAndFormats(
   client: Prisma.TransactionClient,
   sheetId: string,
