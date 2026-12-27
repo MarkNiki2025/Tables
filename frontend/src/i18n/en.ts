@@ -34,6 +34,8 @@ export const en: Texts = {
   sheets: {
     title: 'My sheets',
     empty: 'There are no sheets here yet.',
+    search: 'Search sheets',
+    notFound: 'No sheets match “{{query}}”.',
     edited: 'Edited {{when}}',
     actions: 'Actions for “{{name}}”',
     name: 'Name',
