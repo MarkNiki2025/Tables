@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LiveEvents } from '@/sheet/connection/liveConnection';
+import type { LiveEvents } from '@entities/sheet/connection/liveConnection';
 
 type Handler = (...args: unknown[]) => void;
 type JoinAnswerer = (answer: (result: unknown) => void) => void;
@@ -66,10 +66,10 @@ vi.mock('socket.io-client', () => ({
   },
 }));
 
-vi.unmock('@/sheet/connection/liveConnection');
+vi.unmock('@entities/sheet/connection/liveConnection');
 
 const { createLiveConnection, SELECTION_INTERVAL_MS } =
-  await import('@/sheet/connection/liveConnection');
+  await import('@entities/sheet/connection/liveConnection');
 
 const PARTICIPANT_ID = '6f1e2d3c-4b5a-4968-8776-5a4b3c2d1e0f';
 const SHEET_ID = '3f0d5c1e-8a53-4a55-9d0b-0b8f5f3a7c11';

@@ -23,10 +23,10 @@ import { useGridKeyboard } from '@features/sheet/hooks/useGridKeyboard';
 import { cellPositionOf, useRangeDrag } from '@features/sheet/hooks/useRangeDrag';
 import { isFormulaBar } from './CellInput';
 import { ColumnResizer, ColumnSize } from './ColumnSizing';
-import { revealCell } from './revealCell';
+import { revealCell } from '@features/sheet/utils/revealCell';
 import { SheetCell } from './SheetCell';
 import { StructureMenu, type MenuPlace } from './StructureMenu';
-import { contains } from '@/sheet/grid/selection';
+import { contains } from '@features/sheet/grid/selection';
 
 interface SheetGridProps {
   grid: Grid;

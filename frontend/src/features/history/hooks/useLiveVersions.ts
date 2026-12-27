@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useRefreshVersions } from '@entities/sheet/hooks/useVersions';
-import type { OpenSheet } from '@/sheet/store/openSheet';
+import type { OpenSheet } from '@entities/sheet/store/openSheet';
 
 const REFRESH_INTERVAL_MS = 1000;
 

@@ -1,6 +1,6 @@
 import { Controller, Get, Param, Post, Query, Req, type StreamableFile } from '@nestjs/common';
 import type { Request } from 'express';
-import { RequireRole } from '#api/access/utils/require-role.js';
+import { RequireRole } from '#internal/access/utils/require-role.js';
 import { ClientSignal } from '#common/decorators/client-signal.decorator.js';
 import { CurrentUser } from '#common/decorators/current-user.decorator.js';
 import { byUser, limitTogether, MINUTE_MS } from '#common/decorators/request-limit.decorator.js';

@@ -9,12 +9,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setSession } from '@entities/http';
 import { i18n } from '@i18n';
 import { openApp, signedIn } from '@/tests/testApp';
-import { displayCell } from '@/sheet/cell/displayValue';
+import { displayCell } from '@entities/sheet/cell/displayValue';
 import { latestFakeLive } from '@/tests/testLive';
 import { deferred, reply, stubServer, type RecordedRequest } from '@/tests/testServer';
 
-vi.mock('@/sheet/cell/displayValue', async (importOriginal) => {
-  const original = await importOriginal<typeof import('@/sheet/cell/displayValue')>();
+vi.mock('@entities/sheet/cell/displayValue', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@entities/sheet/cell/displayValue')>();
   return { ...original, displayCell: vi.fn(original.displayCell) };
 });
 
@@ -513,7 +513,7 @@ describe('sheet editor', () => {
 
     await user.click(cellOf('B2'));
     await user.keyboard('{Shift>}{ArrowRight}{ArrowDown}{/Shift}');
-    await user.click(screen.getByRole('link', { name: 'До списку таблиць' }));
+    await user.click(screen.getByRole('link', { name: 'Список таблиць' }));
 
     expect(live.selections).toEqual([
       { from: { row: 1, column: 1 }, to: { row: 1, column: 1 } },
@@ -537,7 +537,7 @@ describe('sheet editor', () => {
       to: { row: 1, column: 1 },
     });
 
-    await user.click(screen.getByRole('link', { name: 'До списку таблиць' }));
+    await user.click(screen.getByRole('link', { name: 'Список таблиць' }));
     expect(live.selections.at(-1)).toBeNull();
   });
 

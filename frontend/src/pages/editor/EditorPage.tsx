@@ -13,13 +13,13 @@ import { HistoryPanel } from '@features/history/components/HistoryPanel';
 import { RestoreDialog } from '@features/history/components/RestoreDialog';
 import { axisOf, CHANGED_CELLS_MAX, positionAfter } from '@gridly/shared/document';
 import { toLocalContent } from '@gridly/shared/formula';
-import { cellAddress } from '@/sheet/cell/address';
+import { cellAddress } from '@entities/sheet/cell/address';
 import type {
   Conflict,
   FormatsRefused,
   StructureRefused,
   UndoOutcome,
-} from '@/sheet/store/openSheet';
+} from '@entities/sheet/store/openSheet';
 import { FormatToolbar } from './components/FormatToolbar';
 import { FormulaBar } from '@features/sheet/components/FormulaBar';
 import { PeopleInSheet } from './components/PeopleInSheet';
@@ -29,7 +29,7 @@ import { linesLabel } from '@features/sheet/components/StructureMenu';
 import { useBrowserOnline } from './hooks/useBrowserOnline';
 import { useDelayedFlag } from './hooks/useDelayedFlag';
 import { useGrid, type GridRefusal } from '@features/sheet/hooks/useGrid';
-import type { EditedCell } from '@/sheet/store/editQueue';
+import type { EditedCell } from '@entities/sheet/store/editQueue';
 import { useOpenSheet } from './hooks/useOpenSheet';
 import { useUndoKeys } from './hooks/useUndoKeys';
 import { useSession } from '@entities/user/hooks/useUser';
@@ -375,46 +375,45 @@ export function EditorPage() {
           onClose={() => setSharingOpen(false)}
         />
       )}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-center gap-2">
         <Link to="/">
           <Button>{t('editor.back')}</Button>
         </Link>
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          {canRestore && (
-            <>
-              <Tooltip text={t('editor.undo.undo')}>
-                <Button
-                  aria-label={t('editor.undo.undo')}
-                  disabled={!canStep || offline || !view.canUndo}
-                  onClick={sheet.undo}
-                >
-                  <Undo2 aria-hidden="true" className="size-5" />
-                </Button>
-              </Tooltip>
-              <Tooltip text={t('editor.undo.redo')}>
-                <Button
-                  aria-label={t('editor.undo.redo')}
-                  disabled={!canStep || offline || !view.canRedo}
-                  onClick={sheet.redo}
-                >
-                  <Redo2 aria-hidden="true" className="size-5" />
-                </Button>
-              </Tooltip>
-              {!preview && <FormatToolbar grid={grid} />}
-            </>
-          )}
-          {header.role === 'OWNER' && (
-            <Button onClick={() => setSharingOpen(true)}>
+        {canRestore && (
+          <>
+            <Tooltip text={t('editor.undo.undo')}>
+              <Button
+                aria-label={t('editor.undo.undo')}
+                disabled={!canStep || offline || !view.canUndo}
+                onClick={sheet.undo}
+              >
+                <Undo2 aria-hidden="true" className="size-5" />
+              </Button>
+            </Tooltip>
+            <Tooltip text={t('editor.undo.redo')}>
+              <Button
+                aria-label={t('editor.undo.redo')}
+                disabled={!canStep || offline || !view.canRedo}
+                onClick={sheet.redo}
+              >
+                <Redo2 aria-hidden="true" className="size-5" />
+              </Button>
+            </Tooltip>
+            {!preview && <FormatToolbar grid={grid} />}
+          </>
+        )}
+        {header.role === 'OWNER' && (
+          <Tooltip text={t('sharing.open')}>
+            <Button aria-label={t('sharing.open')} onClick={() => setSharingOpen(true)}>
               <Share2 aria-hidden="true" className="size-5" />
-              {t('sharing.open')}
             </Button>
-          )}
-          {!preview && <ExportButton sheet={sheet} sheetId={header.id} sheetName={header.name} />}
-          <Button aria-expanded={historyOpen} onClick={() => setHistoryOpen((open) => !open)}>
-            <History aria-hidden="true" className="size-5" />
-            {t('history.open')}
-          </Button>
-        </div>
+          </Tooltip>
+        )}
+        {!preview && <ExportButton sheet={sheet} sheetId={header.id} sheetName={header.name} />}
+        <Button aria-expanded={historyOpen} onClick={() => setHistoryOpen((open) => !open)}>
+          <History aria-hidden="true" className="size-5" />
+          {t('history.open')}
+        </Button>
       </div>
       <div className="flex flex-wrap items-baseline justify-between gap-3 ">
         <h1 className="wrap-anywhere ">{header.name}</h1>

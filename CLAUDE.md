@@ -60,15 +60,15 @@ backend/
   src/app.ts         creates the application, also used by tests
   src/app.module.ts  root module
   test/         helpers and setup for tests on the test database
-  src/api/      auth, sheets, access, sharing, operations, realtime, history, csv, mail, health
+  src/api/      modules that accept client requests: auth, sheets, sharing, operations, realtime, history, csv, health
+  src/internal/ modules only other modules use: access, mail
   src/common/   guards, pipes, filters, decorators
   src/infra/    configuration, PrismaService, logging
 frontend/src/
   app/          providers; routes/ holds the router, routes/components/ the route table, layout and access gate
   pages/        sheet list, editor, import, sign-in
   features/     auth, locale, theme, sheet, history, sharing, csv
-  sheet/        open sheet store, edit queue, server connection
-  entities/     entity types, requests and hooks; http.ts is the shared HTTP client
+  entities/     entity types, requests and hooks; entities/sheet also holds the open sheet; http.ts is the shared HTTP client
   components/   Header, Button, Input, Dialog, Menu, Tooltip, Toast
   i18n/         uk, en
 e2e/            Playwright
@@ -82,14 +82,15 @@ Create a folder when there is code for it. Do not add empty placeholders.
 
 **Boundaries**
 - `shared` does not import React, NestJS, Prisma, Node APIs or browser APIs. Code goes there only if both backend and frontend need it. It must never contain secrets.
-- `entities` **contains no React components**: only types, API requests and TanStack Query hooks.
+- `entities` **contains no React components**: only types, API requests and TanStack Query hooks. The one exception is `entities/sheet`, which also holds the open sheet: `store/` (contents and the edit queue), `connection/` (live connection, presence), `calc/` (the worker and its values) and `cell/` (addresses, displayed values). `entities` never imports features or pages.
 - All API requests, their types and TanStack Query hooks live in `entities`. Each entity owns its own (`entities/user`, `entities/sheet`, `entities/member`). All of them use the one HTTP client in `entities/http.ts`, which imports no entity. There is no top-level `api/` folder.
 - `components` holds reusable UI with no business logic. It knows nothing about sheets or entities and never imports features or pages.
-- `features/<feature>/` holds what belongs to one business feature, even if only one page uses it now: `components/`, `hooks/` and `services/`, created when needed. `services/` holds feature logic that does not talk to the server. Move a part to `components` only when several features really reuse it.
+- `features/<feature>/` holds what belongs to one business feature, even if only one page uses it now: `components/`, `hooks/` and `services/`, created when needed. `services/` holds feature logic that does not talk to the server. `features/sheet` also has `grid/` (selection, cell editing, clipboard, filling, formula hints) and `utils/` (colour classes, scrolling to a cell). Move a part to `components` only when several features really reuse it.
 - Each page has its own folder: `pages/<page>/<Page>Page.tsx`, with `components/` and `hooks/` beside it for parts that belong to that page alone and to no feature. Create those two only when needed. Nothing outside the folder imports them.
 - Routing uses the React Router data router (`createBrowserRouter`) and lives in `app/routes/`. Import from `react-router`; `RouterProvider` comes from `react-router/dom`. Server data stays in TanStack Query, not in route loaders.
 - Frontend dependencies go one way: `pages` → `features` → `components`. Pages and features may use `entities`; `components` may not. A feature does not import another feature's internals.
-- Each folder in `backend/src/api/` has one module, one controller and one service: `<name>.module.ts`, `<name>.controller.ts`, `<name>.service.ts`. Do not add a second service to it. A folder without endpoints yet, such as `access`, has no controller until it needs one. Helpers go in `utils/`, tests in `tests/`.
+- Each folder in `backend/src/api/` has one module, one controller and one service: `<name>.module.ts`, `<name>.controller.ts`, `<name>.service.ts`. Do not add a second service to it. `realtime` has a gateway instead of a controller. Helpers go in `utils/`, tests in `tests/`.
+- A module that accepts no client requests, such as `access` or `mail`, lives in `backend/src/internal/`. It has a module and a service but no controller. If it gets an endpoint, it moves to `api/`.
 - `dto/` in that folder has one file per request or response body. A DTO only renames the schema and type from `shared/contracts`; it never redefines fields. Controllers and services import DTOs, not the contracts.
 - On the backend a controller or gateway accepts the request, a service applies the rules, and the service calls `PrismaService`. There is no repository layer.
 
@@ -111,7 +112,7 @@ Create a folder when there is code for it. Do not add empty placeholders.
 
 **Frontend state**
 - Lists, members, history: TanStack Query.
-- Open sheet: the store in `sheet`. Do not put cells into TanStack Query.
+- Open sheet: the store in `entities/sheet/store`. Do not put cells into TanStack Query.
 - Dialogs and fields: React state.
 - A cell subscribes only to its own address through `useSyncExternalStore`.
 
@@ -134,7 +135,7 @@ Create a folder when there is code for it. Do not add empty placeholders.
 - Style with Tailwind utility classes in the markup. Colors come from the theme in `frontend/src/index.css`, where each has a light and a dark value; add a color there, not in a component. No CSS files per component, no `@apply`.
 - We write dialogs, menus, tooltips and toasts ourselves: keyboard control, correct focus, ARIA roles.
 - Do not write comments in code. Make names and structure clear instead, and put reasons in the commit message or docs. The only exceptions are directives a tool needs to work (ESLint, TypeScript) and legally required license text.
-- Imports from another folder use an alias: `@app/`, `@pages/`, `@features/`, `@entities/`, `@components/`, `@i18n/` in `frontend` (`@/` for files directly in `src`); `#api/`, `#common/`, `#infra/`, `#generated/`, `#test/` in `backend`. Files in the same folder or below use `./`. ESLint rejects `../` there. `shared` has no alias and is imported as `@gridly/shared`.
+- Imports from another folder use an alias: `@app/`, `@pages/`, `@features/`, `@entities/`, `@components/`, `@i18n/` in `frontend` (`@/` for files directly in `src`); `#api/`, `#internal/`, `#common/`, `#infra/`, `#generated/`, `#test/` in `backend`. Files in the same folder or below use `./`. ESLint rejects `../` there. `shared` has no alias and is imported as `@gridly/shared`.
 - Backend aliases are Node subpath imports in `backend/package.json`: types come from `src`, running code from `dist`.
 - Add an abstraction when there is a second real use for it.
 
@@ -158,7 +159,7 @@ Create a folder when there is code for it. Do not add empty placeholders.
 ## Permissions and security
 
 - The server checks the role (Owner, Editor, Viewer) for every request and operation. For operations it checks again inside the transaction.
-- A sheet route declares its lowest role with `@RequireRole()` from `#api/access/utils/require-role.js`. A member with a lower role gets `FORBIDDEN`, a non-member gets `NOT_FOUND`.
+- A sheet route declares its lowest role with `@RequireRole()` from `#internal/access/utils/require-role.js`. A member with a lower role gets `FORBIDDEN`, a non-member gets `NOT_FOUND`.
 - Hiding a button is not enough: the server must reject a forbidden action.
 - An invitation opens access only through the emailed link and only for that same email address.
 - A share link is view only, works without sign-in and does not show history or member emails. Revoking it drops active connections.

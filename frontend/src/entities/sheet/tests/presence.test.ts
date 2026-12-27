@@ -1,6 +1,6 @@
 import type { Participant } from '@gridly/shared/contracts';
 import { describe, expect, it } from 'vitest';
-import { createPresence } from '@/sheet/connection/presence';
+import { createPresence } from '@entities/sheet/connection/presence';
 
 const ME = 'a0000000-0000-4000-8000-000000000000';
 

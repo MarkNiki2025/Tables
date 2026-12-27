@@ -4,6 +4,7 @@ import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { Button } from '@components/Button';
+import { Input } from '@components/Input';
 import { useToast } from '@components/Toast';
 import { errorCodeOf } from '@entities/http';
 import {
@@ -25,6 +26,7 @@ export function SheetsPage() {
   const navigate = useNavigate();
   const title = useRef<HTMLHeadingElement>(null);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
+  const [query, setQuery] = useState('');
   const sheets = useSheets();
   const createSheet = useCreateSheet();
   const renameSheet = useRenameSheet();
@@ -68,6 +70,11 @@ export function SheetsPage() {
     );
   }
 
+  const wanted = query.trim().toLocaleLowerCase();
+  const shownSheets = (sheets.data ?? []).filter(({ name }) =>
+    name.toLocaleLowerCase().includes(wanted),
+  );
+
   return (
     <main className="max-w-5xl">
       <title>{`${t('sheets.title')} – Gridly`}</title>
@@ -96,8 +103,26 @@ export function SheetsPage() {
       )}
       {sheets.data?.length === 0 && <p>{t('sheets.empty')}</p>}
       {sheets.data && sheets.data.length > 0 && (
+        <div className="max-w-sm">
+          <Input
+            type="search"
+            label={t('sheets.search')}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape') return;
+              event.preventDefault();
+              setQuery('');
+            }}
+          />
+          <p role="status" className="mt-2 empty:mt-0">
+            {shownSheets.length === 0 ? t('sheets.notFound', { query: query.trim() }) : ''}
+          </p>
+        </div>
+      )}
+      {shownSheets.length > 0 && (
         <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {sheets.data.map((sheet) => (
+          {shownSheets.map((sheet) => (
             <li key={sheet.id}>
               <SheetCard
                 sheet={sheet}
@@ -117,7 +142,15 @@ export function SheetsPage() {
           busy={createSheet.isPending}
           error={createSheet.error}
           onSubmit={(name) =>
-            createSheet.mutate({ name }, { onSuccess: () => finish(t('sheets.created', { name })) })
+            createSheet.mutate(
+              { name },
+              {
+                onSuccess: () => {
+                  setQuery('');
+                  finish(t('sheets.created', { name }));
+                },
+              },
+            )
           }
           onClose={closeDialog}
         />

@@ -1,4 +1,4 @@
-import type { OpenSheet } from '@/sheet/store/openSheet';
+import type { OpenSheet } from '@entities/sheet/store/openSheet';
 
 export function whenSaved(sheet: OpenSheet): Promise<boolean> {
   return new Promise((resolve) => {

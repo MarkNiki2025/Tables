@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query } from '@nestjs/common';
-import { RequireRole } from '#api/access/utils/require-role.js';
+import { RequireRole } from '#internal/access/utils/require-role.js';
 import { ClientSignal } from '#common/decorators/client-signal.decorator.js';
 import { CurrentUser } from '#common/decorators/current-user.decorator.js';
 import { ZodValidationPipe } from '#common/pipes/zod-validation.pipe.js';

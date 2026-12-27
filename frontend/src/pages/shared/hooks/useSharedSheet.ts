@@ -1,8 +1,8 @@
 import { useEffect, useMemo } from 'react';
 import { fetchSharedMissedOperations, fetchSharedSheet } from '@entities/sheet/api';
-import { createCalculation } from '@/sheet/calc/calculation';
-import { createLiveConnection } from '@/sheet/connection/liveConnection';
-import { createOpenSheet, type OpenSheet } from '@/sheet/store/openSheet';
+import { createCalculation } from '@entities/sheet/calc/calculation';
+import { createLiveConnection } from '@entities/sheet/connection/liveConnection';
+import { createOpenSheet, type OpenSheet } from '@entities/sheet/store/openSheet';
 
 const RETRY_DELAY_MS = 2000;
 

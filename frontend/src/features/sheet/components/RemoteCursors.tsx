@@ -1,6 +1,10 @@
 import { useSyncExternalStore } from 'react';
-import type { Presence } from '@/sheet/connection/presence';
-import { PRESENCE_BACKGROUNDS, PRESENCE_BORDERS, PRESENCE_FILLS } from './presenceColor';
+import type { Presence } from '@entities/sheet/connection/presence';
+import {
+  PRESENCE_BACKGROUNDS,
+  PRESENCE_BORDERS,
+  PRESENCE_FILLS,
+} from '@features/sheet/utils/presenceColor';
 
 interface RemoteCursorsProps {
   presence: Presence;

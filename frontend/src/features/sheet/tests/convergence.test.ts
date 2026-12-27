@@ -2,10 +2,15 @@ import { SheetCalculator } from '@gridly/shared/calc';
 import { expect, it, vi } from 'vitest';
 import { createFakeLive, type FakeLive } from '@/tests/testLive';
 import { createTestSheetServer, type TestSheetServer } from '@/tests/testSheetServer';
-import { createCalculation } from '@/sheet/calc/calculation';
-import { addressOf } from '@/sheet/cell/address';
-import { createOpenSheet, type Conflict, type OpenSheet } from '@/sheet/store/openSheet';
-import { movedCells, pastedCells, type FilledCell, type Pasted } from '@/sheet/grid/pasteCells';
+import { createCalculation } from '@entities/sheet/calc/calculation';
+import { addressOf } from '@entities/sheet/cell/address';
+import { createOpenSheet, type Conflict, type OpenSheet } from '@entities/sheet/store/openSheet';
+import {
+  movedCells,
+  pastedCells,
+  type FilledCell,
+  type Pasted,
+} from '@features/sheet/grid/pasteCells';
 
 const SEED = 20261225;
 const RANDOM_STEPS = 160;

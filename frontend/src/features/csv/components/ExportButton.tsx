@@ -8,7 +8,7 @@ import { useExportSheet } from '@entities/sheet/hooks/useSheets';
 import { saveFile } from '@/features/csv/services/saveFile';
 import { whenSaved } from '@/features/csv/services/whenSaved';
 import { localeOf } from '@i18n/index';
-import type { OpenSheet } from '@/sheet/store/openSheet';
+import type { OpenSheet } from '@entities/sheet/store/openSheet';
 
 interface ExportButtonProps {
   sheet: OpenSheet;

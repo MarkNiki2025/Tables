@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { displayValue } from '@/sheet/cell/displayValue';
+import { displayValue } from '@entities/sheet/cell/displayValue';
 
 it.each([
   [undefined, 12000.5, '12000,5', '12000.5'],

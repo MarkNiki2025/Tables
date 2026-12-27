@@ -1,5 +1,5 @@
 import { columnName, type CellRange as ReferenceRange } from '@gridly/shared/formula';
-import { cellAddress } from '@/sheet/cell/address';
+import { cellAddress } from '@entities/sheet/cell/address';
 import type { TextSpan } from './cellEditor';
 import type { CellRange } from './selection';
 

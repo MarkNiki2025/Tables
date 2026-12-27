@@ -1,7 +1,7 @@
 import type { MouseEvent as ReactMouseEvent, RefObject } from 'react';
-import { addressOf } from '@/sheet/cell/address';
-import { fillArea } from '@/sheet/grid/fillCells';
-import type { CellPosition } from '@/sheet/grid/selection';
+import { addressOf } from '@entities/sheet/cell/address';
+import { fillArea } from '@features/sheet/grid/fillCells';
+import type { CellPosition } from '@features/sheet/grid/selection';
 import type { Grid } from './useGrid';
 
 const EDGE = 32;

@@ -16,7 +16,7 @@ import {
   withColumnWidth,
 } from '@gridly/shared/document';
 import { followStructureChange } from '@gridly/shared/formula';
-import { addressOf, keyOf } from '@/sheet/cell/address';
+import { addressOf, keyOf } from '@entities/sheet/cell/address';
 
 export type Arrival = 'applied' | 'old' | 'ahead';
 

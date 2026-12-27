@@ -1,6 +1,6 @@
 import { isError, toNumber } from '@gridly/shared/calc';
 import { shiftReferences } from '@gridly/shared/formula';
-import type { CellEdit } from '@/sheet/store/openSheet';
+import type { CellEdit } from '@entities/sheet/store/openSheet';
 import type { CellPosition, CellRange } from './selection';
 
 type ContentAt = (row: number, column: number) => string;

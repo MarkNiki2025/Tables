@@ -5,7 +5,7 @@ import {
   pastedCells,
   readBlock,
   type FilledCell,
-} from '@/sheet/grid/pasteCells';
+} from '@features/sheet/grid/pasteCells';
 
 const nothing = () => '';
 const range = (top: number, left: number, bottom = top, right = left) => ({

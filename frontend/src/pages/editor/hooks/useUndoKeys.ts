@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent } from 'react';
-import type { Direction } from '@/sheet/store/undoHistory';
+import type { Direction } from '@entities/sheet/store/undoHistory';
 
 function directionOf({ code, shiftKey }: KeyboardEvent): Direction | null {
   if (code === 'KeyZ') return shiftKey ? 'redo' : 'undo';

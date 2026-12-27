@@ -32,6 +32,8 @@ export const uk = {
   sheets: {
     title: 'Мої таблиці',
     empty: 'Тут поки немає таблиць.',
+    search: 'Пошук таблиць',
+    notFound: 'Нічого не знайдено за запитом «{{query}}».',
     edited: 'Змінено {{when}}',
     actions: 'Дії з таблицею «{{name}}»',
     name: 'Назва',
@@ -50,7 +52,7 @@ export const uk = {
     close: 'Закрити',
   },
   editor: {
-    back: 'До списку таблиць',
+    back: 'Список таблиць',
     cell: 'Комірка {{address}}',
     saving: 'Зберігаємо…',
     offline: 'Немає зв’язку. Зберігаємо ще раз…',

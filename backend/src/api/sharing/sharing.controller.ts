@@ -14,7 +14,7 @@ import {
 } from '@nestjs/common';
 import { SHARE_TOKEN_HEADER } from '@gridly/shared/contracts';
 import { z } from 'zod';
-import { RequireRole } from '#api/access/utils/require-role.js';
+import { RequireRole } from '#internal/access/utils/require-role.js';
 import type { MissedLogDto } from '#api/operations/dto/missed-log.dto.js';
 import {
   missedOperationsQueryDtoSchema,
