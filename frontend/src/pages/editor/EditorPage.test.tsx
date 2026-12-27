@@ -810,14 +810,36 @@ describe('selection and keyboard', () => {
   it('keeps an unfinished formula open when another cell is double-clicked', async () => {
     const { server, user } = await openGrid();
 
-    await user.keyboard('=SUM(');
+    await user.keyboard('=SUM(1');
     await user.dblClick(cellOf('C3'));
 
     const input = screen.getByRole('textbox', { name: 'Комірка A1' });
-    expect(input).toHaveProperty('value', '=SUM(');
+    expect(input).toHaveProperty('value', '=SUM(1');
     expect(input.getAttribute('aria-invalid')).toBe('true');
     expect(nameBox()).toBe('A1');
     expect(server.count(operationsRoute)).toBe(0);
+  });
+
+  it('puts the clicked cell into a formula, replaces it on the next click and then saves', async () => {
+    const { server, user } = await openGrid();
+
+    await user.keyboard('=SUM(');
+    await user.click(cellOf('C3'));
+    const input = screen.getByRole('textbox', { name: 'Комірка A1' });
+    expect(input).toHaveProperty('value', '=SUM(C3');
+    await user.click(cellOf('B2'));
+    expect(input).toHaveProperty('value', '=SUM(B2');
+    expect(cellOf('B2').querySelector('[data-reference]')).not.toBeNull();
+    expect(server.count(operationsRoute)).toBe(0);
+
+    await user.keyboard(')');
+    await user.click(cellOf('C3'));
+
+    await waitFor(() => expect(server.count(operationsRoute)).toBe(1));
+    expect(server.last(operationsRoute)?.body).toMatchObject({
+      change: { cells: [{ row: 0, column: 0, content: '=SUM(B2)' }] },
+    });
+    expect(nameBox()).toBe('C3');
   });
 
   it('edits the active cell in the formula bar, which shows content in the user language', async () => {

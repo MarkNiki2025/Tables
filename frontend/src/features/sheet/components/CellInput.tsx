@@ -1,8 +1,8 @@
-import { CONTENT_MAX_LENGTH } from '@gridly/shared/document';
 import { useCallback, useSyncExternalStore, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { handleEditorKey } from '@features/sheet/hooks/editorKeys';
 import type { Grid } from '@features/sheet/hooks/useGrid';
+import { FormulaInput } from './FormulaInput';
 
 interface CellInputProps {
   grid: Grid;
@@ -19,8 +19,8 @@ export function CellInput({ grid, label, problemId }: CellInputProps) {
   const { editor } = grid;
   const open = useSyncExternalStore(editor.subscribe, editor.current);
   const focusWhenOpenedHere = useCallback(
-    (field: HTMLInputElement | null) => {
-      if (field && editor.current()?.place === 'cell') field.focus({ preventScroll: true });
+    (field: HTMLInputElement) => {
+      if (editor.current()?.place === 'cell') field.focus({ preventScroll: true });
     },
     [editor],
   );
@@ -34,20 +34,19 @@ export function CellInput({ grid, label, problemId }: CellInputProps) {
 
   return (
     <div className="relative size-full">
-      <input
-        ref={focusWhenOpenedHere}
+      <FormulaInput
+        grid={grid}
+        onAttach={focusWhenOpenedHere}
         aria-label={label}
         aria-invalid={open.problem !== null}
         aria-describedby={open.problem ? problemId : undefined}
         value={open.draft}
-        maxLength={CONTENT_MAX_LENGTH}
         onFocus={() => editor.update({ place: 'cell' })}
-        onChange={(event) => editor.update({ draft: event.target.value, problem: null })}
         onKeyDown={handleKey}
         onBlur={(event) => {
           if (!isFormulaBar(event.relatedTarget)) grid.save();
         }}
-        className="size-full bg-surface px-2 outline-2 -outline-offset-2 outline-selection aria-invalid:outline-error"
+        className="size-full px-2 outline-2 -outline-offset-2 outline-selection aria-invalid:outline-error"
       />
       {open.problem && (
         <p

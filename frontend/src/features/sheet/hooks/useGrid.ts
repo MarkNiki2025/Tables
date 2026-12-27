@@ -3,6 +3,7 @@ import { CONTENT_MAX_LENGTH, positionAfter } from '@gridly/shared/document';
 import {
   followStructureChange,
   parseFormula,
+  readFormulaDraft,
   toCanonicalContent,
   toLocalContent,
   type FormulaProblem,
@@ -14,6 +15,12 @@ import { parseTsv, toTsv } from '@/sheet/grid/clipboard';
 import { displayCell } from '@/sheet/cell/displayValue';
 import { localeOf } from '@i18n/index';
 import { fillCells } from '@/sheet/grid/fillCells';
+import {
+  colorReferences,
+  referenceText,
+  replaceSpan,
+  type ColoredReference,
+} from '@/sheet/grid/draftReferences';
 import { formattedRange, movedFormats, repeatedFormats } from '@/sheet/grid/formatCells';
 import {
   copiedRange,
@@ -30,6 +37,7 @@ import {
   clampPosition,
   contains,
   createSelection,
+  rangeOf,
   type CellPosition,
   type CellRange,
   type SheetSelection,
@@ -59,6 +67,7 @@ interface RememberedCopy {
 }
 
 const LINE_BREAK = /\r\n|\r|\n/g;
+const NO_REFERENCES: ColoredReference[] = [];
 
 function sameText(copied: string, pasted: string): boolean {
   const normalized = pasted.replace(LINE_BREAK, '\n');
@@ -82,6 +91,10 @@ export interface Grid {
   localContentAt: (row: number, column: number) => string;
   startEditing: (mode: EditorMode, draft?: string) => void;
   startEditingInBar: () => void;
+  typeDraft: (draft: string, caret: number) => void;
+  moveCaret: (start: number, end: number) => void;
+  pickReference: (anchor: CellPosition, corner: CellPosition) => boolean;
+  draftReferences: () => ColoredReference[];
   save: () => FormulaProblem | null;
   cancel: () => void;
   moveTo: (position: CellPosition, extend?: boolean) => void;
@@ -214,10 +227,12 @@ export function useGrid(
         });
         return;
       }
+      const draft = followDraft(open.draft, change);
       editor.update({
         row: moved.row,
         column: moved.column,
-        draft: followDraft(open.draft, change),
+        draft,
+        ...(draft === open.draft ? {} : { caret: draft.length, picked: null }),
         openedDraft: followDraft(open.openedDraft, change),
       });
     }
@@ -306,6 +321,37 @@ export function useGrid(
       sheet.edit(open.row, open.column, typed, open.openedAt);
       editor.close();
       return null;
+    }
+
+    let read: { draft: string; language: string; references: ColoredReference[] } | null = null;
+
+    function draftReferences(): ColoredReference[] {
+      const open = editor.current();
+      if (!open?.draft.startsWith('=')) return NO_REFERENCES;
+      const { draft } = open;
+      const { language } = latest.current;
+      if (read?.draft !== draft || read.language !== language) {
+        const { references } = readFormulaDraft(draft, draft.length, currentLocale());
+        read = { draft, language, references: colorReferences(references) };
+      }
+      return read.references;
+    }
+
+    function pickReference(anchor: CellPosition, corner: CellPosition): boolean {
+      const open = editor.current();
+      if (!open) return false;
+      const { draft, caret, picked } = open;
+      if (!picked && !readFormulaDraft(draft, caret, currentLocale()).canInsertReference) {
+        return false;
+      }
+      const at = picked ?? { start: caret, end: caret };
+      const text = referenceText(rangeOf(anchor, corner));
+      const next = replaceSpan(draft, at, text);
+      const end = at.start + text.length;
+      if (next.length <= CONTENT_MAX_LENGTH) {
+        editor.update({ draft: next, caret: end, picked: { start: at.start, end }, problem: null });
+      }
+      return true;
     }
 
     function formatSelection<Key extends keyof CellFormat>(key: Key, value: CellFormat[Key]) {
@@ -473,6 +519,17 @@ export function useGrid(
         if (!editor.current()) startEditing('changing');
         editor.update({ place: 'bar' });
       },
+      typeDraft(draft, caret) {
+        editor.update({ draft, caret, picked: null, problem: null });
+      },
+      moveCaret(start, end) {
+        const open = editor.current();
+        if (!open) return;
+        const picked = start === end && open.picked?.end === end ? open.picked : null;
+        if (open.caret !== end || open.picked !== picked) editor.update({ caret: end, picked });
+      },
+      pickReference,
+      draftReferences,
       save,
       cancel: () => editor.close(),
       moveTo,

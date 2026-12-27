@@ -3,10 +3,17 @@ import type { FormulaProblem } from '@gridly/shared/formula';
 export type EditorMode = 'typing' | 'changing';
 export type EditorPlace = 'cell' | 'bar';
 
+export interface TextSpan {
+  start: number;
+  end: number;
+}
+
 export interface OpenEditor {
   row: number;
   column: number;
   draft: string;
+  caret: number;
+  picked: TextSpan | null;
   openedDraft: string;
   openedAt: number;
   mode: EditorMode;
@@ -18,10 +25,13 @@ export interface CellEditor {
   subscribe: (listener: () => void) => () => void;
   current: () => OpenEditor | null;
   isEditing: (row: number, column: number) => boolean;
-  open: (editor: Omit<OpenEditor, 'problem'>) => void;
+  open: (editor: Omit<OpenEditor, 'problem' | 'caret' | 'picked'>) => void;
   update: (
     changes: Partial<
-      Pick<OpenEditor, 'row' | 'column' | 'draft' | 'openedDraft' | 'problem' | 'place'>
+      Pick<
+        OpenEditor,
+        'row' | 'column' | 'draft' | 'caret' | 'picked' | 'openedDraft' | 'problem' | 'place'
+      >
     >,
   ) => void;
   close: () => void;
@@ -45,7 +55,8 @@ export function createCellEditor(): CellEditor {
     },
     current: () => editor,
     isEditing: (row, column) => editor?.row === row && editor.column === column,
-    open: (opened) => change({ ...opened, problem: null }),
+    open: (opened) =>
+      change({ ...opened, caret: opened.draft.length, picked: null, problem: null }),
     update(changes) {
       if (editor) change({ ...editor, ...changes });
     },

@@ -89,6 +89,10 @@ export function useRangeDrag(grid: Grid, viewport: RefObject<HTMLElement | null>
     const position = cellPositionOf(event.target);
     if (!position || grid.editor.isEditing(position.row, position.column)) return;
     event.preventDefault();
+    if (grid.pickReference(position, position)) {
+      follow(event, (over) => grid.pickReference(position, over));
+      return;
+    }
     if (grid.editor.current() && grid.save()) return;
     grid.moveTo(position, event.shiftKey);
     grid.focusActive();
