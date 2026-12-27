@@ -227,7 +227,7 @@ The engine and the rules for applying changes are plain functions in `shared`, w
 - The open sharing window does not update by itself when someone joins. Open it again to see them.
 - Sending an invitation again always makes it valid for 7 days.
 - Edits from your own other tab can still count as a conflict.
-- The limit of 260,000 filled cells per sheet is checked when a CSV file is imported, but not yet when cells are edited.
+- A sheet may have up to 260,000 filled cells. An edit, undo or restore that would go over the limit is refused whole. Formatted empty cells do not count.
 - A CSV file may have up to 20 MB, 100,000 rows, 26 columns and 2,000 characters in a cell. A larger file is refused whole.
 - CSV carries values only: no formulas, formats or column widths. Numbers are written with 15 significant digits. Text that looks like a number, such as `'007`, becomes a number when the file is imported again.
 - To keep other programs from running text as a formula, export puts an apostrophe before text that starts with `=`, `+`, `-` or `@`. Those programs show the apostrophe.

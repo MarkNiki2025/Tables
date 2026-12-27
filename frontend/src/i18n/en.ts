@@ -392,6 +392,8 @@ export const en: Texts = {
     ALREADY_MEMBER: 'This person already has access to the sheet',
     LINK_INVALID: 'This link was not found or is no longer valid',
     SHEET_OUTDATED: 'The sheet has changed a lot. Reload it and try again',
+    SHEET_FULL:
+      'Not saved: a sheet can have at most 260,000 filled cells. Clear some cells and try again',
     CSV_NOT_TEXT: 'The file cannot be read as text. Choose another encoding or a CSV file',
     FILE_CHANGED: 'The file cannot be read. It may have changed. Choose it again',
     CSV_TOO_LARGE: 'The file is too large. The largest size is 20 MB',
