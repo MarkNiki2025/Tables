@@ -43,7 +43,7 @@ Out of scope: row height, text colour, borders, format of a whole column, condit
 
 Each column (or row, when filling sideways) is judged separately. Dates are text and repeat like any other text. Steps are computed so that `0.1`, `0.2` continues with `0.3`, not `0.30000000000000004`.
 
-Code: `frontend/src/sheet/grid/fillCells.ts` for the rules, next to `pasteCells.ts`; the handle in `pages/editor/components`.
+Code: `frontend/src/sheet/grid/fillCells.ts` for the rules, next to `pasteCells.ts`; the handle in `features/sheet/components`.
 
 ## 4. Part B: contract
 
