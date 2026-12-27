@@ -374,11 +374,10 @@ export function EditorPage() {
           onClose={() => setSharingOpen(false)}
         />
       )}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-center gap-2">
         <Link to="/">
           <Button>{t('editor.back')}</Button>
         </Link>
-        <div className="flex flex-wrap items-center justify-end gap-2">
           {canRestore && (
             <>
               <Button
@@ -403,7 +402,6 @@ export function EditorPage() {
           {header.role === 'OWNER' && (
             <Button onClick={() => setSharingOpen(true)}>
               <Share2 aria-hidden="true" className="size-5" />
-              {t('sharing.open')}
             </Button>
           )}
           {!preview && <ExportButton sheet={sheet} sheetId={header.id} sheetName={header.name} />}
@@ -412,7 +410,6 @@ export function EditorPage() {
             {t('history.open')}
           </Button>
         </div>
-      </div>
       <div className="flex flex-wrap items-baseline justify-between gap-3 ">
         <h1 className="wrap-anywhere ">{header.name}</h1>
         <p role="status" className="text-sm text-quiet">
