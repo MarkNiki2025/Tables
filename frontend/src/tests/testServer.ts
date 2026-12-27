@@ -31,6 +31,7 @@ export const ERROR_STATUS: Record<ErrorResponse['code'], number> = {
   FORMULA_TOO_LONG: 400,
   FORMULA_TOO_DEEP: 400,
   SHEET_OUTDATED: 409,
+  SHEET_FULL: 422,
   CSV_NOT_TEXT: 400,
   CSV_TOO_LARGE: 413,
   CSV_TOO_MANY_ROWS: 400,

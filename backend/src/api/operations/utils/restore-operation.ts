@@ -10,6 +10,7 @@ import {
   type StoredCellContent,
 } from '@gridly/shared/document';
 import type { Prisma } from '#generated/prisma/client.js';
+import { refuseAboveLimit } from './filled-cells.js';
 import {
   invalid,
   logOperation,
@@ -59,6 +60,9 @@ export async function saveRestore(
   if (changedRows.size === 0 && !hasOtherWidths) {
     return { result: { version: sheet.version, rejected: [] } };
   }
+
+  const filled = countFilledIn(rows);
+  refuseAboveLimit(filled, state.cells.size - filled);
 
   const moved = await readStructureLog(
     transaction,
@@ -124,6 +128,14 @@ function differenceFrom(
     }
   }
   return difference;
+}
+
+function countFilledIn(rows: Map<number, RowCells>): number {
+  let count = 0;
+  for (const cells of rows.values()) {
+    for (const { content } of Object.values(cells)) if (content !== '') count += 1;
+  }
+  return count;
 }
 
 function* storedKeys(rows: Map<number, RowCells>): Generator<number> {

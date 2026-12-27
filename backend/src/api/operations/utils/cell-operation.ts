@@ -16,6 +16,7 @@ import {
   type CarriedFormats,
 } from './carry-cells.js';
 import { describeRejected, rejectionCount, type CarriedChange } from './describe-rejected.js';
+import { refuseOverfilling } from './filled-cells.js';
 import {
   invalid,
   logOperation,
@@ -69,6 +70,8 @@ export async function logCells(
   { operationId, userId, undoes }: { operationId: string; userId: string; undoes?: number },
   { changedRows, accepted, acceptedFormats, previous, previousFormats }: AppliedChange,
 ): Promise<LoggedOperation> {
+  const rowCount = grownRowCount(sheet.rowCount, changedRows.keys());
+  await refuseOverfilling(transaction, sheet.id, rowCount, { accepted, previous });
   await writeRows(transaction, sheet.id, changedRows);
   return logOperation(transaction, sheet.id, {
     version: sheet.version + 1,
@@ -82,7 +85,7 @@ export async function logCells(
     },
     previous,
     previousLook: lookOf(previousFormats),
-    rowCount: grownRowCount(sheet.rowCount, changedRows.keys()),
+    rowCount,
   });
 }
 
