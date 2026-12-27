@@ -3,6 +3,7 @@ import { Ban, PaintBucket } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@components/Button';
+import { Tooltip } from '@components/Tooltip';
 import { FILL_CLASSES } from '@features/sheet/components/formatClasses';
 
 type Fill = CellFormat['fill'];
@@ -62,15 +63,16 @@ export function FillPicker({ current, onSelect }: FillPickerProps) {
       }}
       className="relative"
     >
-      <Button
-        aria-label={t('format.fill')}
-        title={t('format.fill')}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((shown) => !shown)}
-      >
-        <PaintBucket aria-hidden="true" className="size-5" />
-      </Button>
+      <Tooltip text={t('format.fill')}>
+        <Button
+          aria-label={t('format.fill')}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          onClick={() => setOpen((shown) => !shown)}
+        >
+          <PaintBucket aria-hidden="true" className="size-5" />
+        </Button>
+      </Tooltip>
       {open && (
         <div
           role="menu"
@@ -80,23 +82,23 @@ export function FillPicker({ current, onSelect }: FillPickerProps) {
           {CHOICES.map((fill, index) => {
             const label = fill ? t(`format.colors.${fill}`) : t('format.noFill');
             return (
-              <button
-                key={fill ?? 'none'}
-                type="button"
-                role="menuitemradio"
-                aria-checked={fill === current}
-                aria-label={label}
-                title={label}
-                tabIndex={-1}
-                onKeyDown={(event) => handleKey(event, index)}
-                onClick={() => {
-                  close();
-                  onSelect(fill);
-                }}
-                className={`flex size-9 items-center justify-center rounded-md border border-control-line aria-checked:border-2 aria-checked:border-accent ${fill ? FILL_CLASSES[fill] : ''}`}
-              >
-                {!fill && <Ban aria-hidden="true" className="size-5 text-quiet" />}
-              </button>
+              <Tooltip key={fill ?? 'none'} text={label}>
+                <button
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={fill === current}
+                  aria-label={label}
+                  tabIndex={-1}
+                  onKeyDown={(event) => handleKey(event, index)}
+                  onClick={() => {
+                    close();
+                    onSelect(fill);
+                  }}
+                  className={`flex size-9 items-center justify-center rounded-md border border-control-line aria-checked:border-2 aria-checked:border-accent ${fill ? FILL_CLASSES[fill] : ''}`}
+                >
+                  {!fill && <Ban aria-hidden="true" className="size-5 text-quiet" />}
+                </button>
+              </Tooltip>
             );
           })}
         </div>
