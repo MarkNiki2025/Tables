@@ -3,6 +3,7 @@ import { History, Redo2, Undo2, Share2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { Button } from '@components/Button';
+import { Tooltip } from '@components/Tooltip';
 import { ShareDialog } from '@features/sharing/components/ShareDialog';
 import { useDismissToast, useToast } from '@components/Toast';
 import type { SavedStructureChange, VersionEntry } from '@gridly/shared/contracts';
@@ -380,29 +381,33 @@ export function EditorPage() {
         </Link>
         {canRestore && (
           <>
-            <Button
-              aria-label={t('editor.undo.undo')}
-              title={t('editor.undo.undo')}
-              disabled={!canStep || offline || !view.canUndo}
-              onClick={sheet.undo}
-            >
-              <Undo2 aria-hidden="true" className="size-5" />
-            </Button>
-            <Button
-              aria-label={t('editor.undo.redo')}
-              title={t('editor.undo.redo')}
-              disabled={!canStep || offline || !view.canRedo}
-              onClick={sheet.redo}
-            >
-              <Redo2 aria-hidden="true" className="size-5" />
-            </Button>
+            <Tooltip text={t('editor.undo.undo')}>
+              <Button
+                aria-label={t('editor.undo.undo')}
+                disabled={!canStep || offline || !view.canUndo}
+                onClick={sheet.undo}
+              >
+                <Undo2 aria-hidden="true" className="size-5" />
+              </Button>
+            </Tooltip>
+            <Tooltip text={t('editor.undo.redo')}>
+              <Button
+                aria-label={t('editor.undo.redo')}
+                disabled={!canStep || offline || !view.canRedo}
+                onClick={sheet.redo}
+              >
+                <Redo2 aria-hidden="true" className="size-5" />
+              </Button>
+            </Tooltip>
             {!preview && <FormatToolbar grid={grid} />}
           </>
         )}
         {header.role === 'OWNER' && (
-          <Button aria-label={t('sharing.open')} onClick={() => setSharingOpen(true)}>
-            <Share2 aria-hidden="true" className="size-5" />
-          </Button>
+          <Tooltip text={t('sharing.open')}>
+            <Button aria-label={t('sharing.open')} onClick={() => setSharingOpen(true)}>
+              <Share2 aria-hidden="true" className="size-5" />
+            </Button>
+          </Tooltip>
         )}
         {!preview && <ExportButton sheet={sheet} sheetId={header.id} sheetName={header.name} />}
         <Button aria-expanded={historyOpen} onClick={() => setHistoryOpen((open) => !open)}>

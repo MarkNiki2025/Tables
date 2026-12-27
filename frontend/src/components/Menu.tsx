@@ -8,6 +8,7 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from 'react';
+import { Tooltip } from './Tooltip';
 
 export interface MenuItem {
   label: string;
@@ -99,24 +100,25 @@ export function Menu({ label, items }: MenuProps) {
       }}
       className="relative shrink-0 outline-none"
     >
-      <button
-        ref={trigger}
-        type="button"
-        aria-label={label}
-        title={label}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
-        onClick={() => setOpen(!open)}
-        onKeyDown={(event) => {
-          if (event.key !== 'ArrowDown') return;
-          event.preventDefault();
-          setOpen(true);
-        }}
-        className="grid size-9 place-items-center rounded-lg text-quiet hover:text-ink aria-expanded:text-ink"
-      >
-        <EllipsisVertical aria-hidden="true" className="size-5" />
-      </button>
+      <Tooltip text={label}>
+        <button
+          ref={trigger}
+          type="button"
+          aria-label={label}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-controls={open ? menuId : undefined}
+          onClick={() => setOpen(!open)}
+          onKeyDown={(event) => {
+            if (event.key !== 'ArrowDown') return;
+            event.preventDefault();
+            setOpen(true);
+          }}
+          className="grid size-9 place-items-center rounded-lg text-quiet hover:text-ink aria-expanded:text-ink"
+        >
+          <EllipsisVertical aria-hidden="true" className="size-5" />
+        </button>
+      </Tooltip>
       {open && (
         <MenuList
           id={menuId}

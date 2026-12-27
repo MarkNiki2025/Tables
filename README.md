@@ -31,7 +31,6 @@ Collaborative spreadsheets, a small analogue of Google Sheets: formulas, several
 Planned, but not in the code:
 
 - dates as cell values, and currencies other than the hryvnia
-- tooltips for the toolbar buttons
 - the optional extras: charts, conditional formatting, localized function names, cell comments
 
 The grid has not been checked on a phone, in Safari or with a screen reader.

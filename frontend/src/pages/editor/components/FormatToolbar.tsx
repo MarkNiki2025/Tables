@@ -3,6 +3,7 @@ import { Bold, Italic, TextAlignCenter, TextAlignEnd, TextAlignStart } from 'luc
 import { useSyncExternalStore, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@components/Button';
+import { Tooltip } from '@components/Tooltip';
 import type { Grid } from '@features/sheet/hooks/useGrid';
 import { FillPicker } from './FillPicker';
 
@@ -32,15 +33,15 @@ export function FormatToolbar({ grid }: { grid: Grid }) {
     content: ReactNode,
   ) {
     return (
-      <Button
-        key={label}
-        aria-label={label}
-        title={label}
-        aria-pressed={format?.[key] === value}
-        onClick={() => grid.toggleFormat(key, value)}
-      >
-        {content}
-      </Button>
+      <Tooltip key={label} text={label}>
+        <Button
+          aria-label={label}
+          aria-pressed={format?.[key] === value}
+          onClick={() => grid.toggleFormat(key, value)}
+        >
+          {content}
+        </Button>
+      </Tooltip>
     );
   }
 
