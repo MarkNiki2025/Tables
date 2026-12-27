@@ -374,42 +374,42 @@ export function EditorPage() {
           onClose={() => setSharingOpen(false)}
         />
       )}
-        <div className="flex flex-wrap items-center justify-center gap-2">
+      <div className="flex flex-wrap items-center justify-center gap-2">
         <Link to="/">
           <Button>{t('editor.back')}</Button>
         </Link>
-          {canRestore && (
-            <>
-              <Button
-                aria-label={t('editor.undo.undo')}
-                title={t('editor.undo.undo')}
-                disabled={!canStep || offline || !view.canUndo}
-                onClick={sheet.undo}
-              >
-                <Undo2 aria-hidden="true" className="size-5" />
-              </Button>
-              <Button
-                aria-label={t('editor.undo.redo')}
-                title={t('editor.undo.redo')}
-                disabled={!canStep || offline || !view.canRedo}
-                onClick={sheet.redo}
-              >
-                <Redo2 aria-hidden="true" className="size-5" />
-              </Button>
-              {!preview && <FormatToolbar grid={grid} />}
-            </>
-          )}
-          {header.role === 'OWNER' && (
-            <Button onClick={() => setSharingOpen(true)}>
-              <Share2 aria-hidden="true" className="size-5" />
+        {canRestore && (
+          <>
+            <Button
+              aria-label={t('editor.undo.undo')}
+              title={t('editor.undo.undo')}
+              disabled={!canStep || offline || !view.canUndo}
+              onClick={sheet.undo}
+            >
+              <Undo2 aria-hidden="true" className="size-5" />
             </Button>
-          )}
-          {!preview && <ExportButton sheet={sheet} sheetId={header.id} sheetName={header.name} />}
-          <Button aria-expanded={historyOpen} onClick={() => setHistoryOpen((open) => !open)}>
-            <History aria-hidden="true" className="size-5" />
-            {t('history.open')}
+            <Button
+              aria-label={t('editor.undo.redo')}
+              title={t('editor.undo.redo')}
+              disabled={!canStep || offline || !view.canRedo}
+              onClick={sheet.redo}
+            >
+              <Redo2 aria-hidden="true" className="size-5" />
+            </Button>
+            {!preview && <FormatToolbar grid={grid} />}
+          </>
+        )}
+        {header.role === 'OWNER' && (
+          <Button aria-label={t('sharing.open')} onClick={() => setSharingOpen(true)}>
+            <Share2 aria-hidden="true" className="size-5" />
           </Button>
-        </div>
+        )}
+        {!preview && <ExportButton sheet={sheet} sheetId={header.id} sheetName={header.name} />}
+        <Button aria-expanded={historyOpen} onClick={() => setHistoryOpen((open) => !open)}>
+          <History aria-hidden="true" className="size-5" />
+          {t('history.open')}
+        </Button>
+      </div>
       <div className="flex flex-wrap items-baseline justify-between gap-3 ">
         <h1 className="wrap-anywhere ">{header.name}</h1>
         <p role="status" className="text-sm text-quiet">
