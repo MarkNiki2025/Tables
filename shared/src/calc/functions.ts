@@ -1,4 +1,9 @@
 import type { FormulaNode } from '../formula/ast.js';
+import {
+  FUNCTION_PARAMETERS,
+  isFunctionName,
+  type FunctionName,
+} from '../formula/function-parameters.js';
 import type { CellAddress } from '../formula/references.js';
 import { finite, isError, joinTexts, toBoolean, toNumber, type CellValue } from './values.js';
 
@@ -23,41 +28,30 @@ interface Summary {
 
 const OMITTED: FormulaNode = { type: 'blank' };
 
-const functions = new Map<string, SheetFunction>([
-  ['SUM', summarized(({ sum }) => finite(sum))],
-  [
-    'AVG',
-    summarized(({ sum, count }) => (count === 0 ? { error: '#DIV/0!' } : finite(sum / count))),
-  ],
-  ['MIN', summarized(({ min, count }) => (count === 0 ? 0 : min))],
-  ['MAX', summarized(({ max, count }) => (count === 0 ? 0 : max))],
-  ['COUNT', withParameters(1, Infinity, countNumbers)],
-  ['IF', withParameters(2, 3, chooseBranch)],
-  ['ROUND', withParameters(1, 2, round)],
-  [
-    'CONCAT',
-    withParameters(1, Infinity, (parameters, context) => joinTexts(allValues(parameters, context))),
-  ],
-]);
+const functions: Record<FunctionName, SheetFunction> = {
+  SUM: summarized(({ sum }) => finite(sum)),
+  AVG: summarized(({ sum, count }) => (count === 0 ? { error: '#DIV/0!' } : finite(sum / count))),
+  MIN: summarized(({ min, count }) => (count === 0 ? 0 : min)),
+  MAX: summarized(({ max, count }) => (count === 0 ? 0 : max)),
+  COUNT: countNumbers,
+  IF: chooseBranch,
+  ROUND: round,
+  CONCAT: (parameters, context) => joinTexts(allValues(parameters, context)),
+};
 
 export function callFunction(
   name: string,
   parameters: FormulaNode[],
   context: CallContext,
 ): CellValue {
-  const run = functions.get(name);
-  return run ? run(parameters, context) : { error: '#NAME?' };
-}
-
-function withParameters(fewest: number, most: number, run: SheetFunction): SheetFunction {
-  return (parameters, context) =>
-    parameters.length < fewest || parameters.length > most
-      ? { error: '#VALUE!' }
-      : run(parameters, context);
+  if (!isFunctionName(name)) return { error: '#NAME?' };
+  const { fewest, most } = FUNCTION_PARAMETERS[name];
+  if (parameters.length < fewest || parameters.length > most) return { error: '#VALUE!' };
+  return functions[name](parameters, context);
 }
 
 function summarized(finish: (summary: Summary) => CellValue): SheetFunction {
-  return withParameters(1, Infinity, (parameters, context) => {
+  return (parameters, context) => {
     const summary: Summary = { count: 0, sum: 0, min: Infinity, max: -Infinity };
     for (const parameter of parameters) {
       for (const value of numericValuesOf(parameter, context)) {
@@ -66,7 +60,7 @@ function summarized(finish: (summary: Summary) => CellValue): SheetFunction {
       }
     }
     return finish(summary);
-  });
+  };
 }
 
 function include(summary: Summary, number: number): void {

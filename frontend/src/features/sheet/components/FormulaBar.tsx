@@ -1,9 +1,9 @@
-import { CONTENT_MAX_LENGTH } from '@gridly/shared/document';
 import { useSyncExternalStore, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { handleEditorKey } from '@features/sheet/hooks/editorKeys';
 import type { Grid } from '@features/sheet/hooks/useGrid';
 import { cellAddress } from '@/sheet/cell/address';
+import { FormulaInput } from './FormulaInput';
 
 export function FormulaBar({ grid }: { grid: Grid }) {
   const { t } = useTranslation();
@@ -27,11 +27,11 @@ export function FormulaBar({ grid }: { grid: Grid }) {
   return (
     <div
       data-formula-bar
-      className="flex items-stretch overflow-hidden rounded-lg border border-line bg-surface text-sm"
+      className="flex items-stretch rounded-lg border border-line bg-surface text-sm"
     >
       <div
         data-cell-name
-        className="flex w-24 shrink-0 items-center border-r border-line px-3 font-semibold"
+        className="flex w-24 shrink-0 items-center rounded-l-lg border-r border-line px-3 font-semibold"
       >
         <span className="sr-only">{`${t('editor.cellName')}: `}</span>
         {name}
@@ -39,19 +39,21 @@ export function FormulaBar({ grid }: { grid: Grid }) {
       <span aria-hidden="true" className="flex items-center px-3 text-quiet italic">
         fx
       </span>
-      <input
+      <FormulaInput
+        grid={grid}
+        place="bar"
+        wrapperClassName="min-w-0 flex-1 rounded-r-lg"
         aria-label={t('editor.formulaBar')}
         value={editingActive ? open.draft : content}
+        colored={editingActive}
         readOnly={!grid.canEdit()}
-        maxLength={CONTENT_MAX_LENGTH}
         onFocus={() => {
           grid.shareSelection(true);
           selection.setWantsFocus(false);
           grid.startEditingInBar();
         }}
-        onChange={(event) => {
+        onBeforeDraft={() => {
           if (!grid.editor.current()) grid.startEditingInBar();
-          editor.update({ draft: event.target.value, problem: null });
         }}
         onKeyDown={handleKey}
         onBlur={(event) => {
@@ -61,7 +63,7 @@ export function FormulaBar({ grid }: { grid: Grid }) {
           const intoGrid = next instanceof Element && next.closest('[data-grid-viewport]') !== null;
           if (!intoGrid) grid.shareSelection(false);
         }}
-        className="min-w-0 flex-1 bg-surface px-2 py-2 outline-none"
+        className="w-full rounded-r-lg px-2 py-2 outline-none"
       />
     </div>
   );

@@ -211,6 +211,17 @@ export const en: Texts = {
     calculationStopped:
       'Calculating the formulas took longer than 5 seconds and was stopped. Change any cell to calculate again.',
   },
+  formula: {
+    functions: 'Functions',
+    parameters: {
+      value: 'value',
+      condition: 'condition',
+      whenTrue: 'value_if_true',
+      whenFalse: 'value_if_false',
+      number: 'number',
+      places: 'places',
+    },
+  },
   format: {
     toolbar: 'Formatting',
     bold: 'Bold',

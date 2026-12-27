@@ -5,3 +5,5 @@ export * from './parse-formula.js';
 export * from './move-references.js';
 export { columnName, type CellAddress, type CellRange } from './references.js';
 export * from './locales.js';
+export * from './formula-draft.js';
+export { FUNCTION_PARAMETERS, type FunctionName } from './function-parameters.js';

@@ -41,6 +41,13 @@ export function writeReference(reference: CellReference): string {
   return `${columnSign}${columnName(reference.column)}${rowSign}${reference.row + 1}`;
 }
 
+export function rangeBetween(start: CellAddress, end: CellAddress): CellRange {
+  return {
+    from: { row: Math.min(start.row, end.row), column: Math.min(start.column, end.column) },
+    to: { row: Math.max(start.row, end.row), column: Math.max(start.column, end.column) },
+  };
+}
+
 export function columnName(column: number): string {
   return String.fromCharCode(FIRST_LETTER_CODE + column);
 }

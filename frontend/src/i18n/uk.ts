@@ -206,6 +206,17 @@ export const uk = {
     calculationStopped:
       'Обчислення формул тривало понад 5 секунд і зупинилося. Змініть будь-яку комірку, щоб обчислити знову.',
   },
+  formula: {
+    functions: 'Функції',
+    parameters: {
+      value: 'значення',
+      condition: 'умова',
+      whenTrue: 'якщо_так',
+      whenFalse: 'якщо_ні',
+      number: 'число',
+      places: 'знаків_після_коми',
+    },
+  },
   format: {
     toolbar: 'Оформлення',
     bold: 'Жирний',

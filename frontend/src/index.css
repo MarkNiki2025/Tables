@@ -27,6 +27,12 @@
   --color-fill-blue: light-dark(#bfdbfe, #1e3a8a);
   --color-fill-purple: light-dark(#e9d5ff, #581c87);
   --color-fill-gray: light-dark(#e5e7eb, #4b5563);
+  --color-reference-0: light-dark(#1d4ed8, #93c5fd);
+  --color-reference-1: light-dark(#be123c, #fda4af);
+  --color-reference-2: light-dark(#7e22ce, #d8b4fe);
+  --color-reference-3: light-dark(#0f766e, #5eead4);
+  --color-reference-4: light-dark(#c2410c, #fdba74);
+  --color-reference-5: light-dark(#a21caf, #f0abfc);
   --color-presence-0: light-dark(#1d4ed8, #93c5fd);
   --color-presence-1: light-dark(#b91c1c, #fca5a5);
   --color-presence-2: light-dark(#a16207, #fde047);

@@ -2,10 +2,12 @@ import { memo, useEffect, useRef, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Grid } from '@features/sheet/hooks/useGrid';
 import { cellAddress } from '@/sheet/cell/address';
+import { referenceMarksAt } from '@/sheet/grid/draftReferences';
 import { CellContent } from './CellContent';
 import { CellInput } from './CellInput';
 import { CellSelection } from './CellSelection';
 import { FillHandle } from './FillHandle';
+import { ReferenceFrames } from './ReferenceFrames';
 import { RemoteCursors } from './RemoteCursors';
 
 interface SheetCellProps {
@@ -33,6 +35,9 @@ export const SheetCell = memo(function SheetCell({
     selection.fillEdgesAt(row, column),
   );
   const editing = useSyncExternalStore(editor.subscribe, () => editor.isEditing(row, column));
+  const references = useSyncExternalStore(editor.subscribe, () =>
+    referenceMarksAt(grid.draftReferences(), row, column),
+  );
   const cell = useRef<HTMLTableCellElement>(null);
   const active = mark.startsWith('active');
   const [, edges = ''] = mark.split(' ');
@@ -72,6 +77,7 @@ export const SheetCell = memo(function SheetCell({
       )}
       <RemoteCursors presence={sheet.presence} row={row} column={column} />
       <CellSelection mark={mark} cutEdges={cutEdges} fillEdges={fillEdges} />
+      <ReferenceFrames marks={references} />
       {showsFillHandle && <FillHandle />}
     </td>
   );
