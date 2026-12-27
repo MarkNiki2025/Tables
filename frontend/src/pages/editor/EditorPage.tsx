@@ -20,14 +20,14 @@ import type {
   UndoOutcome,
 } from '@/sheet/store/openSheet';
 import { FormatToolbar } from './components/FormatToolbar';
-import { FormulaBar } from './components/FormulaBar';
+import { FormulaBar } from '@features/sheet/components/FormulaBar';
 import { PeopleInSheet } from './components/PeopleInSheet';
-import { SheetGrid } from './components/SheetGrid';
+import { SheetGrid } from '@features/sheet/components/SheetGrid';
 import { VersionPreview } from './components/VersionPreview';
-import { linesLabel } from './components/StructureMenu';
+import { linesLabel } from '@features/sheet/components/StructureMenu';
 import { useBrowserOnline } from './hooks/useBrowserOnline';
 import { useDelayedFlag } from './hooks/useDelayedFlag';
-import { useGrid, type GridRefusal } from './hooks/useGrid';
+import { useGrid, type GridRefusal } from '@features/sheet/hooks/useGrid';
 import type { EditedCell } from '@/sheet/store/editQueue';
 import { useOpenSheet } from './hooks/useOpenSheet';
 import { useUndoKeys } from './hooks/useUndoKeys';

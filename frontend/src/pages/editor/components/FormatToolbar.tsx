@@ -3,7 +3,7 @@ import { Bold, Italic, TextAlignCenter, TextAlignEnd, TextAlignStart } from 'luc
 import { useSyncExternalStore, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@components/Button';
-import type { Grid } from '@pages/editor/hooks/useGrid';
+import type { Grid } from '@features/sheet/hooks/useGrid';
 import { FillPicker } from './FillPicker';
 
 const ALIGN_BUTTONS = [

@@ -133,7 +133,7 @@ Accepted when:
 - `frontend/src/sheet/calculation.ts`: starts the worker, sends batches, and stops it when an answer takes longer than 5 seconds. The open sheet receives it as a dependency, like `load` and `send`, because jsdom has no Web Worker.
 - `frontend/src/sheet/openSheet.ts`: adds `getValue` beside `getCell`. After every change of the shown contents, including a rejected edit and a reload, it sends only the cells that differ.
 - `frontend/src/sheet/displayValue.ts`: turns a value into text for the current language with `toText` and, for numbers, `toLocalContent`.
-- `frontend/src/pages/editor/components/SheetCell.tsx`: shows the value, opens the entered content through `toLocalContent`, and saves through `toCanonicalContent` after `parseFormula` accepts it.
+- `frontend/src/features/sheet/components/SheetCell.tsx`: shows the value, opens the entered content through `toLocalContent`, and saves through `toCanonicalContent` after `parseFormula` accepts it.
 - `frontend/src/pages/editor/hooks/useOpenSheet.ts`, `EditorPage.tsx` and `i18n/`: the wiring, the conflict notice in the user's form, and the notice about a stopped computation.
 
 Behaviour:

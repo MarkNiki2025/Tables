@@ -3,9 +3,9 @@ import { useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router';
 import { Button } from '@components/Button';
-import { FormulaBar } from '@pages/editor/components/FormulaBar';
-import { SheetGrid } from '@pages/editor/components/SheetGrid';
-import { useGrid } from '@pages/editor/hooks/useGrid';
+import { FormulaBar } from '@features/sheet/components/FormulaBar';
+import { SheetGrid } from '@features/sheet/components/SheetGrid';
+import { useGrid } from '@features/sheet/hooks/useGrid';
 import { useSharedSheet } from './hooks/useSharedSheet';
 
 export function SharedPage() {

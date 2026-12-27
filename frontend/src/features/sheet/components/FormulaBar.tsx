@@ -1,8 +1,8 @@
 import { CONTENT_MAX_LENGTH } from '@gridly/shared/document';
 import { useSyncExternalStore, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { handleEditorKey } from '@pages/editor/hooks/editorKeys';
-import type { Grid } from '@pages/editor/hooks/useGrid';
+import { handleEditorKey } from '@features/sheet/hooks/editorKeys';
+import type { Grid } from '@features/sheet/hooks/useGrid';
 import { cellAddress } from '@/sheet/cell/address';
 
 export function FormulaBar({ grid }: { grid: Grid }) {

@@ -4,7 +4,7 @@ import { columnName } from '@gridly/shared/formula';
 import { useTranslation } from 'react-i18next';
 import { ContextMenu } from '@components/ContextMenu';
 import type { MenuItem } from '@components/Menu';
-import type { Grid } from '@pages/editor/hooks/useGrid';
+import type { Grid } from '@features/sheet/hooks/useGrid';
 
 export interface MenuPlace {
   x: number;

@@ -5,10 +5,10 @@ import { useVersion } from '@entities/sheet/hooks/useVersions';
 import type { VersionEntry } from '@gridly/shared/contracts';
 import { axisOf } from '@gridly/shared/document';
 import { keyOf } from '@/sheet/cell/address';
-import { useGrid } from '@pages/editor/hooks/useGrid';
+import { useGrid } from '@features/sheet/hooks/useGrid';
 import { useVersionSheet } from '@pages/editor/hooks/useVersionSheet';
-import { FormulaBar } from './FormulaBar';
-import { SheetGrid } from './SheetGrid';
+import { FormulaBar } from '@features/sheet/components/FormulaBar';
+import { SheetGrid } from '@features/sheet/components/SheetGrid';
 
 interface VersionPreviewProps {
   sheetId: string;

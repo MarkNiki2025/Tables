@@ -127,8 +127,8 @@ A word before `(` is a function name, and text in quotes is left alone.
 **Frontend:**
 
 - `sheet/`: `selection.ts`, `cellEditor.ts`, `clipboard.ts` (TSV and the remembered copy), `pasteCells.ts` (block, repeating, moving); changes in `editQueue.ts`, `openSheet.ts`, `presence.ts`.
-- `pages/editor/components/`: `FormulaBar.tsx`, `CellSelection.tsx`; `SheetGrid.tsx`, `SheetCell.tsx`, `RemoteCursors.tsx` change.
-- `pages/editor/hooks/`: `useGridKeyboard.ts`, `useRangeDrag.ts`, `useClipboard.ts`.
+- `features/sheet/components/`: `FormulaBar.tsx`, `CellSelection.tsx`; `SheetGrid.tsx`, `SheetCell.tsx`, `RemoteCursors.tsx` change.
+- `features/sheet/hooks/`: `useGridKeyboard.ts`, `useRangeDrag.ts`, `useClipboard.ts`.
 - `i18n/`: both languages.
 
 ## 5. Stages

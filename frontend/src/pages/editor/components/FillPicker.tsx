@@ -3,7 +3,7 @@ import { Ban, PaintBucket } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@components/Button';
-import { FILL_CLASSES } from './formatClasses';
+import { FILL_CLASSES } from '@features/sheet/components/formatClasses';
 
 type Fill = CellFormat['fill'];
 

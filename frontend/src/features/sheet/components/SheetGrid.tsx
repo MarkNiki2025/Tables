@@ -16,11 +16,11 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import type { Grid } from '@pages/editor/hooks/useGrid';
-import { useFitToWindow } from '@pages/editor/hooks/useFitToWindow';
-import { useClipboard } from '@pages/editor/hooks/useClipboard';
-import { useGridKeyboard } from '@pages/editor/hooks/useGridKeyboard';
-import { cellPositionOf, useRangeDrag } from '@pages/editor/hooks/useRangeDrag';
+import type { Grid } from '@features/sheet/hooks/useGrid';
+import { useFitToWindow } from '@features/sheet/hooks/useFitToWindow';
+import { useClipboard } from '@features/sheet/hooks/useClipboard';
+import { useGridKeyboard } from '@features/sheet/hooks/useGridKeyboard';
+import { cellPositionOf, useRangeDrag } from '@features/sheet/hooks/useRangeDrag';
 import { isFormulaBar } from './CellInput';
 import { ColumnResizer, ColumnSize } from './ColumnSizing';
 import { revealCell } from './revealCell';
