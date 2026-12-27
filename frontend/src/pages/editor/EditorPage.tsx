@@ -12,13 +12,13 @@ import { HistoryPanel } from '@features/history/components/HistoryPanel';
 import { RestoreDialog } from '@features/history/components/RestoreDialog';
 import { axisOf, CHANGED_CELLS_MAX, positionAfter } from '@gridly/shared/document';
 import { toLocalContent } from '@gridly/shared/formula';
-import { cellAddress } from '@/sheet/cell/address';
+import { cellAddress } from '@entities/sheet/cell/address';
 import type {
   Conflict,
   FormatsRefused,
   StructureRefused,
   UndoOutcome,
-} from '@/sheet/store/openSheet';
+} from '@entities/sheet/store/openSheet';
 import { FormatToolbar } from './components/FormatToolbar';
 import { FormulaBar } from '@features/sheet/components/FormulaBar';
 import { PeopleInSheet } from './components/PeopleInSheet';
@@ -28,7 +28,7 @@ import { linesLabel } from '@features/sheet/components/StructureMenu';
 import { useBrowserOnline } from './hooks/useBrowserOnline';
 import { useDelayedFlag } from './hooks/useDelayedFlag';
 import { useGrid, type GridRefusal } from '@features/sheet/hooks/useGrid';
-import type { EditedCell } from '@/sheet/store/editQueue';
+import type { EditedCell } from '@entities/sheet/store/editQueue';
 import { useOpenSheet } from './hooks/useOpenSheet';
 import { useUndoKeys } from './hooks/useUndoKeys';
 import { useSession } from '@entities/user/hooks/useUser';

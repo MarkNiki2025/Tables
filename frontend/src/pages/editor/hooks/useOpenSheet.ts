@@ -1,9 +1,9 @@
 import { useEffect, useEffectEvent, useMemo } from 'react';
 import { currentAccessToken, refreshSession } from '@entities/http';
 import { fetchMissedOperations, fetchSheet, sendOperation } from '@entities/sheet/api';
-import { createCalculation } from '@/sheet/calc/calculation';
-import { createLiveConnection } from '@/sheet/connection/liveConnection';
-import type { EditedCell } from '@/sheet/store/editQueue';
+import { createCalculation } from '@entities/sheet/calc/calculation';
+import { createLiveConnection } from '@entities/sheet/connection/liveConnection';
+import type { EditedCell } from '@entities/sheet/store/editQueue';
 import {
   createOpenSheet,
   type Conflict,
@@ -11,7 +11,7 @@ import {
   type OpenSheet,
   type StructureRefused,
   type UndoOutcome,
-} from '@/sheet/store/openSheet';
+} from '@entities/sheet/store/openSheet';
 
 const RETRY_DELAY_MS = 2000;
 

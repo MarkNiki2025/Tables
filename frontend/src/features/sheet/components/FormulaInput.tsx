@@ -14,11 +14,11 @@ import {
 import { useTranslation } from 'react-i18next';
 import type { Grid } from '@features/sheet/hooks/useGrid';
 import { localeOf } from '@i18n/index';
-import { replaceSpan, type ColoredReference } from '@/sheet/grid/draftReferences';
-import type { EditorPlace } from '@/sheet/grid/cellEditor';
-import { formulaHint } from '@/sheet/grid/formulaHint';
+import { replaceSpan, type ColoredReference } from '@features/sheet/grid/draftReferences';
+import type { EditorPlace } from '@features/sheet/grid/cellEditor';
+import { formulaHint } from '@features/sheet/grid/formulaHint';
 import { FormulaHint, optionId } from './FormulaHint';
-import { REFERENCE_TEXTS } from './referenceColor';
+import { REFERENCE_TEXTS } from '@features/sheet/utils/referenceColor';
 
 interface FormulaInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'value'> {
   grid: Grid;

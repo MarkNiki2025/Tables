@@ -4,7 +4,7 @@ import { Button } from '@components/Button';
 import { useVersion } from '@entities/sheet/hooks/useVersions';
 import type { VersionEntry } from '@gridly/shared/contracts';
 import { axisOf } from '@gridly/shared/document';
-import { keyOf } from '@/sheet/cell/address';
+import { keyOf } from '@entities/sheet/cell/address';
 import { useGrid } from '@features/sheet/hooks/useGrid';
 import { useVersionSheet } from '@pages/editor/hooks/useVersionSheet';
 import { FormulaBar } from '@features/sheet/components/FormulaBar';

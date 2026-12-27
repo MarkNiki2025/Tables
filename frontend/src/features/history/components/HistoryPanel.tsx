@@ -4,7 +4,7 @@ import { Button } from '@components/Button';
 import { useVersions } from '@entities/sheet/hooks/useVersions';
 import { errorCodeOf } from '@entities/http';
 import type { VersionEntry } from '@gridly/shared/contracts';
-import type { OpenSheet } from '@/sheet/store/openSheet';
+import type { OpenSheet } from '@entities/sheet/store/openSheet';
 import { useLiveVersions } from '@features/history/hooks/useLiveVersions';
 import { summaryLabel, timeLabel } from '@features/history/services/versionLabels';
 

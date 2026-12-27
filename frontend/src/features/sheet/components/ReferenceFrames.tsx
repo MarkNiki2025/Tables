@@ -1,4 +1,4 @@
-import { REFERENCE_BORDERS } from './referenceColor';
+import { REFERENCE_BORDERS } from '@features/sheet/utils/referenceColor';
 
 export function ReferenceFrames({ marks }: { marks: string }) {
   if (marks === '') return null;

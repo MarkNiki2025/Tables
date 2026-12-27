@@ -1,9 +1,9 @@
 import { memo, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import { displayCell } from '@/sheet/cell/displayValue';
-import type { OpenSheet } from '@/sheet/store/openSheet';
+import { displayCell } from '@entities/sheet/cell/displayValue';
+import type { OpenSheet } from '@entities/sheet/store/openSheet';
 import { localeOf } from '@i18n/index';
-import { formatClasses } from './formatClasses';
+import { formatClasses } from '@features/sheet/utils/formatClasses';
 
 interface CellContentProps {
   sheet: OpenSheet;

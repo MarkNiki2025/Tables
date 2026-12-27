@@ -67,8 +67,7 @@ frontend/src/
   app/          providers; routes/ holds the router, routes/components/ the route table, layout and access gate
   pages/        sheet list, editor, import, sign-in
   features/     auth, locale, theme, sheet, history, sharing, csv
-  sheet/        open sheet store, edit queue, server connection
-  entities/     entity types, requests and hooks; http.ts is the shared HTTP client
+  entities/     entity types, requests and hooks; entities/sheet also holds the open sheet; http.ts is the shared HTTP client
   components/   Header, Button, Input, Dialog, Menu, Tooltip, Toast
   i18n/         uk, en
 e2e/            Playwright
@@ -82,10 +81,10 @@ Create a folder when there is code for it. Do not add empty placeholders.
 
 **Boundaries**
 - `shared` does not import React, NestJS, Prisma, Node APIs or browser APIs. Code goes there only if both backend and frontend need it. It must never contain secrets.
-- `entities` **contains no React components**: only types, API requests and TanStack Query hooks.
+- `entities` **contains no React components**: only types, API requests and TanStack Query hooks. The one exception is `entities/sheet`, which also holds the open sheet: `store/` (contents and the edit queue), `connection/` (live connection, presence), `calc/` (the worker and its values) and `cell/` (addresses, displayed values). `entities` never imports features or pages.
 - All API requests, their types and TanStack Query hooks live in `entities`. Each entity owns its own (`entities/user`, `entities/sheet`, `entities/member`). All of them use the one HTTP client in `entities/http.ts`, which imports no entity. There is no top-level `api/` folder.
 - `components` holds reusable UI with no business logic. It knows nothing about sheets or entities and never imports features or pages.
-- `features/<feature>/` holds what belongs to one business feature, even if only one page uses it now: `components/`, `hooks/` and `services/`, created when needed. `services/` holds feature logic that does not talk to the server. Move a part to `components` only when several features really reuse it.
+- `features/<feature>/` holds what belongs to one business feature, even if only one page uses it now: `components/`, `hooks/` and `services/`, created when needed. `services/` holds feature logic that does not talk to the server. `features/sheet` also has `grid/` (selection, cell editing, clipboard, filling, formula hints) and `utils/` (colour classes, scrolling to a cell). Move a part to `components` only when several features really reuse it.
 - Each page has its own folder: `pages/<page>/<Page>Page.tsx`, with `components/` and `hooks/` beside it for parts that belong to that page alone and to no feature. Create those two only when needed. Nothing outside the folder imports them.
 - Routing uses the React Router data router (`createBrowserRouter`) and lives in `app/routes/`. Import from `react-router`; `RouterProvider` comes from `react-router/dom`. Server data stays in TanStack Query, not in route loaders.
 - Frontend dependencies go one way: `pages` → `features` → `components`. Pages and features may use `entities`; `components` may not. A feature does not import another feature's internals.
@@ -111,7 +110,7 @@ Create a folder when there is code for it. Do not add empty placeholders.
 
 **Frontend state**
 - Lists, members, history: TanStack Query.
-- Open sheet: the store in `sheet`. Do not put cells into TanStack Query.
+- Open sheet: the store in `entities/sheet/store`. Do not put cells into TanStack Query.
 - Dialogs and fields: React state.
 - A cell subscribes only to its own address through `useSyncExternalStore`.
 

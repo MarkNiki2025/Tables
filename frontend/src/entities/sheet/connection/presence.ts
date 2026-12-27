@@ -1,5 +1,5 @@
 import type { Participant } from '@gridly/shared/contracts';
-import { keyOf } from '@/sheet/cell/address';
+import { keyOf } from '@entities/sheet/cell/address';
 
 export interface RemoteCursor {
   participant: Participant;

@@ -1,7 +1,7 @@
 import type { CellFormat, FormattedCell } from '@gridly/shared/contracts';
 import { CHANGED_CELLS_MAX } from '@gridly/shared/document';
-import { keyOf } from '@/sheet/cell/address';
-import type { FormatEdit } from '@/sheet/store/openSheet';
+import { keyOf } from '@entities/sheet/cell/address';
+import type { FormatEdit } from '@entities/sheet/store/openSheet';
 import { contains, type CellPosition, type CellRange } from './selection';
 
 export type FormatAt = (row: number, column: number) => CellFormat | null;

@@ -21,9 +21,9 @@ import {
   type Lines,
 } from '@gridly/shared/document';
 import { errorCodeOf } from '@entities/http';
-import { addressOf, keyOf } from '@/sheet/cell/address';
-import { createCellValues } from '@/sheet/calc/cellValues';
-import type { Calculation } from '@/sheet/calc/calculation';
+import { addressOf, keyOf } from '@entities/sheet/cell/address';
+import { createCellValues } from '@entities/sheet/calc/cellValues';
+import type { Calculation } from '@entities/sheet/calc/calculation';
 import {
   createEditQueue,
   drawnCellsOf,
@@ -32,8 +32,8 @@ import {
   type LostCell,
   type QueuedEdit,
 } from './editQueue';
-import type { LiveConnection } from '@/sheet/connection/liveConnection';
-import { createPresence, type Presence } from '@/sheet/connection/presence';
+import type { LiveConnection } from '@entities/sheet/connection/liveConnection';
+import { createPresence, type Presence } from '@entities/sheet/connection/presence';
 import { createServerCopy } from './serverCopy';
 import { createUndoHistory, type Action, type Direction } from './undoHistory';
 

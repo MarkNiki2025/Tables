@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from 'react';
 import type { Selection } from '@gridly/shared/contracts';
 import { useTranslation } from 'react-i18next';
-import { cellAddress } from '@/sheet/cell/address';
-import type { Presence } from '@/sheet/connection/presence';
-import { PRESENCE_BACKGROUNDS } from '@features/sheet/components/presenceColor';
+import { cellAddress } from '@entities/sheet/cell/address';
+import type { Presence } from '@entities/sheet/connection/presence';
+import { PRESENCE_BACKGROUNDS } from '@features/sheet/utils/presenceColor';
 
 function rangeAddress({ from, to }: Selection): string {
   const start = cellAddress(from.row, from.column);

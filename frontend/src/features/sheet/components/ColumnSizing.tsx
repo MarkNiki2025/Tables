@@ -7,7 +7,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { OpenSheet } from '@/sheet/store/openSheet';
+import type { OpenSheet } from '@entities/sheet/store/openSheet';
 
 const KEY_STEP_PX = 10;
 

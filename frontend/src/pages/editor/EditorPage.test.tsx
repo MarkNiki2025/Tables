@@ -9,12 +9,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setSession } from '@entities/http';
 import { i18n } from '@i18n';
 import { openApp, signedIn } from '@/tests/testApp';
-import { displayCell } from '@/sheet/cell/displayValue';
+import { displayCell } from '@entities/sheet/cell/displayValue';
 import { latestFakeLive } from '@/tests/testLive';
 import { deferred, reply, stubServer, type RecordedRequest } from '@/tests/testServer';
 
-vi.mock('@/sheet/cell/displayValue', async (importOriginal) => {
-  const original = await importOriginal<typeof import('@/sheet/cell/displayValue')>();
+vi.mock('@entities/sheet/cell/displayValue', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@entities/sheet/cell/displayValue')>();
   return { ...original, displayCell: vi.fn(original.displayCell) };
 });
 

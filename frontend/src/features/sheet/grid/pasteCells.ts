@@ -1,7 +1,7 @@
 import { COLUMN_COUNT, MAX_ROW_COUNT } from '@gridly/shared/document';
 import { followMovedCells, shiftReferences } from '@gridly/shared/formula';
-import { keyOf } from '@/sheet/cell/address';
-import type { CellEdit } from '@/sheet/store/openSheet';
+import { keyOf } from '@entities/sheet/cell/address';
+import type { CellEdit } from '@entities/sheet/store/openSheet';
 import { contains, type CellPosition, type CellRange } from './selection';
 
 export type PasteRefusal = 'PAST_LAST_COLUMN' | 'PAST_LAST_ROW';

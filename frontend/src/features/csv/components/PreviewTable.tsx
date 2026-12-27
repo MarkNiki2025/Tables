@@ -2,7 +2,7 @@ import { columnName } from '@gridly/shared/formula';
 import type { Locale } from '@gridly/shared/contracts';
 import { useTranslation } from 'react-i18next';
 import type { CsvSummary } from '@/features/csv/services/parseCsv';
-import { displayCell } from '@/sheet/cell/displayValue';
+import { displayCell } from '@entities/sheet/cell/displayValue';
 
 interface PreviewTableProps {
   summary: CsvSummary;

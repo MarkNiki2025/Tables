@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createSelection } from '@/sheet/grid/selection';
+import { createSelection } from '@features/sheet/grid/selection';
 
 describe('a selection after inserted and deleted lines', () => {
   it('grows with a row inserted inside it and keeps its active corner', () => {

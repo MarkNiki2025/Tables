@@ -10,18 +10,18 @@ import {
 } from '@gridly/shared/formula';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { addressOf, cellAddress } from '@/sheet/cell/address';
-import { parseTsv, toTsv } from '@/sheet/grid/clipboard';
-import { displayCell } from '@/sheet/cell/displayValue';
+import { addressOf, cellAddress } from '@entities/sheet/cell/address';
+import { parseTsv, toTsv } from '@features/sheet/grid/clipboard';
+import { displayCell } from '@entities/sheet/cell/displayValue';
 import { localeOf } from '@i18n/index';
-import { fillCells } from '@/sheet/grid/fillCells';
+import { fillCells } from '@features/sheet/grid/fillCells';
 import {
   colorReferences,
   referenceText,
   replaceSpan,
   type ColoredReference,
-} from '@/sheet/grid/draftReferences';
-import { formattedRange, movedFormats, repeatedFormats } from '@/sheet/grid/formatCells';
+} from '@features/sheet/grid/draftReferences';
+import { formattedRange, movedFormats, repeatedFormats } from '@features/sheet/grid/formatCells';
 import {
   copiedRange,
   movedCells,
@@ -30,9 +30,13 @@ import {
   type FilledCell,
   type PasteRefusal,
   type Pasted,
-} from '@/sheet/grid/pasteCells';
-import { createCellEditor, type CellEditor, type EditorMode } from '@/sheet/grid/cellEditor';
-import type { EditRefusal, FormatEdit, OpenSheet } from '@/sheet/store/openSheet';
+} from '@features/sheet/grid/pasteCells';
+import {
+  createCellEditor,
+  type CellEditor,
+  type EditorMode,
+} from '@features/sheet/grid/cellEditor';
+import type { EditRefusal, FormatEdit, OpenSheet } from '@entities/sheet/store/openSheet';
 import {
   clampPosition,
   contains,
@@ -41,8 +45,8 @@ import {
   type CellPosition,
   type CellRange,
   type SheetSelection,
-} from '@/sheet/grid/selection';
-import { rangeAfter } from '@/sheet/grid/selection';
+} from '@features/sheet/grid/selection';
+import { rangeAfter } from '@features/sheet/grid/selection';
 
 export interface GridRefusal {
   code:

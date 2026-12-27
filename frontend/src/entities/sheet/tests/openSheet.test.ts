@@ -10,7 +10,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@entities/http';
 import { createFakeLive, OWN_PARTICIPANT_ID } from '@/tests/testLive';
 import { createTestSheetServer, type TestSheetServer } from '@/tests/testSheetServer';
-import { createCalculation, type Calculation } from '@/sheet/calc/calculation';
+import { createCalculation, type Calculation } from '@entities/sheet/calc/calculation';
 import {
   createOpenSheet,
   INTERNAL_ERROR_RETRIES,
@@ -18,7 +18,7 @@ import {
   type FormatsRefused,
   type StructureRefused,
   type UndoOutcome,
-} from '@/sheet/store/openSheet';
+} from '@entities/sheet/store/openSheet';
 
 type Send = (operation: SheetRequest) => Promise<OperationResult>;
 

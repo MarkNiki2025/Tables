@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fillArea, fillCells } from '@/sheet/grid/fillCells';
+import { fillArea, fillCells } from '@features/sheet/grid/fillCells';
 
 describe('fillCells', () => {
   it('continues equal steps exactly, backwards too, and shifts formulas keeping $', () => {

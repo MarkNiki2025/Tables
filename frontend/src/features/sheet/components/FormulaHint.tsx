@@ -1,7 +1,7 @@
 import type { FunctionName } from '@gridly/shared/formula';
 import { Fragment } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { FormulaHintContent } from '@/sheet/grid/formulaHint';
+import type { FormulaHintContent } from '@features/sheet/grid/formulaHint';
 
 interface FormulaHintProps {
   id: string;

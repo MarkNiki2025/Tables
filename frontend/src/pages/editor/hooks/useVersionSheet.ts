@@ -1,9 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo } from 'react';
 import { versionOptions } from '@entities/sheet/hooks/useVersions';
-import { createCalculation } from '@/sheet/calc/calculation';
-import type { LiveConnection } from '@/sheet/connection/liveConnection';
-import { createOpenSheet, type OpenSheet } from '@/sheet/store/openSheet';
+import { createCalculation } from '@entities/sheet/calc/calculation';
+import type { LiveConnection } from '@entities/sheet/connection/liveConnection';
+import { createOpenSheet, type OpenSheet } from '@entities/sheet/store/openSheet';
 
 const NO_LIVE_CONNECTION: LiveConnection = {
   open: () => {},

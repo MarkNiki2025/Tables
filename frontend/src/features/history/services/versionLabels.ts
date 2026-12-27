@@ -2,7 +2,7 @@ import type { VersionEntry } from '@gridly/shared/contracts';
 import { axisOf, isInsert } from '@gridly/shared/document';
 import { columnName } from '@gridly/shared/formula';
 import type { TFunction } from 'i18next';
-import { cellAddress } from '@/sheet/cell/address';
+import { cellAddress } from '@entities/sheet/cell/address';
 
 export function summaryLabel({ summary, undoes }: VersionEntry, t: TFunction): string {
   if (undoes !== undefined) return t('history.undone', { version: undoes });
