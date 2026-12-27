@@ -1,7 +1,7 @@
 import type { BinaryOperator, FormulaNode } from './ast.js';
 import { FormulaProblemError, syntaxProblem, type FormulaProblem } from './errors.js';
 import { FORMULA_MAX_LENGTH, FORMULA_MAX_NESTING } from './limits.js';
-import { isReference, parseReference, type CellAddress } from './references.js';
+import { isReference, parseReference, rangeBetween } from './references.js';
 import { TokenReader } from './token-reader.js';
 import { readTokens } from './tokens.js';
 
@@ -142,7 +142,9 @@ class FormulaParser {
     const token = this.reader.next();
     if (token.type !== 'word' || !isReference(token.value)) throw syntaxProblem(token.position);
     const end = parseReference(token.value);
-    return start && end ? toRange(start, end) : { type: 'error', value: '#REF!' };
+    return start && end
+      ? { type: 'range', ...rangeBetween(start, end) }
+      : { type: 'error', value: '#REF!' };
   }
 
   private openParenthesis(): void {
@@ -166,12 +168,4 @@ function lowestPrecedenceAfter(operator: BinaryOperator): number {
 
 function isBinaryOperator(symbol: string): symbol is BinaryOperator {
   return Object.hasOwn(PRECEDENCE, symbol);
-}
-
-function toRange(start: CellAddress, end: CellAddress): FormulaNode {
-  return {
-    type: 'range',
-    from: { row: Math.min(start.row, end.row), column: Math.min(start.column, end.column) },
-    to: { row: Math.max(start.row, end.row), column: Math.max(start.column, end.column) },
-  };
 }
