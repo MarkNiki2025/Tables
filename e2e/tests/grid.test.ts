@@ -80,3 +80,21 @@ test('an opened sheet mounts only the rows in view', async ({ sharedSheet }) => 
   expect(await olena.shownRowCount()).toBe('1001');
   expect(await olena.mountedRows()).toBeLessThan(60);
 });
+
+test('a formula is built with the mouse and saved', async ({ sharedSheet }) => {
+  const { olena, taras } = sharedSheet;
+  await olena.enter('B2', '1');
+  await olena.enter('B3', '2');
+  await olena.enter('B4', '3');
+
+  await olena.pointAt('C2');
+  await olena.type('=su');
+  await olena.press('Enter');
+  await olena.dragBetween('B2', 'B4');
+  await expect(olena.cellEditor('C2')).toHaveValue('=SUM(B2:B4');
+  await olena.type(')');
+  await olena.pointAt('D5');
+
+  await olena.sees('C2', '6');
+  await taras.sees('C2', '6');
+});

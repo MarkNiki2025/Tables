@@ -29,7 +29,7 @@ export function FormulaHint({ id, hint, choice, onChoose }: FormulaHintProps) {
   const { t } = useTranslation();
   return (
     <div
-      ref={keepInside}
+      ref={(popup) => keepInside(popup)}
       data-formula-hint
       onMouseDown={(event) => {
         event.preventDefault();

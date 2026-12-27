@@ -17,6 +17,7 @@ Collaborative spreadsheets, a small analogue of Google Sheets: formulas, several
 - **Formatting:** bold, italic, alignment, eight fill colours, and numbers with thousands separators, in hryvnias or as percent, shown by the rules of the chosen language. `Ctrl+B` and `Ctrl+I` work too. Copying, filling and cutting carry the format.
 - **Column width:** drag the edge of a column header, or use the arrow keys on it.
 - **Formulas:** `SUM`, `AVG`, `MIN`, `MAX`, `COUNT`, `IF`, `ROUND`, `CONCAT`, ranges, `$` references, and the errors `#DIV/0!`, `#REF!`, `#NAME?`, `#VALUE!`, `#CYCLE!`.
+- **Help with formulas:** while a formula is typed, a click or a drag on the grid inserts a reference where one fits, and each reference has its own colour in the text and on the grid. A list suggests function names (arrows, then `Enter` or `Tab`), and inside the brackets a hint shows the parameters.
 - **Working together:** accepted edits appear for everyone at once, each person sees who else is in the sheet and which cells they have selected, and conflicts are reported. After a lost connection the browser fetches what it missed and sends the edits that were waiting.
 - **Rows and columns:** inserting and deleting them from the menu that opens with a right click on a cell. Formulas follow the shift.
 - **Version history:** every saved action is a version with its author and time. Any member can open a version, with its changes highlighted; owners and editors can restore it.
@@ -30,7 +31,7 @@ Collaborative spreadsheets, a small analogue of Google Sheets: formulas, several
 Planned, but not in the code:
 
 - dates as cell values, and currencies other than the hryvnia
-- tooltips, coloured references in formulas, inserting a reference by clicking a cell, and function hints
+- tooltips for the toolbar buttons
 - the optional extras: charts, conditional formatting, localized function names, cell comments
 
 The grid has not been checked on a phone, in Safari or with a screen reader.

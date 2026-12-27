@@ -46,6 +46,11 @@ function coloredText(text: string, references: ColoredReference[]): ReactNode[] 
   return parts;
 }
 
+function placeCaret(field: HTMLInputElement, position: number) {
+  field.setSelectionRange(position, position);
+  if (position === field.value.length) field.scrollLeft = field.scrollWidth;
+}
+
 export function FormulaInput({
   grid,
   place,
@@ -93,13 +98,13 @@ export function FormulaInput({
 
   useLayoutEffect(() => {
     if (picked && field.current && document.activeElement === field.current) {
-      field.current.setSelectionRange(picked.end, picked.end);
+      placeCaret(field.current, picked.end);
     }
   }, [picked]);
   useLayoutEffect(followScroll);
   useLayoutEffect(() => {
-    if (caretToSet.current === null) return;
-    field.current?.setSelectionRange(caretToSet.current, caretToSet.current);
+    if (caretToSet.current === null || !field.current) return;
+    placeCaret(field.current, caretToSet.current);
     caretToSet.current = null;
   });
 
