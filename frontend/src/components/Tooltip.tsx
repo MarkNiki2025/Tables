@@ -13,6 +13,7 @@ let hideOpenTooltip: (() => void) | null = null;
 
 interface TooltipProps {
   text: string;
+  letsClicksThrough?: boolean;
   children: ReactElement<{ 'aria-describedby'?: string }>;
 }
 
@@ -29,7 +30,7 @@ function placeByAnchor(tooltip: HTMLElement | null) {
   tooltip.style.top = `${fitsBelow ? around.bottom : around.top - height}px`;
 }
 
-export function Tooltip({ text, children }: TooltipProps) {
+export function Tooltip({ text, letsClicksThrough = false, children }: TooltipProps) {
   const tooltipId = useId();
   const [shown, setShown] = useState(false);
 
@@ -69,7 +70,7 @@ export function Tooltip({ text, children }: TooltipProps) {
           ref={placeByAnchor}
           id={tooltipId}
           role="tooltip"
-          className="pointer-events-none fixed z-50 py-1"
+          className={`fixed z-50 py-1 ${letsClicksThrough ? 'pointer-events-none' : ''}`}
         >
           <span className="block w-max max-w-60 rounded-md bg-toast px-2 py-1 text-left text-xs font-medium text-on-toast shadow-lg">
             {text}

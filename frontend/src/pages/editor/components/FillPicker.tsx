@@ -82,7 +82,7 @@ export function FillPicker({ current, onSelect }: FillPickerProps) {
           {CHOICES.map((fill, index) => {
             const label = fill ? t(`format.colors.${fill}`) : t('format.noFill');
             return (
-              <Tooltip key={fill ?? 'none'} text={label}>
+              <Tooltip key={fill ?? 'none'} text={label} letsClicksThrough>
                 <button
                   type="button"
                   role="menuitemradio"
