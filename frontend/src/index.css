@@ -58,7 +58,7 @@
 
   main {
     max-width: 38rem;
-    margin: clamp(1.25rem, 8vh, 4rem) auto 2rem;
+    margin: clamp(0.625rem, 4vh, 2rem) auto 1rem;
     padding: 0 1rem;
   }
 
