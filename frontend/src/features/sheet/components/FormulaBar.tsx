@@ -41,6 +41,7 @@ export function FormulaBar({ grid }: { grid: Grid }) {
       </span>
       <FormulaInput
         grid={grid}
+        place="bar"
         wrapperClassName="min-w-0 flex-1 rounded-r-lg"
         aria-label={t('editor.formulaBar')}
         value={editingActive ? open.draft : content}

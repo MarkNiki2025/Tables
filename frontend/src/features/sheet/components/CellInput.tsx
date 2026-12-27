@@ -36,6 +36,7 @@ export function CellInput({ grid, label, problemId }: CellInputProps) {
     <div className="relative size-full">
       <FormulaInput
         grid={grid}
+        place="cell"
         onAttach={focusWhenOpenedHere}
         aria-label={label}
         aria-invalid={open.problem !== null}

@@ -842,6 +842,22 @@ describe('selection and keyboard', () => {
     expect(nameBox()).toBe('C3');
   });
 
+  it('completes a function name with Enter without saving and then shows its parameters', async () => {
+    const { server, user } = await openGrid();
+
+    await user.keyboard('=su');
+    expect(screen.getByRole('option', { name: 'SUM' })).toBeTruthy();
+    await user.keyboard('{Enter}');
+
+    const input = screen.getByRole('textbox', { name: 'Комірка A1' });
+    expect(input).toHaveProperty('value', '=SUM(');
+    expect(server.count(operationsRoute)).toBe(0);
+    await user.keyboard('1;');
+    expect(document.querySelector('[data-formula-hint]')?.textContent).toBe(
+      'SUM(значення1; [значення2; …])',
+    );
+  });
+
   it('edits the active cell in the formula bar, which shows content in the user language', async () => {
     const { server, user } = await openGrid([{ row: 1, column: 0, content: '=SUM(1.5,A1)' }]);
     const bar = screen.getByRole('textbox', { name: 'Вміст комірки' });
