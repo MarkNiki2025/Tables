@@ -10,7 +10,7 @@ Collaborative spreadsheets, a small analogue of Google Sheets: formulas, several
 ## What works now
 
 - **Accounts:** registration, sign-in, sign-out, Ukrainian and English, light and dark theme.
-- **Sheets:** a list of your sheets; creating, renaming and deleting them.
+- **Sheets:** a list of your sheets with a search by name; creating, renaming and deleting them.
 - **Grid:** 26 columns and 1,000 rows, growing up to 100,000 rows as you scroll or paste. Selecting ranges with the mouse and keyboard, a formula bar, clearing a range.
 - **Clipboard:** copy, cut and paste. The clipboard holds tab-separated text, so text in that form can be pasted in and out; this was tested with a plain text field, not with other spreadsheet programs. Copied formulas shift their references, and formulas follow cells that were cut and pasted.
 - **Filling:** drag the small square in the corner of the selection, or press `Ctrl+D` (down) and `Ctrl+R` (right). Formulas shift, and a series such as 1, 2 continues.
