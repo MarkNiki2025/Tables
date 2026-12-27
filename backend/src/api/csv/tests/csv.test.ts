@@ -10,7 +10,7 @@ import {
   type CellContent,
   type SheetRole,
 } from '@gridly/shared/contracts';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '#infra/prisma/prisma.service.js';
 import { startTestApp } from '#test/app.js';
 import { newAccount, readSignedIn, send, type SignedIn } from '#test/http.js';
@@ -193,6 +193,16 @@ describe('CSV export', () => {
 
     const second = await exportFile(await importFile(bytes), olena);
     expect(new Uint8Array(await second.arrayBuffer())).toEqual(bytes);
+  });
+
+  it('ignores what Node reports from the worker in watch mode', async () => {
+    const sheetId = await importFile('a');
+    vi.stubEnv('WATCH_REPORT_DEPENDENCIES', '1');
+    try {
+      expect((await exportFile(sheetId, olena)).status).toBe(200);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('stops a slow sheet while other requests are answered', async () => {
