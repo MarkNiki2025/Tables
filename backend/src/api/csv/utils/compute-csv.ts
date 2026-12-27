@@ -43,7 +43,7 @@ function collectPieces(worker: Worker, signal: AbortSignal): Promise<string[]> {
     worker.on('message', (answer: ExportAnswer) => {
       if (answer.type === 'PIECE') pieces.push(answer.text);
       else if (answer.type === 'DONE') resolve(pieces);
-      else reject(tooSlow());
+      else if (answer.type === 'TOO_LARGE') reject(tooSlow());
     });
     worker.once('error', (error: NodeJS.ErrnoException) =>
       reject(error.code === 'ERR_WORKER_OUT_OF_MEMORY' ? tooSlow() : error),
